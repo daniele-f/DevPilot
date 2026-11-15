@@ -43,8 +43,6 @@ import { BrainstormThread } from '../core/codex-runs';
         @if (run()?.worktree; as workspace) {
           <section class="codex-request" aria-label="Card worktree and preview">
             <h4>Card workspace</h4>
-            <p>Branch: <code>{{workspace.branch}}</code></p>
-            <p class="muted">{{workspace.path}}</p>
             <div class="codex-actions">
               @if (run()?.preview?.status === 'running') {
                 <a class="text-button" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
