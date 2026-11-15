@@ -43,8 +43,6 @@ import { BrainstormThread } from '../core/codex-runs';
         @if (run()?.worktree; as workspace) {
           <section class="codex-request" aria-label="Card worktree and preview">
             <h4>Card workspace</h4>
-            <p>Branch: <code>{{workspace.branch}}</code></p>
-            <p class="muted">{{workspace.path}}</p>
             <div class="codex-actions">
               @if (run()?.preview?.status === 'running') {
                 <a class="text-button" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
@@ -70,7 +68,7 @@ import { BrainstormThread } from '../core/codex-runs';
                 <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()">Leave branch for manual merge</button>
               </div>
               @if (workspace.status === 'prepared') {
-                <p>Prepared version: <code>{{workspace.review_head}}</code>. Restart its preview and test this version before approving. Source or target changes require preparation and testing again.</p>
+                <p>Restart its preview and test this version before approving. Source or target changes require preparation and testing again.</p>
                 <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()">I tested this version — approve merge</button>
               }
             }

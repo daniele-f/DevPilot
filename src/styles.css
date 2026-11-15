@@ -13,6 +13,7 @@
     --description-shadow-height: 130px;
     --description-shadow-stop: 72%;
     --border: #2b2d32;
+    --preview-border: #b7791f;
     --text: #eeeef1;
     --muted: #92959f;
     --dim: #676b76;
@@ -631,6 +632,24 @@
     height: 5px;
     border-radius: 50%;
     background: var(--dim);
+  }
+  .workspace-frame {
+    position: relative;
+  }
+  .workspace-frame.preview-active {
+    height: calc(100dvh - 73px);
+  }
+  .workspace-frame.preview-active > .workspace-scroll {
+    height: 100%;
+    overflow: auto;
+  }
+  .workspace-frame.preview-active::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--preview-border);
+    pointer-events: none;
+    z-index: 1;
   }
   .workspace-content {
     padding: 37px 34px 30px;
@@ -2036,6 +2055,9 @@
     .topbar {
       height: 59px;
       padding: 0 16px;
+    }
+    .workspace-frame.preview-active {
+      height: calc(100dvh - 59px);
     }
     .breadcrumbs {
       gap: 9px;

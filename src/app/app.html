@@ -146,6 +146,8 @@
         workspace'}}</span
       >
     </header>
+    <div class="workspace-frame" [class.preview-active]="previewContext() !== null">
+    <div class="workspace-scroll">
     <div class="workspace-content">
       @if(error() && !projectForm()){
       <div class="error-banner" role="alert">
@@ -442,6 +444,8 @@
       </div>
       }
       </div>
+    </div>
+    </div>
     </div>
   </main>
 </div>
