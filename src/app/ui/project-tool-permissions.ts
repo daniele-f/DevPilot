@@ -6,18 +6,17 @@ import { message } from '../core/store';
   selector: 'dp-project-tool-permissions',
   template: `
     @if (client?.projectPermissions) {
-      <section aria-labelledby="project-tool-permissions-heading">
-        <h3 id="project-tool-permissions-heading">Tool permissions</h3>
+      <div>
         <label><input type="checkbox" [checked]="enabled()" [disabled]="!loaded() || saving()"
           (change)="save($event)" aria-describedby="project-tool-permissions-help" /> Auto-approve tool permissions for all cards</label>
         <p id="project-tool-permissions-help">Automatically approves command and file-change permissions for every card in this project, including new cards. Card toggles stay on and locked until you turn this off. Individual card choices are preserved. Questions, proposals and merges still need your input.</p>
         @if (saving()) { <p role="status">Saving tool permissions…</p> }
         @if (saved()) { <p role="status">Tool permissions saved.</p> }
         @if (error()) { <p class="error" role="alert">{{error()}}</p> }
-      </section>
+      </div>
     }
   `,
-  styles: [`:host { display: block; } section { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 16px; } h3 { margin: 0 0 12px; } label { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; } input { flex: 0 0 auto; width: 16px; height: 16px; padding: 0; margin-top: 3px; accent-color: var(--accent); } p { font-size: 12px; line-height: 1.5; }`],
+  styles: [`:host { display: block; } label { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; } input { flex: 0 0 auto; width: 16px; height: 16px; padding: 0; margin-top: 3px; accent-color: var(--accent); } p { margin-top: 12px; font-size: 12px; line-height: 1.5; }`],
 })
 export class ProjectToolPermissions implements OnChanges {
   readonly projectId = input.required<string>();

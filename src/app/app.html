@@ -105,6 +105,7 @@
       <nav aria-label="Settings sections">
         <button type="button" [class.selected]="settingsSection() === 'appearance'" [attr.aria-current]="settingsSection() === 'appearance' ? 'location' : null" aria-controls="settings-appearance" (click)="scrollSettings('appearance')">Appearance</button>
         <button type="button" [class.selected]="settingsSection() === 'ai'" [attr.aria-current]="settingsSection() === 'ai' ? 'location' : null" aria-controls="settings-ai" (click)="scrollSettings('ai')">AI connections</button>
+        <button type="button" [class.selected]="settingsSection() === 'tool-permissions'" [attr.aria-current]="settingsSection() === 'tool-permissions' ? 'location' : null" aria-controls="settings-tool-permissions" (click)="scrollSettings('tool-permissions')">Tool permissions</button>
       </nav>
     </section>
     <div class="account-menu-anchor">
@@ -169,7 +170,7 @@
       </div>
       } @if(settingsOpen()){
       @defer (on immediate) {
-      <dp-settings-page (sectionChanged)="settingsSection.set($event)" [theme]="theme()" (themeChanged)="theme.set($event)"
+      <dp-settings-page (sectionChanged)="settingsSection.set($event)" [initialSection]="settingsInitialSection()" [theme]="theme()" (themeChanged)="theme.set($event)"
         [project]="store.project()" [local]="auth.local" [refreshVersion]="store.refreshVersion()" />
       } @loading (after 100ms) {
         <p class="muted" role="status">Loading Settings…</p>
@@ -194,8 +195,8 @@
           >}
           <button
             class="icon-button"
-            aria-label="Project settings"
-            title="Project settings"
+            aria-label="Rename project"
+            title="Rename project"
             (click)="showProjectForm('rename')"
             [disabled]="store.busy()"
           >
@@ -470,6 +471,7 @@
   [busy]="store.busy()"
   [error]="panelError()"
   (closed)="closeItem()"
+    (toolPermissionsSettings)="openToolPermissionsSettings($event)"
   [persist]="persistCard"
   [attentionRequest]="attentionRequest()"
   (saved)="saveItem($event)"
@@ -503,7 +505,7 @@
       </button>
     </header>
     <h2 id="project-dialog-title">
-      {{mode==='create'?'A new place to build.':mode==='rename'?'Project settings':'Delete this project?'}}
+      {{mode==='create'?'A new place to build.':mode==='rename'?'Rename project':'Delete this project?'}}
     </h2>
     <p>
       {{mode==='delete'?'This permanently deletes the project, all its stories,
@@ -547,9 +549,6 @@
         </button>
       </footer>
     </form>
-    @if (mode === 'rename' && store.project(); as settingsProject) {
-      <dp-project-tool-permissions [projectId]="settingsProject.id" />
-    }
   </section>
 </div>
 }

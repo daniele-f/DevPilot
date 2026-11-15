@@ -1,10 +1,13 @@
 import { afterNextRender, Component, DestroyRef, inject, input, output } from '@angular/core';
 import { Project } from '../core/models';
 import { ConnectionsPanel } from './connections-panel';
+import { ProjectToolPermissions } from './project-tool-permissions';
+
+export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
 
 @Component({
   selector: 'dp-settings-page',
-  imports: [ConnectionsPanel],
+  imports: [ConnectionsPanel, ProjectToolPermissions],
   template: `
     <div class="settings-options">
     <section #appearance id="settings-appearance" class="settings-section" aria-labelledby="appearance-title">
@@ -32,6 +35,20 @@ import { ConnectionsPanel } from './connections-panel';
         <p class="settings-notice">Use Go back to create or select a project, then return to Settings to connect AI.</p>
       }
     </section>
+    <section id="settings-tool-permissions" class="settings-section" aria-labelledby="tool-permissions-title">
+      <h2 id="tool-permissions-title" tabindex="-1">Tool permissions</h2>
+      @if (project(); as selected) {
+        <p class="settings-project">Selected project: <strong>{{selected.name}}</strong></p>
+      }
+      <p class="muted">This setting applies to the selected project. Use Go back to select a different project, then return to Settings to manage its tool permissions.</p>
+      @if (!local()) {
+        <p class="settings-notice">Tool permission settings are available in local development.</p>
+      } @else if (project(); as selected) {
+        <dp-project-tool-permissions [projectId]="selected.id" />
+      } @else {
+        <p class="settings-notice">Use Go back to create or select a project, then return to Settings to manage its tool permissions.</p>
+      }
+    </section>
     </div>
   `,
   styles: [`
@@ -51,19 +68,25 @@ import { ConnectionsPanel } from './connections-panel';
   `],
 })
 export class SettingsPage {
-  readonly sectionChanged = output<'appearance' | 'ai'>();
+  readonly sectionChanged = output<SettingsSection>();
   private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     afterNextRender(() => {
       const container = document.querySelector<HTMLElement>('.workspace-content');
-      const ai = document.getElementById('ai-title');
-      if (!container || !ai) return;
+      const sections = (['appearance', 'ai', 'tool-permissions'] as const).map(id => ({ id, heading: document.getElementById(id + '-title') }));
+      if (!container || sections.some(section => !section.heading)) return;
+      if (this.initialSection() !== 'appearance') {
+        const target = document.getElementById('settings-' + this.initialSection())!;
+        container.scrollTo({ top: container.scrollTop + target.getBoundingClientRect().top - container.getBoundingClientRect().top - 24, behavior: 'instant' });
+        sections.find(section => section.id === this.initialSection())?.heading?.focus({ preventScroll: true });
+      }
       const updateSection = () => {
         const threshold = container.getBoundingClientRect().top + container.clientHeight / 4;
         const scrollable = container.scrollHeight > container.clientHeight + 1;
         const atBottom = scrollable && container.scrollTop + container.clientHeight >= container.scrollHeight - 2;
-        this.sectionChanged.emit(atBottom || ai.getBoundingClientRect().top <= threshold ? 'ai' : 'appearance');
+        const current = atBottom ? sections.at(-1)! : sections.filter(section => section.heading!.getBoundingClientRect().top <= threshold).at(-1) ?? sections[0];
+        this.sectionChanged.emit(current.id);
       };
       container.addEventListener('scroll', updateSection, { passive: true });
       const observer = new ResizeObserver(updateSection);
@@ -78,6 +101,7 @@ export class SettingsPage {
   }
 
   readonly theme = input.required<'light' | 'dark'>();
+  readonly initialSection = input<SettingsSection>('appearance');
   readonly themeChanged = output<'light' | 'dark'>();
   readonly project = input<Project | null>(null);
   readonly local = input(false);

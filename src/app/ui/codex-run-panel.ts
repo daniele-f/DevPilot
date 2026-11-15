@@ -1,5 +1,5 @@
 import { QuickAccept } from "./quick-accept";
-import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CODEX_RUNS, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
@@ -21,9 +21,14 @@ import { BrainstormThread } from '../core/codex-runs';
             <label><input type="checkbox" [checked]="permissions()?.effective_auto_approve ?? false"
               [disabled]="!permissions() || working() || permissions()?.project_auto_approve || !!item().archived_at"
               (change)="setToolPermissions($event)" aria-describedby="card-tool-permissions-help" /> Auto-approve tool permissions</label>
-            <p id="card-tool-permissions-help" class="muted">{{permissions()?.project_auto_approve
-              ? 'Enabled for all cards by project Settings. Turn it off there to change this card.'
-              : 'Automatically approves command and file-change permissions for this card. Questions and merges still need your input.'}}</p>
+            <p id="card-tool-permissions-help" class="muted">
+              @if (permissions()?.project_auto_approve) {
+                Enabled for all cards in this project. To change this card, turn off project auto-approval in
+                <a [href]="toolPermissionsSettingsUrl()" (click)="openToolPermissionsSettings($event)">Tool permissions settings</a>.
+              } @else {
+                Automatically approves command and file-change permissions for this card. Questions and merges still need your input.
+              }
+            </p>
           </div>
         }
         @if (thread(); as discussion) {
@@ -224,6 +229,8 @@ export class CodexRunPanel implements OnChanges {
     } catch (e) { if (request === this.threadRequest && generation === this.generation && !this.destroyed) this.error.set(message(e)); }
   }
   readonly item = input.required<Item>();
+  readonly toolPermissionsSettings = output<void>();
+  readonly toolPermissionsSettingsUrl = computed(() => '?settings-project=' + encodeURIComponent(this.item().project_id) + '#settings-tool-permissions');
   readonly blocked = input(false);
   readonly composer = input(false);
   readonly client = inject(CODEX_RUNS, { optional: true });
@@ -323,6 +330,11 @@ export class CodexRunPanel implements OnChanges {
     void this.start(this.followup, undefined, kind === 'proposal' ? 'approve_proposal' : 'retry');
   }
   stop(): void { void this.act(item => this.client!.stop(item.id), run => this.run.set(run)); }
+  openToolPermissionsSettings(event: MouseEvent): void {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    this.toolPermissionsSettings.emit();
+  }
   setToolPermissions(event: Event): void {
     const control = event.target as HTMLInputElement;
     const enabled = control.checked;

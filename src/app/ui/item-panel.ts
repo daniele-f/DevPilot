@@ -314,7 +314,7 @@ import { CodexRunPanel } from './codex-run-panel';
                 No notes yet. Record decisions, discoveries, and open questions here so you and Codex have the context for the next step.
               </p>
             }
-            <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" />
+            <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (toolPermissionsSettings)="requestClose('tool-permissions')" />
             <form dpQuickAccept (ngSubmit)="addNote()">
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
@@ -409,7 +409,7 @@ import { CodexRunPanel } from './codex-run-panel';
   `,
 })
 export class ItemPanel implements OnInit, OnChanges {
-  readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive'; note?: Element | null } | null>(null);
+  readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'tool-permissions'; note?: Element | null } | null>(null);
   confirmationBusy(): boolean {
     return this.busy() || this.saving() || this.noteBusy() || !!this.codexPanel()?.working();
   }
@@ -426,6 +426,7 @@ export class ItemPanel implements OnInit, OnChanges {
     if (pending.action === 'archive' && !this.canFinish()) return;
     this.confirmation.set(null);
     if (pending.action === 'close') this.closed.emit();
+    else if (pending.action === 'tool-permissions') this.toolPermissionsSettings.emit(this.item()!.project_id);
     else if (pending.action === 'archive') this.archived.emit();
     else {
       this.cancelNoteEdit();
@@ -447,6 +448,7 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly busy = input(false);
   readonly error = input("");
   readonly closed = output<void>();
+  readonly toolPermissionsSettings = output<string>();
   readonly saved = output<ItemDraft>();
   readonly persist = input<((draft: ItemDraft) => Promise<unknown>) | null>(null);
   readonly saving = signal(false);
@@ -887,14 +889,15 @@ export class ItemPanel implements OnInit, OnChanges {
     const note = (document.activeElement as HTMLElement | null)?.closest('.note');
     afterNextRender(() => note?.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
-  requestClose(): void {
+  requestClose(action: 'close' | 'tool-permissions' = 'close'): void {
     if (this.confirmation()) return;
     if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
     if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null) {
-      this.confirmation.set({ message: 'Discard your unsaved changes?', action: 'close' });
+      this.confirmation.set({ message: 'Discard your unsaved changes?', action });
       return;
     }
-    this.closed.emit();
+    if (action === 'tool-permissions') this.toolPermissionsSettings.emit(this.item()!.project_id);
+    else this.closed.emit();
   }
   addCriterion(): void {
     if (this.busy() || (this.draft.acceptance_criteria?.length ?? 0) >= 50) return;

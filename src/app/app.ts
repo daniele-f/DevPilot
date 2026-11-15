@@ -1,6 +1,5 @@
 import { version as appVersion } from '../../package.json';
 import { ActivityDrawer } from './ui/activity-drawer';
-import { ProjectToolPermissions } from './ui/project-tool-permissions';
 import type { ActivityGroup } from './ui/activity-drawer';
 import { QuickAccept } from "./ui/quick-accept";
 import { ConfirmationOptions } from './ui/confirmation-options';
@@ -28,7 +27,7 @@ import { Icon } from "./ui/icon";
 import { AuthPanel } from "./ui/auth-panel";
 import { ItemPanel } from "./ui/item-panel";
 import { ConnectionsPanel } from "./ui/connections-panel";
-import { SettingsPage } from "./ui/settings-page";
+import { SettingsPage, type SettingsSection } from "./ui/settings-page";
 import { WorkflowSummary } from "./ui/workflow-summary";
 import { PreviewBadge } from './ui/preview-badge';
 import { PreviewStatus } from './ui/preview-status';
@@ -38,7 +37,7 @@ import { Title } from '@angular/platform-browser';
 
 @Component({
   selector: "app-root",
-  imports: [ProjectToolPermissions, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
     FormsModule,
     DatePipe,
     TitleCasePipe,
@@ -200,7 +199,9 @@ export class App {
   readonly appVersion = appVersion;
   readonly accountMenuOpen = signal(false);
   readonly settingsOpen = signal(false);
-  readonly settingsSection = signal<'appearance' | 'ai'>('appearance');
+  readonly settingsSection = signal<SettingsSection>('appearance');
+  readonly settingsInitialSection = signal<SettingsSection>('appearance');
+  private handledSettingsLink = false;
   private projectScroll = { x: 0, y: 0, content: 0 };
   private wasSidebarCollapsed = false;
   private projectScrollElements: { element: HTMLElement; top: number; left: number }[] = [];
@@ -238,15 +239,25 @@ export class App {
     this.closeAccountMenu();
     this.shortcutsOpen.set(true);
   }
-  openSettings(): void {
+  async openToolPermissionsSettings(projectId: string): Promise<void> {
+    if (!this.store.projects().some(project => project.id === projectId)) return;
+    const userId = this.accountId();
+    this.panel.set(null);
+    this.activityOpen.set(false);
+    if (this.store.projectId() !== projectId) await this.selectProject(projectId);
+    if (userId !== this.accountId() || this.store.projectId() !== projectId) return;
+    this.openSettings('tool-permissions');
+  }
+  openSettings(section: SettingsSection = 'appearance'): void {
     this.closeAccountMenu(false);
-    if (this.settingsOpen()) return;
+    if (this.settingsOpen()) { this.scrollSettings(section); return; }
     this.projectScroll = { x: window.scrollX, y: window.scrollY, content: document.querySelector('.workspace-content')?.scrollTop ?? 0 };
     this.projectScrollElements = Array.from(document.querySelectorAll<HTMLElement>('.project-view, .project-view *'))
       .filter(element => element.scrollTop !== 0 || element.scrollLeft !== 0)
       .map(element => ({ element, top: element.scrollTop, left: element.scrollLeft }));
     this.wasSidebarCollapsed = this.sidebarCollapsed();
-    this.settingsSection.set('appearance');
+    this.settingsInitialSection.set(section);
+    this.settingsSection.set(section);
     this.settingsOpen.set(true);
     // Keep the sidebar available on mobile so Go back and section links remain reachable.
     afterNextRender(() => {
@@ -254,7 +265,7 @@ export class App {
       document.getElementById('settings-back')?.focus({ preventScroll: true });
     }, { injector: this.injector });
   }
-  scrollSettings(section: 'appearance' | 'ai'): void {
+  scrollSettings(section: SettingsSection): void {
     this.settingsSection.set(section);
     const target = document.getElementById('settings-' + section);
     const container = document.querySelector<HTMLElement>('.workspace-content');
@@ -313,6 +324,15 @@ export class App {
   deleteName = "";
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
+    effect(() => {
+      if (!this.accountId() || this.store.loading() || this.handledSettingsLink) return;
+      const location = new URL(window.location.href);
+      if (location.hash !== '#settings-tool-permissions') return;
+      const projectId = location.searchParams.get('settings-project');
+      if (!projectId || !this.store.projects().some(project => project.id === projectId)) return;
+      this.handledSettingsLink = true;
+      void this.openToolPermissionsSettings(projectId);
+    });
     effect(() => {
       const project = this.store.project();
       const preview = this.previewContext();
