@@ -45,7 +45,8 @@ export class CardPreviews {
       if (entry.cancelled || this.closing) return this.state(id);
       const child = entry.child = spawn(command[0], command.slice(1), {
         cwd: card.path, windowsHide: true, detached: process.platform !== 'win32',
-        stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, BROWSER: 'none', CI: '1', NPM_CONFIG_UPDATE_NOTIFIER: 'false' },
+        stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, BROWSER: 'none', CI: '1', NPM_CONFIG_UPDATE_NOTIFIER: 'false',
+          DEVPILOT_PREVIEW_STORY_NUMBER: String(this.db?.prepare('select card_number from items where id=?').get(id)?.card_number ?? '') },
       });
       entry.exited = new Promise(resolve => child.once('close', resolve));
       let diagnostic = '';

@@ -5,6 +5,8 @@ import { BoardKeyboard } from './ui/board-keyboard';
 import { Component, HostListener, Injector, afterNextRender, computed, effect, inject, signal, viewChild } from "@angular/core";
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
 import { FormsModule } from "@angular/forms";
+import { Title } from '@angular/platform-browser';
+import { PREVIEW_STORY_NUMBER } from './core/preview-context';
 import { DatePipe, TitleCasePipe } from "@angular/common";
 import { CdkDragDrop, DragDropModule } from "@angular/cdk/drag-drop";
 import { A11yModule } from "@angular/cdk/a11y";
@@ -46,6 +48,8 @@ export class App {
   readonly noteDrafts = inject(NoteDrafts);
   readonly shortcutsOpen = signal(false);
   private readonly injector = inject(Injector);
+  private readonly title = inject(Title);
+  private readonly previewStoryNumber = inject(PREVIEW_STORY_NUMBER);
   private panelOpener: HTMLElement | null = null;
   private panelLane: string | null = null;
 
@@ -188,6 +192,12 @@ export class App {
   deleteName = "";
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
+    effect(() => {
+      const project = this.store.project();
+      const storyNumber = this.previewStoryNumber();
+      const prefix = storyNumber == null ? '' : `[Preview #${storyNumber}] `;
+      this.title.setTitle(`${prefix}DevPilot${project ? ` - ${project.name}` : ''}`);
+    });
     effect(onCleanup => {
       const userId = this.accountId(), projectId = this.store.projectId();
       if (!userId || !projectId) return;

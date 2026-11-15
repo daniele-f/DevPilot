@@ -38,6 +38,7 @@ export async function startLocalServer({
   port = 4202,
   browserOrigin = process.env.DEVPILOT_BROWSER_ORIGIN || "",
   sessionCookie = 'devpilot_local',
+  previewStoryNumber = null,
   codexCommand,
 } = {}) {
   if (!/^[a-zA-Z0-9_]+$/.test(sessionCookie)) throw new Error('Invalid local session cookie name.');
@@ -214,6 +215,7 @@ export async function startLocalServer({
       if (path === "/api/health" && method === "GET")
         result = {
           name: "DevPilot local API",
+          preview_story_number: previewStoryNumber,
           workspace_id: workspaceIdentity(databasePath),
           capabilities: ["sqlite", "connections", "mcp"],
         };

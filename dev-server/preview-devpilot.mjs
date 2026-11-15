@@ -7,7 +7,8 @@ import { pathToFileURL } from 'node:url';
 
 const [folder, port, host, data, databasePath] = process.argv.slice(2);
 const { startLocalServer } = await import(pathToFileURL(join(folder, 'dev-server/server.mjs')).href);
-const api = await startLocalServer({ port: 0, databasePath, browserOrigin: `http://${host}:${port}`, sessionCookie: `devpilot_preview_${port}` });
+const api = await startLocalServer({ port: 0, databasePath, browserOrigin: `http://${host}:${port}`, sessionCookie: `devpilot_preview_${port}`,
+  previewStoryNumber: Number(process.env.DEVPILOT_PREVIEW_STORY_NUMBER) || null });
 const proxy = join(data, 'proxy.json');
 await writeFile(proxy, JSON.stringify({ '/api/**': { target: api.url, secure: false, changeOrigin: true } }));
 const frontend = spawn(process.execPath, [join(folder, 'node_modules/@angular/cli/bin/ng.js'), 'serve', '--host', host, '--port', port, '--proxy-config', proxy], {

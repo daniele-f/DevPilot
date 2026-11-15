@@ -2,6 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startLocalServer } from './server.mjs';
 
+test('health exposes the preview story number without requiring login', async t => {
+  const main = await startLocalServer({ port: 0, databasePath: ':memory:' });
+  const preview = await startLocalServer({ port: 0, databasePath: ':memory:', previewStoryNumber: 10000057 });
+  t.after(async () => { await main.close(); await preview.close(); });
+  for (const [api, expected] of [[main, null], [preview, 10000057]]) {
+    const response = await fetch(api.url + '/api/health', { headers: { 'X-DevPilot-Local': '1' } });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).preview_story_number, expected);
+  }
+});
+
 test('preview login and logout cookies are independent of the live workspace', async t => {
   const main = await startLocalServer({ port: 0, databasePath: ':memory:' });
   const preview = await startLocalServer({ port: 0, databasePath: ':memory:', sessionCookie: 'devpilot_preview_4567' });
