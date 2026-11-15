@@ -102,7 +102,9 @@ export class App {
     { key: 'preview', title: 'Running previews', entries: this.codexRuns().filter(run => run.preview?.status === 'running') },
     { key: 'review', title: 'Awaiting review', entries: this.codexRuns().filter(run => run.item.status === 'testing') },
   ]);
-  readonly attentionCount = computed(() => new Set([...this.activityGroups()[0].entries, ...this.activityGroups()[3].entries].map(run => run.item.id)).size);
+  readonly attentionCount = computed(() => new Set(this.activityGroups()
+    .filter(group => group.key !== 'working')
+    .flatMap(group => group.entries.map(run => run.item.id))).size);
   readonly activityCanApprove = (run: CodexOverview): boolean => this.canApproveActivity(run);
   canApproveActivity(run: CodexOverview): boolean {
     return !!this.codex?.workspaceAction && run.worktree?.status === 'prepared' && run.worktree.merge_mode === 'managed'

@@ -60,6 +60,29 @@ async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient) {
   await fixture.whenStable();
   return { fixture, user, app: fixture.componentInstance };
 }
+describe('preview attention notifications', () => {
+  it('counts simultaneous previews once per story and updates when they stop', async () => {
+    const { app } = await setup();
+    const preview = { status: 'running' as const, url: 'http://127.0.0.1:4321', error: '' };
+    const entries = [
+      { item: { ...item, id: 'preview-only', status: 'done' as const }, status: 'review' as const, preview, approval: false },
+      { item: { ...item, id: 'preview-review', status: 'testing' as const }, status: 'review' as const, preview, approval: false },
+      { item: { ...item, id: 'preview-input', next_actor: 'user' as const }, status: 'needs_input' as const, preview, approval: false },
+      { item: { ...item, id: 'working-only' }, status: 'running' as const, approval: false },
+    ];
+    app.codexRuns.set(entries);
+    expect(app.activityGroups().find(group => group.key === 'preview')?.entries).toHaveLength(3);
+    expect(app.attentionCount()).toBe(3);
+
+    app.codexRuns.set(entries.map(entry => ({ ...entry, preview: { status: 'stopped', url: '', error: '' } })));
+    expect(app.activityGroups().find(group => group.key === 'preview')?.entries).toHaveLength(0);
+    expect(app.attentionCount()).toBe(2);
+
+    app.codexRuns.set([]);
+    expect(app.attentionCount()).toBe(0);
+  });
+});
+
 describe("collapsible lanes", () => {
   it("hides cards and add controls while keeping the lane name, count and accessible toggle", async () => {
     const { fixture } = await setup();
