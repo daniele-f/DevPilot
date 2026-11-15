@@ -763,6 +763,9 @@ export class ItemPanel implements OnInit, OnChanges {
     // Creation turns this same panel into the persisted story editor.
     if (changes["item"] && !changes["item"].previousValue) {
       this.ngOnInit();
+      // Saving replaces the focused new-story textarea with the title display.
+      // Keep focus in the panel so its Escape handler remains reachable.
+      this.endTitleEditing();
       return;
     }
     if (changes["item"] || changes["refreshVersion"] || changes["noteEvents"]) void this.loadActivity();
