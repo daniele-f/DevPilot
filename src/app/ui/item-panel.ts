@@ -1,4 +1,5 @@
 import { QuickAccept } from "./quick-accept";
+import { CodexStatusPill } from './codex-status-pill';
 import { ConfirmationDialog } from './confirmation-dialog';
 import { ConfirmationOptions } from './confirmation-options';
 import { NoteDrafts } from '../core/note-drafts';
@@ -46,7 +47,7 @@ import { storyTimeline, activityAuthor, activityAction } from "../core/activity"
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
+  imports: [CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
   template: `
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -73,11 +74,8 @@ import { CodexRunPanel } from './codex-run-panel';
           <span class="muted card-copy-status" role="status">{{numberCopied() ? 'Copied' : ''}}</span>
         }
         @if (codexPanel(); as panel) {
-          @if (panel.run()) {
-            <span class="codex-work-indicator" role="status" [class.codex-work-waiting]="panel.run()?.status === 'waiting' || panel.run()?.status === 'needs_input'">
-              @if (panel.executing()) { <span class="codex-work-spinner" aria-hidden="true"></span> }
-              {{panel.statusLabel()}}
-            </span>
+          @if (panel.run(); as run) {
+            <dp-codex-status-pill [status]="run.status" />
           }
         }</div>
         <div class="card-header-title" [class.card-header-title-visible]="headerTitleVisible()" aria-hidden="true">

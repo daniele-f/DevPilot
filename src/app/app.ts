@@ -26,6 +26,8 @@ import { ItemPanel } from "./ui/item-panel";
 import { ConnectionsPanel } from "./ui/connections-panel";
 import { WorkflowSummary } from "./ui/workflow-summary";
 import { PreviewBadge } from './ui/preview-badge';
+import { PreviewStatus } from './ui/preview-status';
+import { CodexStatusPill } from './ui/codex-status-pill';
 import { PREVIEW_CONTEXT } from './core/preview-context';
 import { Title } from '@angular/platform-browser';
 
@@ -43,6 +45,8 @@ import { Title } from '@angular/platform-browser';
     ConnectionsPanel,
     WorkflowSummary,
     PreviewBadge,
+    PreviewStatus,
+    CodexStatusPill,
   ],
   templateUrl: "./app.html",
 })

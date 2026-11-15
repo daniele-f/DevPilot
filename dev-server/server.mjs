@@ -254,6 +254,16 @@ export async function startLocalServer({
       } else {
         if (!userId) fail(401, "Sign in to use the local workspace.");
         if (path === '/api/preview-context' && method === 'GET') result = previewContext;
+        else if (path === '/api/preview-status' && method === 'GET') {
+          // Read the live workspace, never the preview snapshot. Do not create a
+          // CodexRuns here: its startup recovery would interrupt live writers.
+          result = previewContext ? authDb.prepare(`
+            select r.status from codex_runs r
+            join items i on i.id=r.item_id join projects p on p.id=i.project_id
+            where i.card_number=? and p.owner_id=?
+            order by r.rowid desc limit 1
+          `).get(previewContext.cardNumber, userId) ?? null : null;
+        }
         else if (path === "/api/connections/server" && method === "GET")
           result = { url: `http://127.0.0.1:${server.address().port}/mcp` };
         else if (path === '/api/codex/runs' && method === 'GET') result = codex.overview(userId);

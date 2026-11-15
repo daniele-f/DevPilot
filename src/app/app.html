@@ -19,6 +19,7 @@
 } @else if (!auth.user() || auth.recovery()) {
 <dp-auth />
 } @else {
+<dp-preview-status />
 <div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed()">
   @if(mobileNav()){<button
     class="nav-backdrop"
@@ -312,7 +313,7 @@
                 <h3>{{item.title}}</h3>
                 @if (noteDrafts.get(item).trim()) { <span class="note-draft-badge"><dp-icon name="note" /> Note draft</span> }
                 @if (codexWorking(item.id)) {
-                  <span class="codex-work-indicator"><span class="codex-work-spinner" aria-hidden="true"></span>Codex working</span>
+                  <dp-codex-status-pill status="running" />
                 } @else if (codexWaiting(item.id)) {
                   <span class="codex-work-indicator codex-work-waiting">Needs your attention</span>
                 }
@@ -372,7 +373,7 @@
             ><span
               ><strong>{{item.title}}</strong>
               @if (noteDrafts.get(item).trim()) { <span class="note-draft-badge"><dp-icon name="note" /> Note draft</span> }
-              @if (codexWorking(item.id)) { <span class="codex-work-indicator"><span class="codex-work-spinner" aria-hidden="true"></span>Codex working</span> }
+              @if (codexWorking(item.id)) { <dp-codex-status-pill status="running" /> }
               @else if (codexWaiting(item.id)) { <span class="codex-work-indicator codex-work-waiting">Needs your attention</span> }
               <small>{{item.type | titlecase}} @if(item.card_number){<span class="item-code"> · DP #{{item.card_number}}</span>}</small><dp-workflow-summary [item]="item" /></span
             ></button
