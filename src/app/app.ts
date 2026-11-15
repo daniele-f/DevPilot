@@ -54,7 +54,7 @@ import { Title } from '@angular/platform-browser';
 })
 export class App {
   private readonly title = inject(Title);
-  private readonly previewContext = inject(PREVIEW_CONTEXT);
+  readonly previewContext = inject(PREVIEW_CONTEXT);
   readonly noteDrafts = inject(NoteDrafts);
   readonly shortcutsOpen = signal(false);
   private readonly injector = inject(Injector);
