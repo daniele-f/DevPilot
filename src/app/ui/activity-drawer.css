@@ -1,15 +1,11 @@
 :host { --drawer-width: 390px; position: fixed; inset: 0; z-index: 55; display: block; }
 .activity-shell { position: absolute; inset: 0; color: var(--text); }
 .activity-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: #06090f66; cursor: default; }
-.activity-drawer { position: absolute; inset: 0 0 0 auto; width: min(var(--drawer-width), 100vw); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); box-shadow: -20px 0 70px #0004; }
-.activity-heading { display: flex; gap: 12px; align-items: flex-start; padding: 26px 20px 22px; border-bottom: 1px solid var(--border); background: linear-gradient(135deg, color-mix(in srgb, var(--ai-author) 9%, var(--panel)), var(--panel) 80%); }
-.activity-heading-icon { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border: 1px solid color-mix(in srgb, var(--ai-author) 28%, var(--border)); border-radius: 12px; color: var(--ai-author); background: color-mix(in srgb, var(--ai-author) 10%, var(--panel)); }
-.activity-heading-copy { flex: 1; min-width: 0; }
+.activity-drawer { position: absolute; inset: max(16px, env(safe-area-inset-top)) 0 max(16px, env(safe-area-inset-bottom)) auto; border-radius: 14px 0 0 14px; width: min(var(--drawer-width), 100vw); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); box-shadow: -20px 0 70px #0004; }
+.activity-heading { border-top-left-radius: 14px; display: flex; gap: 12px; align-items: flex-start; padding: 26px 20px 22px; border-bottom: 1px solid var(--border); background: var(--panel); }
 .eyebrow { font-size: 10px; font-weight: 650; letter-spacing: .09em; color: var(--muted); overflow-wrap: anywhere; }
-h2 { display: flex; align-items: center; gap: 9px; font-size: 20px; font-weight: 650; letter-spacing: -.035em; margin: 3px 0 6px; }
+h2 { display: flex; align-items: center; gap: 9px; font-size: 20px; font-weight: 650; letter-spacing: -.035em; margin: 0; }
 .heading-count { display: inline-grid; place-items: center; min-width: 23px; height: 23px; padding: 0 6px; font-size: 11px; letter-spacing: 0; border-radius: 7px; color: var(--ai-author); background: color-mix(in srgb, var(--ai-author) 14%, var(--panel)); }
-.activity-heading p { margin: 0; font-size: 11px; color: var(--muted); }
-.activity-heading > button { flex-shrink: 0; }
 .activity-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 8px 18px 24px; scrollbar-width: thin; }
 .activity-group { --group-color: var(--ai-author); margin-top: 20px; }
 .activity-group[data-kind='working'] { --group-color: #e8b96c; }
@@ -42,7 +38,7 @@ button:disabled { cursor: default; opacity: .45; }
 .detail-action { color: var(--muted); padding: 5px; }
 .detail-action dp-icon { width: 14px; height: 14px; }
 .review-hint { display: block; margin-top: 7px; font-size: 10px; line-height: 1.5; color: var(--muted); }
-.activity-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 13px 20px max(13px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); font-size: 10px; color: var(--muted); }
+.activity-footer { border-bottom-left-radius: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 13px 20px max(13px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); font-size: 10px; color: var(--muted); }
 .activity-footer > span:last-child { margin-left: auto; font-size: 9px; }
 .live-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .activity-empty { text-align: center; padding: 90px 22px; color: var(--muted); }
@@ -77,3 +73,6 @@ button:disabled { cursor: default; opacity: .45; }
   :host(.activity-enter), :host(.activity-leave), :host(.activity-enter) .activity-drawer, :host(.activity-leave) .activity-drawer, .activity-detail { animation-duration: 1ms; }
   .activity-entry { transition: none; }
 }
+
+.activity-collapse { position: absolute; top: 42%; left: 0; transform: translate(-50%, -50%); width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 50%; background: var(--panel); z-index: 1; }
+@media (max-width: 420px) { .activity-collapse { left: 8px; transform: translateY(-50%); } }

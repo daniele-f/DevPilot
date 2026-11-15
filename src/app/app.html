@@ -140,7 +140,7 @@
         ><dp-preview-badge />
       </div>
       <div class="activity-control">
-        <button type="button" class="secondary activity-trigger" (click)="activityOpen.set(!activityOpen())" [attr.aria-expanded]="activityOpen()" aria-haspopup="dialog" aria-controls="attention-activity"><dp-icon name="activity" />Need attention <span class="activity-count">{{attentionCount()}}</span></button>
+        <button type="button" class="activity-trigger" (click)="activityOpen.set(!activityOpen())" [attr.aria-label]="'Need attention: ' + attentionCount() + ' stories'" title="Need attention" [attr.aria-expanded]="activityOpen()" aria-haspopup="dialog" aria-controls="attention-activity">{{attentionCount()}}</button>
       </div>
       <span class="private-label"
         ><i></i> {{auth.local ? 'Local development' : 'Private
