@@ -1,5 +1,7 @@
 import { Component, input } from "@angular/core";
 const paths: Record<string, string> = {
+  user: "M20 21v-2a7 7 0 0 0-14 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+  keyboard: "M2 5h20v14H2zM6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M7 16h10",
   'chevron-up': "m6 15 6-6 6 6",
   'chevron-down': "m6 9 6 6 6-6",
   activity: "M12 8v4l3 2M4 7V3m0 4h4M4 7a9 9 0 1 1-1 8",
