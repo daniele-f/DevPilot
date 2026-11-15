@@ -24,16 +24,21 @@ import { CodexConnectionSetup } from './codex-connection-setup';
   selector: "dp-connections",
   imports: [DatePipe, A11yModule, Icon, CodexConnectionSetup],
   template: `
+    @if (!inline()) {
     <div class="sheet-backdrop" (click)="!busy() && closed.emit()"></div>
+    }
     <section
-      class="item-sheet connections-sheet"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="connections-heading"
-      cdkTrapFocus
-      [cdkTrapFocusAutoCapture]="true"
-      (keydown.escape)="!busy() && closed.emit()"
+      [class.item-sheet]="!inline()"
+      [class.connections-sheet]="!inline()"
+      [class.connections-inline]="inline()"
+      [attr.role]="inline() ? null : 'dialog'"
+      [attr.aria-modal]="inline() ? null : 'true'"
+      [attr.aria-labelledby]="inline() ? null : 'connections-heading'"
+      [cdkTrapFocus]="!inline()"
+      [cdkTrapFocusAutoCapture]="!inline()"
+      (keydown.escape)="!inline() && !busy() && closed.emit()"
     >
+      @if (!inline()) {
       <header class="sheet-header">
         <span class="eyebrow" id="connections-heading">CONNECT AI</span
         ><button
@@ -46,7 +51,8 @@ import { CodexConnectionSetup } from './codex-connection-setup';
           <dp-icon name="close" />
         </button>
       </header>
-      <div class="sheet-scroll">
+      }
+      <div [class.sheet-scroll]="!inline()">
         <div class="connection-intro">
           <span class="connection-logo"><dp-icon name="link" /></span>
           <h2>Bring Codex into the loop.</h2>
@@ -155,6 +161,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
           }
         </section>
       </div>
+      @if (!inline()) {
       <footer class="sheet-footer">
         <span class="muted connection-footnote"
           >A connection is used only after Codex contacts it.</span
@@ -167,6 +174,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
           Done
         </button>
       </footer>
+      }
     </section>
   `,
   styles: [
@@ -314,6 +322,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
   ],
 })
 export class ConnectionsPanel implements OnInit, OnChanges {
+  readonly inline = input(false);
   readonly project = input.required<Project>();
   readonly refreshVersion = input(0);
   readonly closed = output<void>();
@@ -333,7 +342,13 @@ export class ConnectionsPanel implements OnInit, OnChanges {
     void this.load();
   }
   ngOnChanges(changes: SimpleChanges): void {
-    if (this.initialized && changes["refreshVersion"]) void this.load(true);
+    if (!this.initialized) return;
+    const projectChange = changes["project"];
+    if (projectChange && projectChange.previousValue?.id !== projectChange.currentValue.id) {
+      this.connections.set([]);
+      this.copied.set(false);
+      void this.load();
+    } else if (changes["refreshVersion"]) void this.load(true);
   }
   async load(background = false): Promise<void> {
     const request = ++this.request;
