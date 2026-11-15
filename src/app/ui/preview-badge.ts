@@ -1,0 +1,59 @@
+import { Component, ElementRef, HostListener, inject, viewChild } from '@angular/core';
+import { PREVIEW_CONTEXT } from '../core/preview-context';
+
+@Component({
+  selector: 'dp-preview-badge',
+  template: `
+    @if (context(); as preview) {
+      <details #disclosure>
+        <summary [attr.aria-label]="'Preview #' + preview.cardNumber + ' details'" [attr.title]="'Preview #' + preview.cardNumber">Preview <span>#{{preview.cardNumber}}</span></summary>
+        <div class="preview-details">
+          <p>{{preview.cardTitle}}</p>
+          <a [href]="preview.mainUrl">Back to main <span aria-hidden="true">↗</span></a>
+        </div>
+      </details>
+    }
+  `,
+  styles: `
+    :host { display: block; flex-shrink: 0; }
+    :host:empty { display: none; }
+    details { position: relative; }
+    summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none;
+      padding: 5px 9px; border: 1px solid #b7791f; border-radius: 5px; background: #fbbf2420;
+      color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; }
+    summary::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #d99a16; }
+    summary::-webkit-details-marker { display: none; }
+    summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .preview-details { position: absolute; right: 0; top: calc(100% + 10px); z-index: 12;
+      width: 280px; max-width: calc(100vw - 32px); padding: 16px; border: 1px solid var(--border);
+      border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 0 8px 24px #0003; }
+    p { margin: 0 0 12px; font-size: 14px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+    a { color: var(--text); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+    @media (max-width: 760px) { .preview-details { position: fixed; left: 16px; right: 16px; top: 64px; width: auto; } }
+  `,
+})
+export class PreviewBadge {
+  readonly context = inject(PREVIEW_CONTEXT);
+  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly disclosure = viewChild<ElementRef<HTMLDetailsElement>>('disclosure');
+
+  @HostListener('document:click', ['$event'])
+  outside(event: MouseEvent): void {
+    if (!this.host.nativeElement.contains(event.target as Node)) this.close();
+  }
+
+  @HostListener('keydown.escape', ['$event'])
+  escape(event: Event): void {
+    const details = this.disclosure()?.nativeElement;
+    if (!details?.open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.close();
+    details.querySelector('summary')?.focus();
+  }
+
+  private close(): void {
+    const details = this.disclosure()?.nativeElement;
+    if (details) details.open = false;
+  }
+}

@@ -21,6 +21,7 @@ export class CardPreviews {
   closing = false;
   constructor({ db, browserOrigin = '', command, onChange = () => {} } = {}) {
     this.db = db; this.command = command; this.onChange = onChange;
+    this.mainUrl = browserOrigin ? new URL(browserOrigin).origin : 'http://127.0.0.1:4200';
     this.host = browserOrigin ? new URL(browserOrigin).hostname : '127.0.0.1';
     if (!isIP(this.host)) this.host = '127.0.0.1';
   }
@@ -89,7 +90,11 @@ export class CardPreviews {
       const database = join(data, 'preview.sqlite');
       if (this.db) await backup(this.db, database);
       if (entry.cancelled) return [];
-      return [process.execPath, bootstrap, card.path, 'devpilot', String(number), this.host, data, database];
+      const sessionDatabase = this.db?.prepare('PRAGMA database_list').get()?.file;
+      const item = this.db?.prepare('select card_number,title from items where id=?').get(card.item_id);
+      if (!item) fail(404, 'The preview source card was not found.');
+      const context = JSON.stringify({ cardNumber: item.card_number, cardTitle: item.title, mainUrl: this.mainUrl });
+      return [process.execPath, bootstrap, card.path, 'devpilot', String(number), this.host, data, database, sessionDatabase || '', context];
     }
     const script = pkg.scripts?.dev ? 'dev' : pkg.scripts?.start ? 'start' : null;
     if (!script) fail(400, 'Preview requires a package.json dev or start script accepting --host and --port.');

@@ -38,6 +38,8 @@ export async function startLocalServer({
   port = 4202,
   browserOrigin = process.env.DEVPILOT_BROWSER_ORIGIN || "",
   sessionCookie = 'devpilot_local',
+  sessionDatabasePath,
+  previewContext = null,
   codexCommand,
 } = {}) {
   if (!/^[a-zA-Z0-9_]+$/.test(sessionCookie)) throw new Error('Invalid local session cookie name.');
@@ -79,7 +81,9 @@ export async function startLocalServer({
       scryptSync("dev", salt, 64).toString("hex"),
     );
   }
-  const sessions = new LocalSessions(db);
+  // Preview content remains in its snapshot; authentication follows the live workspace.
+  const authDb = sessionDatabasePath ? new DatabaseSync(sessionDatabasePath, { timeout: 5000 }) : db;
+  const sessions = new LocalSessions(authDb);
   const workspace = new Workspace(db);
   const codex = new CodexRuns(db, workspace, codexCommand, { browserOrigin });
   const streams = new Set();
@@ -95,7 +99,7 @@ export async function startLocalServer({
   const oauth = new LocalOAuth(db, workspace, connections, () => `http://127.0.0.1:${server.address().port}`);
   let oauthRouter;
   const account = (userId) => {
-    const user = db
+    const user = authDb
       .prepare("select id,username from users where id=?")
       .get(userId);
     return user ? { id: user.id, email: user.username } : null;
@@ -221,7 +225,7 @@ export async function startLocalServer({
         result = userId ? account(userId) : null;
       else if (path === "/api/auth/login" && method === "POST") {
         const value = await body(request);
-        const user = db
+        const user = authDb
           .prepare("select * from users where username=?")
           .get(typeof value.username === "string" ? value.username.trim() : "");
         const password =
@@ -249,7 +253,8 @@ export async function startLocalServer({
         result = null;
       } else {
         if (!userId) fail(401, "Sign in to use the local workspace.");
-        if (path === "/api/connections/server" && method === "GET")
+        if (path === '/api/preview-context' && method === 'GET') result = previewContext;
+        else if (path === "/api/connections/server" && method === "GET")
           result = { url: `http://127.0.0.1:${server.address().port}/mcp` };
         else if (path === '/api/codex/runs' && method === 'GET') result = codex.overview(userId);
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex$/))) {
@@ -379,6 +384,7 @@ export async function startLocalServer({
       server.listen(port, "127.0.0.1", resolve);
     });
   } catch (error) {
+    if (authDb !== db) authDb.close();
     db.close();
     throw error;
   }
@@ -415,6 +421,7 @@ export async function startLocalServer({
         server.close((error) => (error ? reject(error) : resolve())),
       );
       db.close();
+      if (authDb !== db) authDb.close();
     },
   };
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -26,6 +26,18 @@ test('cards get distinct branches/worktrees and never copy dirty main changes', 
   assert.equal(readFileSync(join(b.path, 'app.txt'), 'utf8'), 'base\n');
   assert.equal(service.validate(a).path, a.path);
   assert.equal(readFileSync(join(root, 'app.txt'), 'utf8'), 'local work\n');
+});
+
+test('Windows worktree checkout supports tracked attachment paths beyond MAX_PATH', { skip: process.platform !== 'win32' }, t => {
+  const { root, git, create } = fixture(t);
+  git('config', 'core.longpaths', 'false');
+  const attachment = join('.codex-attachments', 'a'.repeat(72), 'b'.repeat(64), 'image.png');
+  mkdirSync(join(root, '.codex-attachments', 'a'.repeat(72), 'b'.repeat(64)), { recursive: true });
+  writeFileSync(join(root, attachment), 'attachment');
+  git('-c', 'core.longpaths=true', 'add', '.'); git('-c', 'core.longpaths=true', 'commit', '-m', 'attachment');
+  const card = create('12345678-1234-1234-1234-123456789abc');
+  assert.ok(join(card.path, attachment).length > 260);
+  assert.equal(readFileSync(join(card.path, attachment), 'utf8'), 'attachment');
 });
 
 test('prepared result merges only after explicit approval of unchanged source and target', t => {

@@ -25,6 +25,9 @@ import { AuthPanel } from "./ui/auth-panel";
 import { ItemPanel } from "./ui/item-panel";
 import { ConnectionsPanel } from "./ui/connections-panel";
 import { WorkflowSummary } from "./ui/workflow-summary";
+import { PreviewBadge } from './ui/preview-badge';
+import { PREVIEW_CONTEXT } from './core/preview-context';
+import { Title } from '@angular/platform-browser';
 
 @Component({
   selector: "app-root",
@@ -39,10 +42,13 @@ import { WorkflowSummary } from "./ui/workflow-summary";
     ItemPanel,
     ConnectionsPanel,
     WorkflowSummary,
+    PreviewBadge,
   ],
   templateUrl: "./app.html",
 })
 export class App {
+  private readonly title = inject(Title);
+  private readonly previewContext = inject(PREVIEW_CONTEXT);
   readonly noteDrafts = inject(NoteDrafts);
   readonly shortcutsOpen = signal(false);
   private readonly injector = inject(Injector);
@@ -188,6 +194,12 @@ export class App {
   deleteName = "";
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
+    effect(() => {
+      const project = this.store.project();
+      const preview = this.previewContext();
+      const prefix = preview ? `[Preview #${preview.cardNumber}] ` : '';
+      this.title.setTitle(`${prefix}DevPilot${project ? ` - ${project.name}` : ''}`);
+    });
     effect(onCleanup => {
       const userId = this.accountId(), projectId = this.store.projectId();
       if (!userId || !projectId) return;

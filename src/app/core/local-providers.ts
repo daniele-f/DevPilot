@@ -4,10 +4,27 @@ import { LocalApi, LocalAuth, LocalRepository } from "./local";
 import { AI_CONNECTIONS } from "./connections";
 import { LocalConnections } from "./local-connections";
 import { CODEX_RUNS, LocalCodexRuns } from './codex-runs';
+import { PREVIEW_CONTEXT, PreviewContext } from './preview-context';
+import { effect, signal } from '@angular/core';
 export function localProviders() {
   const api = new LocalApi();
   const auth = new LocalAuth(api);
   return [
+    { provide: PREVIEW_CONTEXT, useFactory: () => {
+      const context = signal<PreviewContext | null>(null);
+      effect(onCleanup => {
+        let current = true;
+        onCleanup(() => { current = false; });
+        context.set(null);
+        if (!auth.user()) return;
+        void api.call<PreviewContext | null>('/preview-context').then(value => {
+          if (!current || !value || !Number.isSafeInteger(value.cardNumber) || typeof value.cardTitle !== 'string') return;
+          const main = new URL(value.mainUrl);
+          if (main.protocol === 'http:' || main.protocol === 'https:') context.set(value);
+        }).catch(() => { /* Normal workspaces and older APIs have no preview identity. */ });
+      });
+      return context.asReadonly();
+    } },
     { provide: CODEX_RUNS, useValue: new LocalCodexRuns(api) },
     { provide: AI_CONNECTIONS, useValue: new LocalConnections(api) },
     { provide: AUTH, useValue: auth },

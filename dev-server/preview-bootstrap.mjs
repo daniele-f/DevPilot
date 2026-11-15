@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dependencyPlan, recordDependencies } from './preview-dependencies.mjs';
 
-const [folder, mode, port, host, data, database] = process.argv.slice(2);
+const [folder, mode, port, host, data, database, sessionDatabase = '', context = 'null'] = process.argv.slice(2);
 // The IPC pipe closes even if the API crashes, so previews cannot become
 // unmanageable orphans after an API restart.
 function disconnected() {
@@ -34,7 +34,7 @@ try {
     recordDependencies(folder, plan.signature);
   }
   await run(mode === 'devpilot'
-    ? [process.execPath, fileURLToPath(new URL('./preview-devpilot.mjs', import.meta.url)), folder, port, host, data, database]
+    ? [process.execPath, fileURLToPath(new URL('./preview-devpilot.mjs', import.meta.url)), folder, port, host, data, database, sessionDatabase, context]
     : npm(['run', mode, '--', '--host', host, '--port', port]));
 } catch (error) { console.error(error.message); process.exitCode = 1; }
 finally {

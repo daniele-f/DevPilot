@@ -5,9 +5,10 @@ import { fail } from './workspace.mjs';
 
 // Arguments are never interpreted by a shell. Hooks must not run implicitly as
 // part of DevPilot's preparation/merge operations.
+// Nested card worktrees can put tracked attachment paths beyond Windows MAX_PATH.
 export function git(cwd, ...args) {
   try {
-    return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
+    return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', ...args], {
       cwd, encoding: 'utf8', windowsHide: true, timeout: 30000,
       maxBuffer: 4_000_000, stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();
