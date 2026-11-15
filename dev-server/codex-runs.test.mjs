@@ -41,6 +41,20 @@ test('run overview spans owned projects, isolates accounts and excludes archived
     db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values(?,?,?,?,?,?,?)')
       .run('new-run', superseded.id, superseded.project_id, cwd, 'review', 'now', 'now');
     assert.deepEqual(new Set(runs.overview('owner').map(run => run.item.id)), new Set([active.id, input.id]));
+    const review = workspace.saveItem('owner', active.project_id, { title: 'Review without run', description: '', type: 'task', priority: 'medium', status: 'testing' });
+    const action = workspace.saveItem('owner', active.project_id, { title: 'Action without run', description: '', type: 'task', priority: 'medium', status: 'todo', next_actor: 'user' });
+    const preview = add('owner', 'failed');
+    runs.previews.entries.set(preview.id, { status: 'running', url: 'http://127.0.0.1:4321' });
+    runs.previews.entries.set(superseded.id, { status: 'stopped', url: '' });
+    const entries = runs.overview('owner');
+    assert.deepEqual(new Set(entries.map(entry => entry.item.id)), new Set([active.id, input.id, review.id, action.id, preview.id]));
+    assert.equal(entries.find(entry => entry.item.id === preview.id).preview.url, 'http://127.0.0.1:4321');
+    assert.equal(entries.find(entry => entry.item.id === review.id).status, null);
+    assert.equal(entries.find(entry => entry.item.id === active.id).project_name, 'Project');
+    workspace.saveItem('owner', preview.project_id, { ...preview, status: 'done' }, preview.id);
+    assert.ok(runs.overview('owner').some(entry => entry.item.id === preview.id), 'running preview remains accessible after completion');
+    workspace.archiveItem('owner', preview.id, true);
+    assert.ok(!runs.overview('owner').some(entry => entry.item.id === preview.id));
     assert.equal(runs.overview('other').length, 1);
     assert.deepEqual(runs.overview('unknown'), []);
   } finally { db.close(); }
@@ -504,15 +518,17 @@ test('pending approvals and questions require an explicit validated reply on the
     const pending = run.pending[0];
     const overview = await request('/codex/runs');
     assert.equal(overview.status, 200);
-    assert.equal(overview.body.length, 1);
-    assert.equal(overview.body[0].item.id, story.id);
-    assert.equal(overview.body[0].status, 'waiting');
-    assert.equal(overview.body[0].approval, mode === 'approval');
+    const entry = overview.body.find(entry => entry.item.id === story.id);
+    assert.ok(entry);
+    assert.equal(entry.status, 'waiting');
+    assert.equal(entry.approval, mode === 'approval');
     assert.equal((await request(`/items/${story.id}/codex/reply`, 'POST', { request_id: pending.id, decision: 'acceptForSession' })).status, 400);
     const value = mode === 'approval' ? { decision: 'accept' } : { answers: { color: 'Blue' } };
     assert.equal((await request(`/items/${story.id}/codex/reply`, 'POST', { request_id: pending.id, ...value })).status, 200);
     await wait(story.id, r => r?.status === 'review');
-    assert.deepEqual((await request('/codex/runs')).body, []);
+    const reviewed = (await request('/codex/runs')).body.find(entry => entry.item.id === story.id);
+    assert.equal(reviewed?.item.status, 'testing');
+    assert.equal(reviewed?.status, 'review');
     assert.equal((await request(`/items/${story.id}/codex/reply`, 'POST', { request_id: pending.id, ...value })).status, 409);
   }
 });

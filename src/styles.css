@@ -2308,3 +2308,9 @@ kbd { font: inherit; padding: .1em .35em; border: 1px solid currentColor; border
 .acceptance-section > summary .muted { margin-left: 8px; font-weight: 400; }
 
 .note-draft-badge { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 12px; margin-block: 4px; }
+
+.activity-control { margin-left: auto; flex-shrink: 0; }
+.activity-trigger { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.activity-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--ai-author) 18%, var(--panel)); color: var(--ai-author); font-size: 11px; font-weight: 650; }
+html:has(dp-activity-drawer), body:has(dp-activity-drawer) { overflow: hidden; overscroll-behavior: none; }
+@media (max-width: 600px) { .topbar .private-label { display: none; } .activity-trigger { gap: 5px; font-size: 11px; padding: 7px 9px; } .activity-trigger > dp-icon { display: none; } }

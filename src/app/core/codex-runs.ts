@@ -93,13 +93,13 @@ export class LocalCodexRuns implements CodexClient {
       const result: CodexOverview[] = [];
       for (const project of projects) {
         const items = await this.api.call<Item[]>(`/projects/${encodeURIComponent(project.id)}/items`);
-        const candidates = items.filter(item => !item.archived_at && item.status !== 'done');
+        const candidates = items.filter(item => !item.archived_at);
         for (let offset = 0; offset < candidates.length; offset += 6) {
           const batch = await Promise.all(candidates.slice(offset, offset + 6).map(async item => {
             try {
               const run = await this.state(item.id);
-              return run && ['starting', 'running', 'waiting', 'needs_input'].includes(run.status)
-                ? { item, status: run.status, approval: run.pending.some(request => request.kind === 'approval') } : null;
+              return (run && ['starting', 'running', 'waiting', 'needs_input'].includes(run.status)) || run?.preview?.status === 'running' || item.status === 'testing' || (item.next_actor === 'user' && item.status !== 'done')
+                ? { item, project_name: project.name, status: run?.status ?? null, preview: run?.preview, worktree: run?.worktree, approval: run?.pending.some(request => request.kind === 'approval') ?? false } : null;
             } catch (error) {
               if (error instanceof LocalApiError && error.status === 404) return null;
               throw error;
@@ -120,6 +120,9 @@ export class LocalCodexRuns implements CodexClient {
 }
 export interface CodexOverview {
   item: import('./models').Item;
-  status: CodexRun['status'];
+  status: CodexRun['status'] | null;
+  project_name?: string;
+  preview?: CodexRun['preview'];
+  worktree?: CardWorktree | null;
   approval: boolean;
 }

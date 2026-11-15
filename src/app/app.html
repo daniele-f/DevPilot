@@ -139,6 +139,9 @@
           >{{store.project()?.name || 'Projects'}}</strong
         ><dp-preview-badge />
       </div>
+      <div class="activity-control">
+        <button type="button" class="secondary activity-trigger" (click)="activityOpen.set(!activityOpen())" [attr.aria-expanded]="activityOpen()" aria-haspopup="dialog" aria-controls="attention-activity"><dp-icon name="activity" />Need attention <span class="activity-count">{{attentionCount()}}</span></button>
+      </div>
       <span class="private-label"
         ><i></i> {{auth.local ? 'Local development' : 'Private
         workspace'}}</span
@@ -536,16 +539,6 @@
 @if (codexSyncError()) {
   <div class="codex-attention-toast" role="alert">{{codexSyncError()}}</div>
 }
-@if (codexAttention().length && !codexSyncError()) {
-  <section class="codex-attention-toast" aria-label="Stories needing your attention" role="status">
-    @for (run of codexAttention(); track run.item.id) {
-      <div class="codex-attention-row">
-        <span><strong>DP #{{run.item.card_number}}</strong> · {{run.item.title}}<br />{{run.approval ? 'Codex needs your approval' : 'Codex needs your input'}}</span>
-        <button type="button" class="primary" (click)="openCodexAttention(run)" [disabled]="attentionOpening() || store.busy()">Go to story</button>
-      </div>
-    }
-  </section>
-}
 @if(toast()){
 <div class="toast" role="status"><dp-icon name="check" />{{toast()}}</div>
 }
@@ -567,3 +560,14 @@
     </section>
   </div>
 } }
+
+@defer (when activityOpen()) {
+@if (activityOpen()) {
+  <dp-activity-drawer animate.enter="activity-enter" animate.leave="activity-leave"
+    [groups]="activityGroups()" [projects]="store.projects()" [count]="attentionCount()"
+    [busy]="attentionOpening() || store.busy()" [approving]="activityApproval()"
+    [error]="activityError() || codexSyncError()" [canApprove]="activityCanApprove"
+    (close)="activityOpen.set(false)" (openStory)="openCodexAttention($event)" (approve)="approveActivity($event)" />
+}
+
+}

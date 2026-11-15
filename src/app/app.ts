@@ -1,3 +1,5 @@
+import { ActivityDrawer } from './ui/activity-drawer';
+import type { ActivityGroup } from './ui/activity-drawer';
 import { QuickAccept } from "./ui/quick-accept";
 import { ConfirmationOptions } from './ui/confirmation-options';
 import { NoteDrafts } from './core/note-drafts';
@@ -33,7 +35,7 @@ import { Title } from '@angular/platform-browser';
 
 @Component({
   selector: "app-root",
-  imports: [ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
     FormsModule,
     DatePipe,
     TitleCasePipe,
@@ -63,7 +65,8 @@ export class App {
   onGlobalKey(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing || event.repeat) return;
     if (event.key === 'Escape') {
-      if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
+      if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
+      else if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
       else if (this.mobileNav() && !this.panel() && !this.projectForm() && !this.connectionProject()) {
         event.preventDefault(); this.mobileNav.set(false);
       }
@@ -90,7 +93,31 @@ export class App {
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
   readonly codexRuns = signal<CodexOverview[]>([]);
   readonly codexSyncError = signal('');
-  readonly codexAttention = computed(() => this.codexRuns().filter(run => run.status === 'waiting' || run.status === 'needs_input'));
+  readonly activityOpen = signal(false);
+  readonly activityApproval = signal('');
+  readonly activityError = signal('');
+  readonly activityGroups = computed<ActivityGroup[]>(() => [
+    { key: 'action', title: 'Needs your action', entries: this.codexRuns().filter(run => run.status === 'waiting' || run.status === 'needs_input' || (run.item.next_actor === 'user' && run.item.status !== 'testing' && run.item.status !== 'done')) },
+    { key: 'working', title: 'Working agents', entries: this.codexRuns().filter(run => run.status === 'starting' || run.status === 'running') },
+    { key: 'preview', title: 'Running previews', entries: this.codexRuns().filter(run => run.preview?.status === 'running') },
+    { key: 'review', title: 'Awaiting review', entries: this.codexRuns().filter(run => run.item.status === 'testing') },
+  ]);
+  readonly attentionCount = computed(() => new Set([...this.activityGroups()[0].entries, ...this.activityGroups()[3].entries].map(run => run.item.id)).size);
+  readonly activityCanApprove = (run: CodexOverview): boolean => this.canApproveActivity(run);
+  canApproveActivity(run: CodexOverview): boolean {
+    return !!this.codex?.workspaceAction && run.worktree?.status === 'prepared' && run.worktree.merge_mode === 'managed'
+      && !!run.worktree.review_head && !!run.worktree.review_base && !['starting', 'running', 'waiting'].includes(run.status ?? '');
+  }
+  async approveActivity(run: CodexOverview): Promise<void> {
+    if (this.activityApproval() || !this.canApproveActivity(run)) return;
+    this.activityApproval.set(run.item.id); this.activityError.set('');
+    try {
+      await this.codex!.workspaceAction!(run.item.id, 'merge', { approved: true, head: run.worktree!.review_head!, base: run.worktree!.review_base! });
+      this.codexRuns.set(await this.codex!.overview!());
+      await this.store.refreshItems(true);
+    } catch (error) { this.activityError.set(message(error)); }
+    finally { this.activityApproval.set(''); }
+  }
   readonly attentionRequest = signal(0);
   readonly attentionOpening = signal(false);
   readonly codexByItem = computed(() => new Map(this.codexRuns().map(run => [run.item.id, run])));
@@ -107,6 +134,7 @@ export class App {
       if (this.store.projectId() !== run.item.project_id) await this.selectProject(run.item.project_id);
       if (!this.panel()) this.openItem(this.store.items().find(item => item.id === run.item.id) ?? run.item);
       this.attentionRequest.update(value => value + 1);
+      this.activityOpen.set(false);
     } finally { this.attentionOpening.set(false); }
   }
   readonly auth = inject(AUTH);
@@ -221,6 +249,7 @@ export class App {
     } catch {}
     effect(onCleanup => {
       const userId = this.accountId();
+      this.activityOpen.set(false);
       this.codexRuns.set([]);
       this.codexSyncError.set('');
       if (!userId || !this.codex?.overview) return;

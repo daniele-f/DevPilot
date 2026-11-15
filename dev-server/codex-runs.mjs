@@ -175,16 +175,16 @@ export class CodexRuns {
     }
   }
   overview(userId) {
-    return this.db.prepare(`select r.* from codex_runs r
-      join projects p on p.id=r.project_id join items i on i.id=r.item_id
-      where p.owner_id=? and i.archived_at is null
-      and r.rowid=(select max(latest.rowid) from codex_runs latest where latest.item_id=r.item_id)
-      and r.status in ('starting','running','waiting','needs_input')
-      order by r.created_at,r.id`).all(userId).map(row => ({
-        item: this.workspace.item(row.item_id, userId), status: row.status,
-        approval: JSON.parse(row.pending).some(request => request.kind === 'approval'),
-      }));
+    return this.db.prepare(`select i.id,p.name as project_name from items i join projects p on p.id=i.project_id
+      where p.owner_id=? and i.archived_at is null order by i.created_at,i.id`).all(userId).map(row => {
+      const item = this.workspace.item(row.id, userId), run = this.state(userId, row.id);
+      return { item, project_name: row.project_name, status: run?.status ?? null,
+        approval: run?.pending.some(request => request.kind === 'approval') ?? false,
+        preview: this.previews.state(row.id), worktree: run?.worktree ?? null };
+    }).filter(entry => ['starting','running','waiting','needs_input'].includes(entry.status)
+      || (entry.item.next_actor === 'user' && entry.item.status !== 'done') || entry.item.status === 'testing' || entry.preview.status === 'running');
   }
+
   config(userId, projectId) {
     this.workspace.project(projectId, userId);
     return this.db.prepare('select cwd from codex_projects where project_id=?').get(projectId) ?? { cwd: '' };
