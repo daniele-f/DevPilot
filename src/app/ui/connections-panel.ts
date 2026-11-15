@@ -151,7 +151,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
             </article>
           }
           @if (!loading() && connections().length === 0) {
-            <p class="muted">No connections yet.</p>
+            <p class="muted">No connections have been authorized for this project yet. Follow the setup steps above to give Codex read-only or edit access.</p>
           }
         </section>
       </div>

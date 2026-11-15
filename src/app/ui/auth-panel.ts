@@ -1,3 +1,4 @@
+import { QuickAccept } from "./quick-accept";
 import { Component, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { AUTH } from "../core/auth";
@@ -5,7 +6,7 @@ import { message } from "../core/store";
 import { Icon } from "./icon";
 @Component({
   selector: "dp-auth",
-  imports: [FormsModule, Icon],
+  imports: [QuickAccept, FormsModule, Icon],
   template: `
     <div class="auth-layout">
       <section class="auth-story">
@@ -42,7 +43,7 @@ import { Icon } from "./icon";
         <footer>A little structure. A lot of possibility.</footer>
       </section>
       <section class="auth-form-wrap">
-        <form
+        <form dpQuickAccept
           class="auth-form"
           #authForm="ngForm"
           (ngSubmit)="authForm.valid && submit()"
@@ -71,7 +72,7 @@ import { Icon } from "./icon";
           @if (!auth.recovery()) {
             <label
               >{{ auth.local ? "Username" : "Email"
-              }}<input
+              }}<span class="quick-accept-field"><input
                 [type]="auth.local ? 'text' : 'email'"
                 name="email"
                 [autocomplete]="auth.local ? 'username' : 'email'"
@@ -79,11 +80,11 @@ import { Icon } from "./icon";
                 required
                 [placeholder]="auth.local ? 'Username' : 'Email address'"
                 [disabled]="busy()"
-            /></label>
+            /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label>
           }
           @if (mode() !== "reset" || auth.recovery()) {
             <label
-              >Password<input
+              >Password<span class="quick-accept-field"><input
                 type="password"
                 name="password"
                 [autocomplete]="
@@ -96,7 +97,7 @@ import { Icon } from "./icon";
                 [minlength]="mode() === 'signup' || auth.recovery() ? 8 : 1"
                 placeholder="Password"
                 [disabled]="busy()"
-            /></label>
+            /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label>
           }
           @if (mode() === "signin" && !auth.recovery()) {
             <label class="remember-login">

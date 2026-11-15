@@ -4,10 +4,13 @@ const send = value => process.stdout.write(JSON.stringify(value) + '\n');
 let initialized = false;
 let mode;
 let resumed = false;
+let brainstorming = false;
+let checklistPolicy = false;
+const checks = [{ text: 'Acceptance example', completed: false, evidence: '' }, { text: 'API rejects invalid input', completed: false, evidence: '' }, { text: 'Mobile layout is readable', completed: false, evidence: '' }];
 const threadId = 'fixture-thread';
 const turnId = 'fixture-turn';
-function finish(outcome = 'review') {
-  send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'final', type: 'agentMessage', phase: 'final_answer', text: JSON.stringify({ outcome, summary: outcome === 'review' ? 'Implemented and checked the change. Test the story action.' : 'Which color should the button use?' }) } } });
+function finish(outcome = 'review', attention, acceptance_criteria = null) {
+  send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'final', type: 'agentMessage', phase: 'final_answer', text: JSON.stringify({ outcome, acceptance_criteria, summary: outcome === 'review' ? 'Implemented and checked the change. Test the story action.' : 'Which color should the button use?', ...(attention === undefined ? {} : { attention }) }) } } });
   send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
 }
 for await (const line of createInterface({ input: process.stdin })) {
@@ -18,19 +21,80 @@ for await (const line of createInterface({ input: process.stdin })) {
   else if (message.method === 'account/read') {
     send({ id: message.id, result: { account: { type: 'chatgpt' }, requiresOpenaiAuth: true } });
   } else if (message.method === 'thread/start' || message.method === 'thread/resume') {
+    if (message.method === 'thread/resume' && message.params.threadId === 'locked-thread') {
+      send({ id: message.id, error: { code: -1, message: 'thread locked-thread already has an active writer' } });
+      continue;
+    }
+    checklistPolicy = message.params.developerInstructions?.includes('SHARED ACCEPTANCE CHECKLIST');
     resumed = message.method === 'thread/resume';
-    if (!initialized || message.params.sandbox !== 'workspace-write' || message.params.approvalPolicy !== 'on-request' || !message.params.cwd)
+    brainstorming = message.params.developerInstructions?.includes('BRAINSTORM MODE') ?? false;
+    if (!initialized || message.params.sandbox !== (brainstorming ? 'read-only' : 'workspace-write') || message.params.approvalPolicy !== 'on-request' || !message.params.cwd)
       send({ id: message.id, error: { code: -1, message: 'Unsafe thread configuration' } });
     else send({ id: message.id, result: { thread: { id: threadId } } });
   } else if (message.method === 'turn/start') {
     const text = message.params.input[0].text;
     if (text.includes('resume-check') && !resumed) process.exit(12);
     mode = /MODE:(\w+)/.exec(text)?.[1];
+    if (mode === 'recoverfail') {
+      send({ id: message.id, error: { code: -1, message: 'Recovery fixture could not start a turn.' } });
+      continue;
+    }
     send({ id: message.id, result: { turn: { id: turnId, status: 'inProgress' } } });
     send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'progress', type: 'agentMessage', phase: 'commentary', text: 'Reading the project code.' } } });
-    if (mode === 'crash') { process.exit(7); }
+    if (mode === 'checklist' || mode === 'checklistbrainstorm' || mode === 'checklistall') {
+      if (mode === 'checklistall') checks.splice(0, checks.length, { text: 'API rejects invalid input', completed: false, evidence: '' });
+      if (!message.params.outputSchema.properties.acceptance_criteria || (brainstorming ? checklistPolicy : !checklistPolicy)) process.exit(31);
+      send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'criteria', type: 'agentMessage', phase: 'commentary', text: JSON.stringify({ acceptance_criteria: checks }) } } });
+      send({ id: 801, method: 'item/tool/requestUserInput', params: { threadId, turnId, itemId: 'question', questions: [{ id: 'continue', header: 'Continue', question: 'Continue?' }] } });
+    } else if (mode === 'recoverwriter') {
+      if (resumed || !text.includes('"author":"user","body":"yes"')) process.exit(26);
+      finish('needs_input', { kind: 'question', answer_type: 'free_text', options: [] });
+    } else if (mode === 'answertype') {
+      const type = /ANSWER:(\w+)/.exec(text)?.[1];
+      const choices = [{ label: 'Yes', value: 'Yes' }, { label: 'No', value: 'No' }];
+      finish('needs_input', {
+        kind: 'question', ...(type === 'legacy' ? {} : { answer_type: type === 'badoptions' ? 'yes_no' : type }),
+        options: ['multiple_choice', 'legacy', 'badoptions'].includes(type) ? choices : [],
+      });
+    } else if (mode === 'attention') {
+      const expected = text.includes('ATTENTION:proposal') ? { kind: 'proposal', options: [] }
+        : text.includes('ATTENTION:legacy_action') ? { kind: 'action_required', options: [] }
+        : text.includes('ATTENTION:action_required') ? { kind: 'action_required', external_action: 'Restart the external service.', options: [] }
+        : text.includes('ATTENTION:invalid') ? { kind: 'approval', options: [] }
+        : text.includes('ATTENTION:badoptions') ? { kind: 'question', options: [{ label: 'Blue', value: { command: 'unsafe' } }] }
+        : { kind: 'question', answer_type: 'multiple_choice', options: [{ label: 'Blue', value: 'Use blue.' }, { label: 'Green', value: 'Use green.' }] };
+      if (text.includes('resume-check')) {
+        if (!resumed) process.exit(25);
+        finish('review', expected);
+      } else finish('needs_input', expected);
+    } else if (mode === 'finishfail' || mode === 'finishmalformed') {
+      if (text.includes('FINISH BRAINSTORM:')) {
+        if (mode === 'finishfail') process.exit(7);
+        send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'bad-final', type: 'agentMessage', phase: 'final_answer', text: 'Invalid summary response' } } });
+        send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
+      } else finish('needs_input');
+    } else if (mode === 'brainstorm') {
+      if (!brainstorming) process.exit(23);
+      if (text.includes('A new discussion') && resumed) process.exit(27);
+      if (text.includes('FINISH BRAINSTORM:') && !text.includes('"discussion":[')) process.exit(28);
+      finish(); // Even an erroneous review outcome must not promote a brainstorm.
+    } else if (mode === 'handoff') {
+      const context = JSON.parse(text.split('Story context (JSON):\n')[1].split('\n\n')[0]);
+      const threads = context.brainstorm_threads;
+      if (brainstorming || !Array.isArray(threads) || threads.length !== 2
+        || !threads[0].closed_at || threads[1].closed_at
+        || !threads[0].messages.some(m => m.author === 'user' && m.body === 'Keep the checklist and rework it.')
+        || !threads[1].messages.some(m => m.author === 'user' && m.body === 'Both of us can check verified criteria.')
+        || threads.some(t => t.messages.some(m => m.body === 'Unrelated private discussion'))) {
+        process.exit(29);
+      }
+      finish();
+    } else if (mode === 'implementation') {
+      if (brainstorming || resumed) process.exit(24);
+      finish();
+    } else if (mode === 'crash') { process.exit(7); }
     else if (mode === 'approval' || mode === 'decline') {
-      send({ id: 800, method: 'item/commandExecution/requestApproval', params: { threadId, turnId, itemId: 'command', command: 'npm run build', cwd: message.params.cwd, reason: 'Build requires approval' } });
+      send({ id: 800, method: 'item/commandExecution/requestApproval', params: { threadId, turnId, itemId: 'command', kind: 'command', startedAtMs: Date.now(), environmentId: 'local', command: 'npm run build', cwd: message.params.cwd, reason: 'Build requires approval' } });
     } else if (mode === 'file') {
       send({ method: 'item/started', params: { threadId, turnId, item: { id: 'patch', type: 'fileChange', changes: [{ path: 'example.txt', diff: '+example' }] } } });
       send({ id: 802, method: 'item/fileChange/requestApproval', params: { threadId, turnId, itemId: 'patch', reason: 'Review this patch' } });
@@ -56,6 +120,10 @@ for await (const line of createInterface({ input: process.stdin })) {
     send({ method: 'serverRequest/resolved', params: { threadId, requestId: 800 } });
     finish();
   } else if (message.id === 801 && !message.method) {
+    if (mode === 'checklist' || mode === 'checklistbrainstorm' || mode === 'checklistall') {
+      finish('review', null, checks.map(entry => entry.text === 'API rejects invalid input' ? { ...entry, completed: true, evidence: 'Backend validation regression passed.' } : entry));
+      continue;
+    }
     if (mode === 'question' && message.result?.answers?.color?.answers?.[0] !== 'Blue') process.exit(11);
     finish();
   } else if (message.id === 802 && !message.method) {

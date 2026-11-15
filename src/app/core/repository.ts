@@ -11,7 +11,10 @@ import {
   validateName,
 } from "./models";
 
+export interface StoryView { item_id: string; opened_at: string; }
 export interface Repository {
+  storyViews?(projectId: string): Promise<StoryView[]>;
+  recordStoryView?(projectId: string, itemId: string): Promise<void>;
   watchWorkspace?(userId: string, changed: () => void, connected: (ready: boolean) => void, noteChanged?: (event: NoteEvent) => void): () => void;
   watchItems?(projectId: string, changed: () => void, connected: (ready: boolean) => void): () => void;
   projects(): Promise<Project[]>;
@@ -31,6 +34,16 @@ export interface Repository {
 export const REPOSITORY = new InjectionToken<Repository>("DevPilot repository");
 export class SupabaseRepository implements Repository {
   constructor(private readonly db: SupabaseClient) {}
+  async storyViews(projectId: string): Promise<StoryView[]> {
+    const { data, error } = await this.db.from('story_views').select('item_id,opened_at')
+      .eq('project_id', projectId).order('sequence', { ascending: false }).limit(10);
+    if (error) throw error;
+    return data ?? [];
+  }
+  async recordStoryView(projectId: string, itemId: string): Promise<void> {
+    const { error } = await this.db.rpc('record_story_view', { target_project: projectId, target_item: itemId });
+    if (error) throw error;
+  }
   watchWorkspace(userId: string, changed: () => void, connected: (ready: boolean) => void, noteChanged?: (event: NoteEvent) => void): () => void {
     // RLS controls which shared rows are visible. No actor filter: changes by
     // any authorized writer must invalidate the same shared state.

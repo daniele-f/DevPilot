@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod/v4";
 import { fail } from "./workspace.mjs";
-const status = z.enum(["ideas", "todo", "in_progress", "testing", "done"]).describe("Ideas, To Do, In Progress, Ready for Review (testing), Done. Done requires explicit user acceptance.");
+const status = z.enum(["ideas", "brainstorm", "todo", "in_progress", "testing", "done"]).describe("Ideas, Brainstorm (requirements discussion; user moves to To Do when approved), To Do, In Progress, Ready for Review (testing), Done. Done requires explicit user acceptance.");
 const fields = {
   title: z.string().trim().min(1).max(200),
   description: z.string().max(20000),
@@ -11,7 +11,7 @@ const fields = {
   status,
   next_actor: z.enum(["user", "codex"]).nullable().describe("Assigned to: user or Codex; null means unassigned."),
   next_action: z.string().max(2000),
-  acceptance_criteria: z.array(z.object({ text: z.string().trim().min(1).max(500), completed: z.boolean() })).max(50),
+  acceptance_criteria: z.array(z.object({ text: z.string().trim().min(1).max(500), completed: z.boolean(), checked_by: z.enum(['user', 'codex']).optional() })).max(50),
 };
 
 export async function handleMcp(

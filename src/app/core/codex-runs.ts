@@ -12,6 +12,7 @@ export interface CodexRequest {
   id: string | number;
   kind: 'approval' | 'question';
   method: string;
+  canRemember?: boolean;
   params: {
     reason?: string;
     command?: string;
@@ -22,26 +23,66 @@ export interface CodexRequest {
   };
   item?: { changes?: { path: string; diff: string }[] };
 }
+export interface CodexAttention {
+  external_action?: string | null;
+  kind: 'question' | 'proposal' | 'action_required';
+  answer_type?: 'yes_no' | 'multiple_choice' | 'free_text' | null;
+  options: { label: string; value: string }[];
+}
+export type CodexAttentionAction = 'approve_proposal' | 'retry' | 'recover_session' | 'finish_brainstorm';
+export interface BrainstormThread {
+  id: string;
+  note_id: string | null;
+  created_at: string;
+  closed_at: string | null;
+  messages?: { sequence: number; author: 'user' | 'codex'; body: string; created_at: string }[];
+}
 export interface CodexRun {
+  worktree?: CardWorktree | null;
+  preview?: { status: 'stopped' | 'starting' | 'running' | 'stopping' | 'failed'; url: string; error: string };
+  brainstorm_thread_id?: string | null;
+  brainstorm_finished?: number;
   id: string;
   status: 'starting' | 'running' | 'waiting' | 'review' | 'needs_input' | 'failed' | 'interrupted';
   cwd: string;
   thread_id: string | null;
   summary: string;
   pending: CodexRequest[];
+  attention?: CodexAttention | null;
+  recovery_available?: boolean;
+  recovery_status?: 'starting' | 'recovered' | 'failed' | null;
 }
+export interface CardWorktree {
+  root: string;
+  path: string;
+  branch: string;
+  target_branch: string;
+  merge_mode: 'managed' | 'manual';
+  status: 'working' | 'prepared' | 'merged' | 'manual';
+  review_head: string | null;
+  review_base: string | null;
+}
+export type CardWorkspaceAction = 'start-preview' | 'stop-preview' | 'prepare' | 'merge' | 'manual' | 'managed';
 export interface CodexClient {
+  workspaceAction?(itemId: string, action: CardWorkspaceAction, approval?: { approved: boolean; head: string; base: string }): Promise<CodexRun>;
+  threads?(itemId: string): Promise<BrainstormThread[]>;
+  thread?(itemId: string, id: string): Promise<BrainstormThread>;
   overview?(): Promise<CodexOverview[]>;
   config(projectId: string): Promise<{ cwd: string }>;
   configure(projectId: string, cwd: string): Promise<{ cwd: string }>;
   state(itemId: string): Promise<CodexRun | null>;
-  start(itemId: string, message?: string): Promise<CodexRun>;
-  reply(itemId: string, value: { request_id: string | number; decision?: 'accept' | 'decline'; answers?: Record<string, string> }): Promise<CodexRun>;
+  start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<CodexRun>;
+  reply(itemId: string, value: { request_id: string | number; decision?: 'accept' | 'acceptRemembered' | 'decline'; answers?: Record<string, string> }): Promise<CodexRun>;
   stop(itemId: string): Promise<CodexRun>;
 }
 export const CODEX_RUNS = new InjectionToken<CodexClient>('Local Codex runs');
 export class LocalCodexRuns implements CodexClient {
   constructor(private readonly api: LocalApi) {}
+  workspaceAction(itemId: string, action: CardWorkspaceAction, approval?: { approved: boolean; head: string; base: string }): Promise<CodexRun> {
+    return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/${action}`, 'POST', approval ?? {});
+  }
+  threads(itemId: string): Promise<BrainstormThread[]> { return this.api.call(`/items/${encodeURIComponent(itemId)}/brainstorms`); }
+  thread(itemId: string, id: string): Promise<BrainstormThread> { return this.api.call(`/items/${encodeURIComponent(itemId)}/brainstorms/${encodeURIComponent(id)}`); }
   async overview(): Promise<CodexOverview[]> {
     try { return await this.api.call('/codex/runs'); }
     catch (error) {
@@ -73,8 +114,8 @@ export class LocalCodexRuns implements CodexClient {
   config(projectId: string): Promise<{ cwd: string }> { return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex`); }
   configure(projectId: string, cwd: string): Promise<{ cwd: string }> { return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex`, 'PUT', { cwd }); }
   state(itemId: string): Promise<CodexRun | null> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`); }
-  start(itemId: string, message?: string): Promise<CodexRun> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`, 'POST', { ...(message?.trim() ? { message: message.trim() } : {}) }); }
-  reply(itemId: string, value: { request_id: string | number; decision?: 'accept' | 'decline'; answers?: Record<string, string> }): Promise<CodexRun> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/reply`, 'POST', value); }
+  start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<CodexRun> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`, 'POST', { ...(mode ? { mode } : {}), ...(action ? { action } : {}), ...(message?.trim() ? { message: message.trim() } : {}) }); }
+  reply(itemId: string, value: { request_id: string | number; decision?: 'accept' | 'acceptRemembered' | 'decline'; answers?: Record<string, string> }): Promise<CodexRun> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/reply`, 'POST', value); }
   stop(itemId: string): Promise<CodexRun> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/stop`, 'POST', {}); }
 }
 export interface CodexOverview {

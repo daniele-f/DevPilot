@@ -1,5 +1,6 @@
 export const STATUSES = [
   { id: "ideas", label: "Ideas", color: "#b49af5" },
+  { id: "brainstorm", label: "Brainstorm", color: "#8bcac4" },
   { id: "todo", label: "To Do", color: "#a1a8b5" },
   { id: "in_progress", label: "In Progress", color: "#e8b96c" },
   { id: "testing", label: "Ready for Review", color: "#75b8f1" },
@@ -19,6 +20,7 @@ export interface Project {
 export interface AcceptanceCriterion {
   text: string;
   completed: boolean;
+  checked_by?: "user" | "codex";
 }
 export interface ItemDraft {
   title: string;
@@ -40,6 +42,7 @@ export interface Item extends ItemDraft {
   updated_at: string;
 }
 export interface Note {
+  brainstorm_thread_id?: string | null;
   id: string;
   item_id: string;
   body: string;
@@ -85,7 +88,9 @@ export function validateItem(draft: ItemDraft): ItemDraft {
   if (!Array.isArray(entries) || entries.length > 50) throw new Error("Use up to 50 acceptance criteria.");
   const acceptance_criteria = entries.map(entry => {
     if (!entry || typeof entry.completed !== "boolean") throw new Error("Each acceptance criterion needs a checked state.");
-    return { text: validateName(entry.text, 500), completed: entry.completed };
+    if (entry.checked_by != null && !["user", "codex"].includes(entry.checked_by)) throw new Error("Choose a valid checklist actor.");
+    return { text: validateName(entry.text, 500), completed: entry.completed,
+      ...(entry.completed && entry.checked_by ? { checked_by: entry.checked_by } : {}) };
   });
   return { title, description: draft.description, type: draft.type, priority: draft.priority, status: draft.status,
     next_actor: draft.next_actor ?? null, next_action: (draft.next_action ?? "").trim(), acceptance_criteria };

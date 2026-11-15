@@ -34,10 +34,33 @@ const item = (
   )
 ).rows[0];
 const firstNumber = (await db.query("select card_number from public.items where id=$1", [item.id])).rows[0].card_number;
+await db.exec('begin');
+await db.query("update public.items set status='brainstorm' where id=$1", [item.id]);
+assert.equal((await db.query('select status from public.items where id=$1', [item.id])).rows[0].status, 'brainstorm');
+await db.exec('rollback');
 const activityFor = async () => (await db.query("select * from public.item_activity where item_id=$1 order by created_at,sequence", [item.id])).rows;
 assert.equal((await activityFor())[0].kind, 'created');
 assert.equal((await activityFor())[0].actor, 'user');
 assert.equal((await activityFor())[0].actor_id, alice);
+await db.exec('begin');
+await db.query("update public.items set status='brainstorm' where id=$1", [item.id]);
+const assignmentHistory = async () => (await activityFor()).filter(event => event.field === 'next_actor');
+const assignmentCount = (await assignmentHistory()).length;
+for (const actor of ['codex', 'user', null]) {
+  await db.query('update public.items set next_actor=$1 where id=$2', [actor, item.id]);
+  assert.equal((await db.query('select next_actor from public.items where id=$1', [item.id])).rows[0].next_actor, actor);
+}
+assert.equal((await assignmentHistory()).length, assignmentCount, 'Brainstorm handoffs have no assignee history');
+await db.query("update public.items set title='Discussed title',next_actor='codex' where id=$1", [item.id]);
+assert.equal((await assignmentHistory()).length, assignmentCount);
+assert.ok((await activityFor()).some(event => event.field === 'title' && event.new_value === 'Discussed title'));
+await db.query("update public.items set status='todo',next_actor='user' where id=$1", [item.id]);
+assert.equal((await assignmentHistory()).length, assignmentCount + 1, 'Leaving Brainstorm retains assignment history');
+await db.query("update public.items set next_actor='codex' where id=$1", [item.id]);
+assert.equal((await assignmentHistory()).length, assignmentCount + 2, 'Other lanes retain assignment history');
+await db.query("update public.items set status='brainstorm',next_actor='user' where id=$1", [item.id]);
+assert.equal((await assignmentHistory()).length, assignmentCount + 3, 'Entering Brainstorm retains assignment history');
+await db.exec('rollback');
 const initialActivity = (await activityFor()).length;
 await db.query("update public.items set title=title where id=$1", [item.id]);
 assert.equal((await activityFor()).length, initialActivity, 'No-op saves have no history');
@@ -187,12 +210,45 @@ const movedPosition = await position();
 assert.ok(movedPosition > Number(arrival.lane_position), 'Older card appends to destination');
 await db.query("update public.items set title=title,status=status where id=$1", [item.id]);
 assert.equal(await position(), movedPosition, 'Ordinary saves retain position');
+// Viewing history is account-private, append-only through the checked RPC,
+// and stores visits (including duplicates), rather than distinct stories.
+await db.query('select public.record_story_view($1,$2)', [project.id, arrival.id]);
+for (let visit = 0; visit < 11; visit++)
+  await db.query('select public.record_story_view($1,$2)', [project.id, item.id]);
+const views = async () => (await db.query('select item_id,opened_at from public.story_views where project_id=$1 order by sequence desc', [project.id])).rows;
+assert.equal((await views()).length, 10);
+assert.ok((await views()).every(view => view.item_id === item.id && view.opened_at));
+await assert.rejects(db.query('insert into public.story_views(user_id,project_id,item_id) values ($1,$2,$3)', [alice, project.id, item.id]));
+await assert.rejects(db.query('update public.story_views set item_id=$1', [arrival.id]));
+await assert.rejects(db.query('delete from public.story_views'));
+await assert.rejects(db.query('select public.record_story_view($1,$2)', [other.id, item.id]));
+await assert.rejects(db.query('select public.record_story_view($1,$2)', [project.id, '99999999-9999-4999-8999-999999999999']));
+await db.exec(`set request.jwt.claim.sub='${bob}';`);
+assert.equal((await views()).length, 0);
+await assert.rejects(db.query('select public.record_story_view($1,$2)', [project.id, item.id]));
+const bobStory = (await db.query("insert into public.items(project_id,title) values ($1,'Bob story') returning id", [other.id])).rows[0];
+await db.query('select public.record_story_view($1,$2)', [other.id, bobStory.id]);
+assert.equal((await db.query('select * from public.story_views')).rows.length, 1);
+await db.exec(`set request.jwt.claim.sub='${alice}';`);
+await assert.rejects(db.query('select public.record_story_view($1,$2)', [project.id, bobStory.id]));
+const secondProject = (await db.query("insert into public.projects(name) values ('Separate viewing history') returning id")).rows[0];
+const secondStory = (await db.query("insert into public.items(project_id,title) values ($1,'Separate story') returning id", [secondProject.id])).rows[0];
+await db.query('select public.record_story_view($1,$2)', [secondProject.id, secondStory.id]);
+assert.equal((await views()).length, 10, 'Other project visits do not evict this history');
+await db.query('delete from public.projects where id=$1', [secondProject.id]);
+await db.query('update public.items set archived_at=now() where id=$1', [arrival.id]);
+await db.query('select public.record_story_view($1,$2)', [project.id, arrival.id]);
+assert.equal((await views())[0].item_id, arrival.id, 'Archived stories remain eligible');
 await db.query('delete from public.items where id=$1', [arrival.id]);
+assert.equal((await views())[0].item_id, arrival.id, 'Deleted story IDs remain recorded for future history use');
 await db.query("delete from public.projects where id=$1", [project.id]);
+assert.equal((await db.query('select * from public.story_views')).rows.length, 0, 'Project deletion clears its history');
 assert.equal((await db.query("select * from public.items")).rows.length, 0);
 assert.equal((await db.query("select * from public.notes")).rows.length, 0);
 await db.exec("reset role; set role anon;");
 await assert.rejects(db.query("select * from public.projects"));
+await assert.rejects(db.query('select * from public.story_views'));
+await assert.rejects(db.query('select public.record_story_view($1,$2)', [project.id, item.id]));
 await db.close();
 console.log(
   "Database checks passed: CRUD, constraints, RLS isolation, foreign-key reassignment, cascade, anonymous denial.",

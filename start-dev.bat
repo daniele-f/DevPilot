@@ -18,7 +18,9 @@ echo Starting DevPilot. The launcher will print the browser URL below.
 echo Local development login: dev / dev
 echo Keep this window open. Press Ctrl+C to stop the development server.
 echo.
-call npm.cmd start -- --open %*
+rem Let Node own Ctrl+C so Enter can confirm closing without cmd's batch prompt.
+set "DEVPILOT_CONFIRM_CLOSE=1"
+node.exe scripts/start-dev.mjs --open %*
 if errorlevel 1 goto failed
 popd
 exit /b 0

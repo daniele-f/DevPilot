@@ -5,6 +5,7 @@ import { workspaceIdentity } from "../dev-server/workspace-identity.mjs";
 import { acquireDevInstance } from "./dev-instance.mjs";
 import { detectTailscaleAddress } from "./tailscale.mjs";
 import { launchLocalApi } from './local-api-process.mjs';
+import { installShutdownPrompt } from './shutdown-prompt.mjs';
 
 const tailscale = process.argv.includes("--tailscale");
 const args = process.argv.slice(2).filter((value) => value !== "--tailscale");
@@ -21,9 +22,11 @@ let frontendUrl = `http://${frontendHost}:${frontendPort}`;
 const children = [];
 let stopping = false;
 let instance;
+let disposeShutdownPrompt;
+const confirmClose = process.env.DEVPILOT_CONFIRM_CLOSE === '1' && !!process.stdin.isTTY;
 function launch(args) {
   const child = spawn(process.execPath, args, {
-    stdio: "inherit",
+    stdio: confirmClose ? ['ignore', 'inherit', 'inherit'] : 'inherit',
     windowsHide: true,
   });
   return track(child);
@@ -53,11 +56,13 @@ function stop(code = 0) {
       });
     else child.kill("SIGTERM");
   }
+  disposeShutdownPrompt?.();
   process.exit(code);
 }
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => stop(0));
 
 try {
+  if (confirmClose) disposeShutdownPrompt = installShutdownPrompt({ onConfirm: () => stop(0) });
   if (tailscale) {
     if (args.some((value) => /^(--host|--proxy-config|--configuration|-c|--ssl|--allowed-hosts|--disable-host-check)(=|$)/.test(value)))
       throw new Error("Tailscale mode manages its host, HTTP and proxy settings. Use --port to choose another port.");
@@ -76,7 +81,7 @@ try {
     throw new Error(
       "DevPilot is already running. Stop it from its original command window with Ctrl+C before starting again.",
     );
-  track(launchLocalApi());
+  track(launchLocalApi({ stdio: confirmClose ? ['ignore', 'inherit', 'inherit'] : 'inherit' }));
   let ready = false;
   for (let attempt = 0; attempt < 40 && !stopping; attempt++) {
     try {

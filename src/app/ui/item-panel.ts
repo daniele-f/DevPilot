@@ -1,3 +1,7 @@
+import { QuickAccept } from "./quick-accept";
+import { ConfirmationDialog } from './confirmation-dialog';
+import { ConfirmationOptions } from './confirmation-options';
+import { NoteDrafts } from '../core/note-drafts';
 import {
   Component,
   OnInit,
@@ -10,6 +14,7 @@ import {
   computed,
   inject,
   afterNextRender,
+  afterEveryRender,
   Injector,
   viewChild,
   effect,
@@ -19,6 +24,7 @@ import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
 import { A11yModule } from "@angular/cdk/a11y";
 import { TextareaFit } from "./textarea-fit";
+import { CardScrollState } from './card-scroll-state';
 import { NoteContent } from "./note-content";
 import {
   Item,
@@ -40,25 +46,30 @@ import { storyTimeline, activityAuthor, activityAction } from "../core/activity"
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [FormsModule, DatePipe, TitleCasePipe, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
+  imports: [ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
   template: `
-    <div class="sheet-backdrop" (click)="requestClose()"></div>
+    @if (confirmation(); as pending) {
+      <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
+        (cancelled)="cancelConfirmation($event)" (discarded)="discardConfirmed()" />
+    }
+    <div class="sheet-backdrop" [inert]="!!confirmation()" (click)="requestClose()"></div>
     <section
       class="item-sheet"
       [class.item-sheet-fullscreen]="fullscreen()"
       role="dialog"
       aria-modal="true"
-      [attr.aria-label]="item() ? draft.title : 'New item'"
-      cdkTrapFocus
+      [attr.aria-label]="item() ? draft.title : 'New story'"
+      [inert]="!!confirmation()"
+      [cdkTrapFocus]="!confirmation()"
       [cdkTrapFocusAutoCapture]="true"
-      (keydown.escape)="requestClose()"
+      (keydown.escape)="onEscape($event)"
     >
       <header class="sheet-header">
         <div class="card-header-content"><div class="card-heading">
-        @if (!item()) { <span class="eyebrow">NEW ITEM</span> }
+        @if (!item()) { <span class="eyebrow">NEW STORY</span> }
         @if (item()?.card_number; as number) {
           <button type="button" class="card-number-copy" (click)="copyCardNumber()"
-            [attr.aria-label]="'Copy DP #'+number+' and title to clipboard'" title="Copy card ID and title">DP #{{number}}</button>
+            [attr.aria-label]="'Copy DP #'+number+' and title to clipboard'" title="Copy story ID and title">DP #{{number}}</button>
           <span class="muted card-copy-status" role="status">{{numberCopied() ? 'Copied' : ''}}</span>
         }
         @if (codexPanel(); as panel) {
@@ -75,7 +86,7 @@ import { CodexRunPanel } from './codex-run-panel';
         <button
           type="button"
           class="icon-button desktop-only"
-          [attr.aria-label]="fullscreen() ? 'Minimise item to side panel' : 'Expand item to fullscreen'"
+          [attr.aria-label]="fullscreen() ? 'Minimise story to side panel' : 'Expand story to fullscreen'"
           [attr.title]="fullscreen() ? 'Minimise to side panel' : 'Expand to fullscreen'"
           [attr.aria-pressed]="fullscreen()"
           (click)="fullscreen.set(!fullscreen())"
@@ -85,7 +96,7 @@ import { CodexRunPanel } from './codex-run-panel';
         <button
           type="button"
           class="icon-button"
-          aria-label="Close item"
+          aria-label="Close story"
           (click)="requestClose()"
           [disabled]="busy() || saving() || !!codexPanel()?.working()"
         >
@@ -93,18 +104,22 @@ import { CodexRunPanel } from './codex-run-panel';
         </button>
         </div>
       </header>
-      <div class="sheet-scroll" #scrollArea>
+      <div class="sheet-scroll" #scrollArea (scroll)="updateScrollPosition()"
+        (wheel)="onScrollWheel($event)" (touchstart)="onScrollTouchStart($event)"
+        (touchmove)="onScrollTouchMove($event)" (touchend)="scrollTouchY = null" (touchcancel)="scrollTouchY = null"
+        (pointerdown)="onScrollPointerDown($event)" (keydown)="onScrollKeyDown($event)">
+        <div #scrollContent>
         @if (copyError()) { <p class="error" role="alert">{{copyError()}}</p> }
         @if (removed()) {
-          <p class="error" role="status">This card was removed elsewhere. Your unfinished edits are kept here so you can copy them.</p>
+          <p class="error" role="status">This story was removed elsewhere. Your unfinished edits are kept here so you can copy them.</p>
         }
         @if (conflicts().length) {
-          <p class="muted" role="status">This card changed elsewhere. Your unfinished edits to {{conflicts().join(', ')}} are kept.</p>
+          <p class="muted" role="status">This story changed elsewhere. Your unfinished edits to {{conflicts().join(', ')}} are kept.</p>
         }
-        <form id="item-form" (ngSubmit)="save()" class="item-form">
+        <form dpQuickAccept id="item-form" (ngSubmit)="save()" class="item-form">
           <div class="item-title-row" #titleRow>
           @if (!item() || editingTitle()) {
-          <label class="sr-only" for="item-title">Title</label><textarea dpTextareaFit
+          <div class="quick-accept-title-editor"><label class="sr-only" for="item-title">Title</label><span class="quick-accept-field"><textarea dpTextareaFit
             id="item-title"
             name="title"
             class="title-input"
@@ -114,10 +129,11 @@ import { CodexRunPanel } from './codex-run-panel';
             required
             [(ngModel)]="draft.title"
             [disabled]="busy() || saving() || !!codexPanel()?.working()"
-            (keydown.enter)="finishTitleEditing($event)"
+            (keydown.enter)="onTitleEnter($event)"
+            dpQuickAccept (quickAccept)="item() ? finishTitleEditing() : save()"
             (keydown.escape)="cancelTitleEditing($event)"
             cdkFocusInitial
-          ></textarea>
+          ></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></div>
           @if (item()) {
             <button type="button" class="icon-button" aria-label="Finish editing title" title="Finish editing title" (click)="finishTitleEditing()" [disabled]="busy() || saving() || !!codexPanel()?.working()"><dp-icon name="check" /></button>
           }
@@ -159,17 +175,30 @@ import { CodexRunPanel } from './codex-run-panel';
               </select></label
             >
           </div>
+          <div class="description-editor">
           <label class="description-label"
             >Description <span class="muted">optional</span
-            ><textarea dpTextareaFit
-              name="description"
+            ><span class="quick-accept-field"><textarea dpTextareaFit
+              #descriptionFit="textareaFit" [collapseAfter]="8" [collapseKey]="item()?.id ?? null"
+              [class.description-with-toggle]="descriptionFit.collapsible()"
+              [class.description-collapsed]="descriptionFit.collapsible() && !descriptionFit.expanded()"
+              id="item-description"
+              name="description" dpQuickAccept (quickAccept)="item() ? saveFields(['description']) : save()"
               rows="7"
               maxlength="20000"
-              placeholder="A little context goes a long way. Add details or a link…"
+              placeholder="Describe the problem, the intended result, and any details or links needed to start work…"
               [(ngModel)]="draft.description"
               [disabled]="busy() || saving() || !!codexPanel()?.working()"
-            ></textarea>
+            ></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
           </label>
+          @if (descriptionFit.collapsible()) {
+            <button type="button" class="description-toggle" (click)="descriptionFit.toggle()"
+              aria-controls="item-description" [attr.aria-expanded]="descriptionFit.expanded()"
+              [attr.aria-label]="descriptionFit.expanded() ? 'Collapse description' : 'Expand description'">
+              <dp-icon [name]="descriptionFit.expanded() ? 'chevron-up' : 'chevron-down'" />
+            </button>
+          }
+          </div>
           @if (item()) {
             @if (draft.description !== item()?.description) {
               <button type="button" class="secondary" (click)="saveFields(['description'])" [disabled]="busy() || saving()"><dp-icon name="check" /> Confirm description</button>
@@ -185,11 +214,11 @@ import { CodexRunPanel } from './codex-run-panel';
           </section>
           <details class="acceptance-section">
             <summary>Acceptance checklist <span class="muted">{{completedCriteria()}} / {{draft.acceptance_criteria?.length || 0}}</span></summary>
-            <p class="muted acceptance-help">Done means you have tested and approved the result. Checking these items does not move the story to Done.</p>
+            <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes & activity. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
               <div class="acceptance-row">
-                <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="saveFields(['acceptance_criteria'])" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="busy() || saving() || !!codexPanel()?.working()" />
-                <div class="criterion-editor"><textarea dpTextareaFit="0" [name]="'criterionText'+i" [(ngModel)]="entry.text" (blur)="saveFields(['acceptance_criteria'])" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea></div>
+                <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="busy() || saving() || !!codexPanel()?.working()" />
+                <div class="criterion-editor"><span class="quick-accept-field"><textarea dpTextareaFit="0" dpQuickAccept (quickAccept)="item() ? saveFields(['acceptance_criteria']) : save()" [name]="'criterionText'+i" [(ngModel)]="entry.text" (blur)="saveFields(['acceptance_criteria'])" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></div>
                 <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="busy() || saving() || !!codexPanel()?.working()"><dp-icon name="close" /></button>
               </div>
             }
@@ -251,9 +280,9 @@ import { CodexRunPanel } from './codex-run-panel';
                   }
                 </div>
                 @if (editingNote() === note.id) {
-                  <form (ngSubmit)="saveNote(note)">
+                  <form dpQuickAccept (ngSubmit)="saveNote(note)">
                     <label class="sr-only" [for]="'edit-note-' + note.id">Edit your note</label>
-                    <textarea (keydown.control.enter)="$event.preventDefault(); saveNote(note)" dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea>
+                    <span class="quick-accept-field"><textarea  dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
                     <div class="note-actions">
                       <button class="secondary" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || !editNoteBody.trim()">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
                       <button class="text-button" type="button" (click)="cancelNoteEdit()" [disabled]="noteBusy() || !!codexPanel()?.working()">Cancel</button>
@@ -263,13 +292,17 @@ import { CodexRunPanel } from './codex-run-panel';
                     <p class="error" role="status">This note was removed elsewhere. Copy your unfinished edit or cancel it.</p>
                   }
                 } @else {
-                  <dp-note-content [body]="note.body" />
+                  @if (note.brainstorm_thread_id || codexPanel()?.threadForNote(note.id); as threadId) {
+                    <button type="button" class="text-button" (click)="codexPanel()?.openThread(threadId, true)">Brainstorm thread started ›</button>
+                  } @else {
+                    <dp-note-content [body]="note.body" />
+                  }
 
                 }
                 @if (removingNote() === note.id) {
-                  <div class="note-confirmation" role="group" aria-label="Confirm note removal" (keydown.escape)="$event.stopPropagation(); removingNote.set(null)">
+                  <div class="note-confirmation" role="group" aria-label="Confirm note removal">
                     <span>Remove this note? This cannot be undone.</span>
-                    <div class="note-actions">
+                    <div class="note-actions" [dpConfirmationOptions]="true">
                       <button class="secondary" type="button" (click)="removeNote(note)" [disabled]="noteBusy() || busy()">{{ noteBusy() ? 'Removing…' : 'Remove note' }}</button>
                       <button class="text-button" type="button" (click)="removingNote.set(null)" [disabled]="noteBusy() || !!codexPanel()?.working()">Cancel</button>
                     </div>
@@ -280,14 +313,17 @@ import { CodexRunPanel } from './codex-run-panel';
             }
             @if (!notesLoading() && !notesError() && timeline().length === 0) {
               <p class="muted">
-                Decisions, discoveries, loose ends. Keep them here.
+                No notes yet. Record decisions, discoveries, and open questions here so you and Codex have the context for the next step.
               </p>
             }
             <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" />
-            <form (ngSubmit)="addNote()">
+            <form dpQuickAccept (ngSubmit)="addNote()">
+              @if (noteDrafts.storageFailed()) {
+                <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
+              }
               <label class="sr-only" for="note-body">Add a note</label
               ><div class="note-composer"><textarea dpTextareaFit
-                (keydown.control.enter)="$event.preventDefault(); addNote()"
+
                 aria-describedby="note-shortcut"
                 id="note-body"
                 name="note"
@@ -305,18 +341,43 @@ import { CodexRunPanel } from './codex-run-panel';
                 {{ noteBusy() ? "Adding…" : "Add note" }}
               </button>
               @if (codexPanel(); as panel) {
-                @if (panel.client) {
+                @if (panel.client && current.status === 'testing') {
+                  <button type="button" class="secondary" (click)="requestWork('brainstorm')"
+                    [disabled]="codexBlocked() || !panel.canStart()">Brainstorm</button>
+                }
+                @if (panel.client && (panel.run()?.status !== 'needs_input' || panel.run()?.brainstorm_finished)) {
+                  <div class="story-work-actions">
+                  @if (panel.brainstorming()) {
+                    <button type="button" class="secondary" (click)="requestWork('implementation')"
+                      [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at">Start working on this</button>
+                  }
                   <button type="button" class="primary" (click)="requestWork()"
                     [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at || current.status === 'done'">
-                    {{panel.working() ? 'Starting?' : panel.run() ? 'Continue work on this story' : 'Work on this story'}}
+                    {{panel.working() ? 'Starting?' : panel.brainstorming() ? 'Brainstorm' : panel.run() ? 'Continue work on this story' : 'Work on this story'}}
                   </button>
+                  </div>
                 }
               }
             </form>
           </section>
         }
+        </div>
       </div>
       <footer class="sheet-footer">
+        @if (canScroll()) {
+          <div class="card-scroll-controls" role="group" aria-label="Story scrolling">
+            <button type="button" class="icon-button card-scroll-arrow" aria-label="Scroll to top"
+              title="Scroll to top and keep following" [class.active]="autoScroll() === 'top'"
+              [attr.aria-pressed]="autoScroll() === 'top'" (click)="startAutoScroll('top')">
+              <dp-icon name="arrow-up" />
+            </button>
+            <button type="button" class="icon-button card-scroll-arrow" aria-label="Scroll to bottom"
+              title="Scroll to bottom and keep following" [class.active]="autoScroll() === 'bottom'"
+              [attr.aria-pressed]="autoScroll() === 'bottom'" (click)="startAutoScroll('bottom')">
+              <dp-icon name="arrow-down" />
+            </button>
+          </div>
+        }
         @if (item(); as current) {
           <button
             type="button"
@@ -325,7 +386,7 @@ import { CodexRunPanel } from './codex-run-panel';
             [disabled]="busy() || noteBusy()"
           >
             <dp-icon name="archive" />
-            {{ current.archived_at ? "Restore item" : "Archive item" }}
+            {{ current.archived_at ? "Restore story" : "Archive story" }}
           </button>
         } @else {
           <button
@@ -343,13 +404,36 @@ import { CodexRunPanel } from './codex-run-panel';
           form="item-form"
           [disabled]="busy() || noteBusy()"
         >
-          {{ busy() ? "Saving…" : "Create item" }}
+          {{ busy() ? "Saving…" : "Create story" }}
         </button> }
       </footer>
     </section>
   `,
 })
 export class ItemPanel implements OnInit, OnChanges {
+  readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive'; note?: Element | null } | null>(null);
+  confirmationBusy(): boolean {
+    return this.busy() || this.saving() || this.noteBusy() || !!this.codexPanel()?.working();
+  }
+  cancelConfirmation(target: HTMLElement | null): void {
+    this.confirmation.set(null);
+    // Restore after the underlying sheet is no longer inert.
+    afterNextRender(() => {
+      if (target?.isConnected) target.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+  discardConfirmed(): void {
+    const pending = this.confirmation();
+    if (!pending || this.confirmationBusy()) return;
+    if (pending.action === 'archive' && !this.canFinish()) return;
+    this.confirmation.set(null);
+    if (pending.action === 'close') this.closed.emit();
+    else if (pending.action === 'archive') this.archived.emit();
+    else {
+      this.cancelNoteEdit();
+      afterNextRender(() => pending.note?.querySelector<HTMLElement>('.note-edit')?.focus(), { injector: this.injector });
+    }
+  }
   readonly attentionRequest = input(0);
   private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
   private focusedAttention = '';
@@ -385,10 +469,10 @@ export class ItemPanel implements OnInit, OnChanges {
     finally { this.saving.set(false); }
   }
   retrySave(): void { void this.saveFields(this.retryFields); }
-  async requestWork(): Promise<void> {
+  async requestWork(mode?: 'implementation' | 'brainstorm'): Promise<void> {
     const panel = this.codexPanel();
     if (!panel || this.codexBlocked()) return;
-    if (await panel.start(this.noteBody)) { this.noteBody = ''; void this.loadNotes(true); }
+    if (await panel.start(this.noteBody, mode)) { this.noteBody = ''; void this.loadNotes(true); }
   }
   readonly archived = output<void>();
   readonly statuses = STATUSES;
@@ -399,6 +483,11 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly editingTitle = signal(false);
   readonly headerTitleVisible = signal(false);
   readonly scrollArea = viewChild<ElementRef<HTMLElement>>('scrollArea');
+  readonly scrollContent = viewChild<ElementRef<HTMLElement>>('scrollContent');
+  readonly canScroll = signal(false);
+  readonly autoScroll = inject(CardScrollState).direction;
+  private scrollAnimation: number | null = null;
+  scrollTouchY: number | null = null;
   readonly titleRow = viewChild<ElementRef<HTMLElement>>('titleRow');
   readonly numberCopied = signal(false);
   readonly copyError = signal("");
@@ -429,7 +518,15 @@ export class ItemPanel implements OnInit, OnChanges {
     next_action: "",
     acceptance_criteria: [],
   };
-  noteBody = "";
+  readonly noteDrafts = inject(NoteDrafts);
+  get noteBody(): string {
+    const item = this.item();
+    return item ? this.noteDrafts.get(item) : '';
+  }
+  set noteBody(body: string) {
+    const item = this.item();
+    if (item) this.noteDrafts.set(item, body);
+  }
   private initial = "";
   private initialized = false;
   private destroyed = false;
@@ -447,6 +544,21 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   constructor() {
     const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      this.updateScrollPosition();
+      const root = this.scrollArea()?.nativeElement;
+      const content = this.scrollContent()?.nativeElement;
+      if (!root || !content || typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => {
+        this.followScrollEdge();
+        this.updateScrollPosition();
+      });
+      observer.observe(root);
+      observer.observe(content);
+      destroyRef.onDestroy(() => observer.disconnect());
+    });
+    // Run after textarea fitting and other render writes have changed content height.
+    afterEveryRender({ read: () => this.followScrollEdge() });
     afterNextRender(() => {
       const root = this.scrollArea()?.nativeElement;
       const title = this.titleRow()?.nativeElement;
@@ -477,7 +589,111 @@ export class ItemPanel implements OnInit, OnChanges {
         }
       }, { injector: this.injector });
     });
-    inject(DestroyRef).onDestroy(() => { this.destroyed = true; this.noteRequest++; clearTimeout(this.copyTimer); });
+    inject(DestroyRef).onDestroy(() => {
+      this.cancelScrollAnimation();
+      this.destroyed = true;
+      this.noteRequest++;
+      clearTimeout(this.copyTimer);
+    });
+  }
+  updateScrollPosition(): void {
+    const root = this.scrollArea()?.nativeElement;
+    if (!root) return;
+    this.canScroll.set(root.scrollHeight > root.clientHeight + 2);
+  }
+  startAutoScroll(direction: 'top' | 'bottom'): void {
+    this.cancelScrollAnimation();
+    this.autoScroll.set(direction);
+    const root = this.scrollArea()?.nativeElement;
+    if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.followScrollEdge();
+      this.updateScrollPosition();
+      return;
+    }
+    const startTop = root.scrollTop;
+    const started = performance.now();
+    const animate = (now: number) => {
+      if (this.destroyed || this.autoScroll() !== direction || this.scrollArea()?.nativeElement !== root) {
+        this.scrollAnimation = null;
+        return;
+      }
+      const progress = Math.min(1, (now - started) / 220);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const target = direction === 'top' ? 0 : Math.max(0, root.scrollHeight - root.clientHeight);
+      root.scrollTop = startTop + (target - startTop) * eased;
+      if (progress < 1) {
+        this.scrollAnimation = requestAnimationFrame(animate);
+      } else {
+        this.scrollAnimation = null;
+        this.followScrollEdge();
+        this.updateScrollPosition();
+      }
+    };
+    this.scrollAnimation = requestAnimationFrame(animate);
+    this.updateScrollPosition();
+  }
+  stopAutoScroll(): void {
+    this.cancelScrollAnimation();
+    this.autoScroll.set(null);
+  }
+  private cancelScrollAnimation(): void {
+    if (this.scrollAnimation !== null) cancelAnimationFrame(this.scrollAnimation);
+    this.scrollAnimation = null;
+  }
+  private unlockForScrollDelta(delta: number): void {
+    const direction = this.autoScroll();
+    if ((direction === 'top' && delta > 0) || (direction === 'bottom' && delta < 0)) {
+      this.stopAutoScroll();
+    }
+  }
+  onScrollWheel(event: WheelEvent): void {
+    this.unlockForScrollDelta(event.deltaY);
+    const target = event.target;
+    const root = this.scrollArea()?.nativeElement;
+    if (!root || !(target instanceof HTMLTextAreaElement)
+      || !target.matches('textarea.description-collapsed')
+      || event.ctrlKey || event.defaultPrevented || !event.cancelable
+      || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+
+    const atBoundary = event.deltaY > 0
+      ? target.scrollTop + target.clientHeight >= target.scrollHeight - 1
+      : target.scrollTop <= 1;
+    if (!atBoundary) return;
+
+    // Native wheel gestures can stay latched to the textarea at its boundary.
+    // Apply this event to the panel directly, cancelling native chaining to avoid double scrolling.
+    event.preventDefault();
+    this.stopAutoScroll();
+    const lineHeight = Number.parseFloat(getComputedStyle(target).lineHeight) || 20;
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? lineHeight
+      : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? root.clientHeight : 1;
+    root.scrollTop += event.deltaY * unit;
+  }
+  onScrollTouchStart(event: TouchEvent): void {
+    this.scrollTouchY = event.touches[0]?.clientY ?? null;
+  }
+  onScrollTouchMove(event: TouchEvent): void {
+    const y = event.touches[0]?.clientY ?? null;
+    if (y !== null && this.scrollTouchY !== null) this.unlockForScrollDelta(this.scrollTouchY - y);
+    this.scrollTouchY = y;
+  }
+  onScrollPointerDown(event: PointerEvent): void {
+    // Scrollbar interaction targets the scroll area itself, rather than its content.
+    if (event.pointerType === 'mouse' && event.target === this.scrollArea()?.nativeElement) this.stopAutoScroll();
+  }
+  onScrollKeyDown(event: KeyboardEvent): void {
+    if (!['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && target.closest('input, textarea, select, button, [contenteditable]')) return;
+    const upward = ['ArrowUp', 'PageUp', 'Home'].includes(event.key) || (event.key === ' ' && event.shiftKey);
+    this.unlockForScrollDelta(upward ? -1 : 1);
+  }
+  private followScrollEdge(): void {
+    const root = this.scrollArea()?.nativeElement;
+    const direction = this.autoScroll();
+    if (!root || !direction || this.destroyed || this.scrollAnimation !== null) return;
+    const top = direction === 'top' ? 0 : Math.max(0, root.scrollHeight - root.clientHeight);
+    if (Math.abs(root.scrollTop - top) > 0.5) root.scrollTop = top;
   }
   async copyCardNumber(): Promise<void> {
     const item = this.item();
@@ -518,7 +734,7 @@ export class ItemPanel implements OnInit, OnChanges {
       clearTimeout(this.copyTimer);
       this.copyTimer = setTimeout(() => this.numberCopied.set(false), 2000);
     } else {
-      this.copyError.set("Could not copy the card number. Select the number and copy it manually.");
+      this.copyError.set("Could not copy the story number. Select the number and copy it manually.");
     }
   }
   ngOnInit(): void {
@@ -544,6 +760,11 @@ export class ItemPanel implements OnInit, OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     const item = this.item();
     if (!this.initialized || !item || this.removed()) return;
+    // Creation turns this same panel into the persisted story editor.
+    if (changes["item"] && !changes["item"].previousValue) {
+      this.ngOnInit();
+      return;
+    }
     if (changes["item"] || changes["refreshVersion"] || changes["noteEvents"]) void this.loadActivity();
     if (changes["noteEvents"]) {
       const firstDelivery = this.noteEvents()[0]?.delivery ?? 0;
@@ -610,8 +831,13 @@ export class ItemPanel implements OnInit, OnChanges {
       editor?.select();
     }, { injector: this.injector });
   }
+  onTitleEnter(event: Event): void {
+    if (event instanceof KeyboardEvent && event.ctrlKey) return;
+    this.finishTitleEditing(event);
+  }
   finishTitleEditing(event?: Event): void {
     if (!this.item()) return;
+    if (event instanceof KeyboardEvent && (event.isComposing || event.repeat)) { event.preventDefault(); return; }
     event?.preventDefault();
     if (this.busy()) return;
     try {
@@ -625,7 +851,7 @@ export class ItemPanel implements OnInit, OnChanges {
     if (!this.item()) return;
     event.stopPropagation();
     event.preventDefault();
-    if (this.busy()) return;
+    if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
     this.draft.title = this.titleBeforeEdit;
     this.validationError.set("");
     this.endTitleEditing();
@@ -634,18 +860,51 @@ export class ItemPanel implements OnInit, OnChanges {
     this.editingTitle.set(false);
     afterNextRender(() => document.getElementById("edit-item-title")?.focus(), { injector: this.injector });
   }
-  requestClose(): void {
+  onEscape(event: Event): void {
+    event.stopPropagation();
+    event.preventDefault();
+    if (this.confirmation()) return;
     if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
-    if (
-      (this.initial !== JSON.stringify(this.draft) || this.noteBody.trim() || this.editingNote() !== null) &&
-      !confirm("Discard your unsaved changes?")
-    )
+    if (this.removingNote()) {
+      this.removingNote.set(null);
+      this.restoreLocalFocus('.note-remove');
+    } else if (this.editingTitle()) {
+      this.cancelTitleEditing(event);
+    } else if (this.editingNote()) {
+      const original = this.notes().find(note => note.id === this.editingNote());
+      if (this.editNoteBody !== original?.body) {
+        this.confirmation.set({ message: 'Discard your unsaved note edit?', action: 'note', note: document.activeElement?.closest('.note') });
+        return;
+      }
+      this.cancelNoteEdit();
+      this.restoreLocalFocus('.note-edit');
+    } else {
+      this.requestClose();
+    }
+  }
+  private restoreLocalFocus(selector: string): void {
+    const note = (document.activeElement as HTMLElement | null)?.closest('.note');
+    afterNextRender(() => note?.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+  }
+  requestClose(): void {
+    if (this.confirmation()) return;
+    if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
+    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null) {
+      this.confirmation.set({ message: 'Discard your unsaved changes?', action: 'close' });
       return;
+    }
     this.closed.emit();
   }
   addCriterion(): void {
     if (this.busy() || (this.draft.acceptance_criteria?.length ?? 0) >= 50) return;
     this.draft.acceptance_criteria = [...(this.draft.acceptance_criteria ?? []), { text: "", completed: false }];
+  }
+  checkCriterion(index: number): void {
+    const entry = this.draft.acceptance_criteria?.[index];
+    if (!entry) return;
+    if (entry.completed) entry.checked_by = "user";
+    else delete entry.checked_by;
+    void this.saveFields(["acceptance_criteria"]);
   }
   removeCriterion(index: number): void {
     if (!this.busy()) { this.draft.acceptance_criteria = this.draft.acceptance_criteria?.filter((_, i) => i !== index); void this.saveFields(["acceptance_criteria"]); }
@@ -665,26 +924,26 @@ export class ItemPanel implements OnInit, OnChanges {
     }
   }
   archive(): void {
+    if (this.confirmation()) return;
     if (this.codexPanel()?.working() || this.saving()) return;
     this.validationError.set("");
     if (!this.canFinish()) return;
-    if (
-      this.initial !== JSON.stringify(this.draft) &&
-      !confirm("Discard your unsaved edits and change archive status?")
-    )
+    if (this.initial !== JSON.stringify(this.draft)) {
+      this.confirmation.set({ message: 'Discard your unsaved edits and change archive status?', action: 'archive' });
       return;
+    }
     this.archived.emit();
   }
   private canFinish(): boolean {
     if (this.removed()) return false;
     if (this.busy() || this.noteBusy()) return false;
     if (this.editingNote() !== null) {
-      this.validationError.set("Save or cancel your note edit before saving or archiving this item.");
+      this.validationError.set("Save or cancel your note edit before saving or archiving this story.");
       return false;
     }
     if (this.noteBody.trim()) {
       this.validationError.set(
-        "Add your note or clear it before saving or archiving this item.",
+        "Add your note or clear it before saving or archiving this story.",
       );
       return false;
     }

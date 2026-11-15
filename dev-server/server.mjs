@@ -37,8 +37,10 @@ export async function startLocalServer({
   databasePath = resolve(".local/devpilot.sqlite"),
   port = 4202,
   browserOrigin = process.env.DEVPILOT_BROWSER_ORIGIN || "",
+  sessionCookie = 'devpilot_local',
   codexCommand,
 } = {}) {
+  if (!/^[a-zA-Z0-9_]+$/.test(sessionCookie)) throw new Error('Invalid local session cookie name.');
   if (databasePath !== ":memory:")
     await mkdir(dirname(databasePath), { recursive: true });
   const db = new DatabaseSync(databasePath, { timeout: 5000 });
@@ -51,11 +53,17 @@ export async function startLocalServer({
     .sort()) {
     if (db.prepare("select name from schema_migrations where name=?").get(name))
       continue;
+    // SQLite requires foreign keys disabled outside a table-rebuild transaction.
+    const rebuildItems = name === '022_brainstorm.sql';
+    if (rebuildItems) db.exec('PRAGMA foreign_keys=OFF');
     db.exec("BEGIN IMMEDIATE");
     try {
       db.exec(await readFile(new URL(name, migrationDirectory), "utf8"));
+      if (rebuildItems && db.prepare('PRAGMA foreign_key_check').all().length)
+        throw new Error('Brainstorm migration would break existing references.');
       db.prepare("insert into schema_migrations values (?)").run(name);
       db.exec("COMMIT");
+      if (rebuildItems) db.exec('PRAGMA foreign_keys=ON');
     } catch (error) {
       db.exec("ROLLBACK");
       db.close();
@@ -73,7 +81,7 @@ export async function startLocalServer({
   }
   const sessions = new LocalSessions(db);
   const workspace = new Workspace(db);
-  const codex = new CodexRuns(db, workspace, codexCommand);
+  const codex = new CodexRuns(db, workspace, codexCommand, { browserOrigin });
   const streams = new Set();
   const revisionQuery = db.prepare("select project_id,user_id,revision from card_revisions");
   const revisions = new Map(revisionQuery.all().map(row => [row.project_id, row.revision]));
@@ -149,8 +157,8 @@ export async function startLocalServer({
       const token = request.headers.cookie
         ?.split(";")
         .map((value) => value.trim())
-        .find((value) => value.startsWith("devpilot_local="))
-        ?.slice("devpilot_local=".length);
+        .find((value) => value.startsWith(`${sessionCookie}=`))
+        ?.slice(sessionCookie.length + 1);
       const session = token ? sessions.get(token) : null;
       const userId = session?.userId ?? null;
       if (imageRequest) {
@@ -229,14 +237,14 @@ export async function startLocalServer({
         const next = sessions.create(user.id, token, remember);
         response.setHeader(
           "Set-Cookie",
-          `devpilot_local=${next}; HttpOnly; SameSite=Strict; Path=/api${remember ? `; Max-Age=${REMEMBERED_SESSION_SECONDS}` : ""}`,
+          `${sessionCookie}=${next}; HttpOnly; SameSite=Strict; Path=/api${remember ? `; Max-Age=${REMEMBERED_SESSION_SECONDS}` : ""}`,
         );
         result = account(user.id);
       } else if (path === "/api/auth/logout" && method === "POST") {
         if (token) sessions.delete(token);
         response.setHeader(
           "Set-Cookie",
-          "devpilot_local=; HttpOnly; SameSite=Strict; Path=/api; Max-Age=0",
+          `${sessionCookie}=; HttpOnly; SameSite=Strict; Path=/api; Max-Age=0`,
         );
         result = null;
       } else {
@@ -249,11 +257,19 @@ export async function startLocalServer({
           else if (method === 'PUT') result = await codex.configure(userId, match[1], await body(request));
           else fail(404, 'Route not found.');
         }
-        else if ((match = path.match(/^\/api\/items\/([^/]+)\/codex(?:\/(reply|stop))?$/))) {
+        else if ((match = path.match(/^\/api\/items\/([^/]+)\/brainstorms(?:\/([^/]+))?$/)) && method === 'GET') result = codex.threads(userId, match[1], match[2]);
+        else if ((match = path.match(/^\/api\/items\/([^/]+)\/codex(?:\/(reply|stop|start-preview|stop-preview|prepare|merge|manual|managed))?$/))) {
           if (method === 'GET' && !match[2]) result = codex.state(userId, match[1]);
           else if (method === 'POST' && !match[2]) result = await codex.start(userId, match[1], await body(request));
           else if (method === 'POST' && match[2] === 'reply') result = codex.reply(userId, match[1], await body(request));
           else if (method === 'POST' && match[2] === 'stop') result = await codex.stop(userId, match[1]);
+          else if (method === 'POST' && ['start-preview', 'stop-preview'].includes(match[2])) result = await codex.preview(userId, match[1], match[2]);
+          else if (method === 'POST' && ['prepare', 'merge', 'manual', 'managed'].includes(match[2])) result = await codex.integrate(userId, match[1], match[2], await body(request));
+          else fail(404, 'Route not found.');
+        }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/story-views$/))) {
+          if (method === 'GET') result = workspace.storyViews(userId, match[1]);
+          else if (method === 'POST') result = workspace.recordStoryView(userId, match[1], (await body(request)).item_id);
           else fail(404, 'Route not found.');
         }
         else if (path === "/api/projects" && method === "GET")

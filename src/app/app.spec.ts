@@ -9,11 +9,13 @@ import { Item, ItemDraft } from "./core/models";
 import { ItemPanel } from "./ui/item-panel";
 import { By } from "@angular/platform-browser";
 import { InteractivityChecker } from "@angular/cdk/a11y";
+import { CdkDropList } from "@angular/cdk/drag-drop";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   TestBed.resetTestingModule();
   localStorage.removeItem("devpilot-sidebar-collapsed");
+  localStorage.removeItem("devpilot-collapsed-lanes");
 });
 const item: Item = {
   id: "i1",
@@ -58,7 +60,188 @@ async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient) {
   await fixture.whenStable();
   return { fixture, user, app: fixture.componentInstance };
 }
+describe("collapsible lanes", () => {
+  it("hides cards and add controls while keeping the lane name, count and accessible toggle", async () => {
+    const { fixture } = await setup();
+    const lane = fixture.nativeElement.querySelector('.board-column') as HTMLElement;
+    const toggle = lane.querySelector('.lane-toggle') as HTMLButtonElement;
+    toggle.click();
+    await fixture.whenStable();
+    expect(lane.classList.contains('lane-collapsed')).toBe(true);
+    expect(lane.querySelector('h2')?.textContent).toContain('Ideas');
+    expect(lane.querySelector('.count')?.textContent?.trim()).toBe('1');
+    expect(lane.querySelector('.item-card')).toBeNull();
+    expect(lane.querySelector('.add-column-item')).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toBe('Expand Ideas lane');
+    toggle.click();
+    await fixture.whenStable();
+    expect(lane.querySelector('.item-card')).not.toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it("restores browser preferences and keeps project choices independent", async () => {
+    localStorage.setItem('devpilot-collapsed-lanes', JSON.stringify({ p1: ['ideas'], p2: ['done'] }));
+    const { fixture, app } = await setup({ projects: async () => [
+      { id: 'p1', owner_id: 'u1', name: 'First', created_at: '' },
+      { id: 'p2', owner_id: 'u1', name: 'Second', created_at: '' },
+    ] });
+    expect(app.laneCollapsed('ideas')).toBe(true);
+    await app.selectProject('p2');
+    expect(app.laneCollapsed('ideas')).toBe(false);
+    expect(app.laneCollapsed('done')).toBe(true);
+    app.toggleLane('todo');
+    await app.selectProject('p1');
+    await fixture.whenStable();
+    expect(app.laneCollapsed('ideas')).toBe(true);
+    expect(app.laneCollapsed('todo')).toBe(false);
+    expect(JSON.parse(localStorage.getItem('devpilot-collapsed-lanes')!)).toEqual({ p1: ['ideas'], p2: ['done', 'todo'] });
+  });
+
+  it("accepts a drop into a collapsed lane and updates its count without expanding", async () => {
+    const { fixture, app } = await setup({ saveItem: async (_project, draft) => ({ ...item, ...draft }) });
+    app.toggleLane('done');
+    await fixture.whenStable();
+    const lanes = fixture.debugElement.queryAll(By.directive(CdkDropList));
+    const target = lanes.find(lane => lane.injector.get(CdkDropList).data === 'done')!;
+    target.triggerEventHandler('cdkDropListDropped', {
+      previousContainer: lanes[0].injector.get(CdkDropList),
+      container: target.injector.get(CdkDropList),
+      item: { data: item },
+    });
+    await fixture.whenStable();
+    expect(app.store.items()[0].status).toBe('done');
+    expect(app.laneCollapsed('done')).toBe(true);
+    expect(target.nativeElement.querySelector('.count').textContent.trim()).toBe('1');
+    expect(target.nativeElement.querySelector('.item-card')).toBeNull();
+  });
+
+  it("ignores malformed saved preferences and still toggles if browser storage is unavailable", async () => {
+    localStorage.setItem('devpilot-collapsed-lanes', '{invalid');
+    const { app } = await setup();
+    expect(app.laneCollapsed('ideas')).toBe(false);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage unavailable'); });
+    try {
+      app.toggleLane('ideas');
+      expect(app.laneCollapsed('ideas')).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+});
+
 describe("workspace session lifecycle", () => {
+  it("remembers either scroll direction across cards without cancelling on board scrolling", async () => {
+    const { fixture, app } = await setup();
+    const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    for (const direction of ['bottom', 'top'] as const) {
+      app.openItem(item);
+      await fixture.whenStable();
+      panel().startAutoScroll(direction);
+      app.panel.set(null);
+      await fixture.whenStable();
+      expect(fixture.debugElement.query(By.directive(ItemPanel))).toBeNull();
+      const board = fixture.nativeElement.querySelector('.board-column') as HTMLElement;
+      board.dispatchEvent(new Event('wheel', { bubbles: true }));
+      board.dispatchEvent(new Event('scroll', { bubbles: true }));
+      board.dispatchEvent(new Event('touchmove', { bubbles: true }));
+      app.openItem({ ...item, id: 'another-card' });
+      await fixture.whenStable();
+      expect(panel().autoScroll()).toBe(direction);
+      const root = panel().scrollArea()!.nativeElement;
+      Object.defineProperties(root, {
+        scrollHeight: { configurable: true, value: 1200 },
+        clientHeight: { configurable: true, value: 400 },
+      });
+      root.scrollTop = 200;
+      panel().updateScrollPosition();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(root.scrollTop).toBe(direction === 'bottom' ? 800 : 0);
+      const arrow = fixture.nativeElement.querySelector(
+        `.card-scroll-controls [aria-label="Scroll to ${direction}"]`) as HTMLButtonElement;
+      expect(arrow.getAttribute('aria-pressed')).toBe('true');
+      root.dispatchEvent(new Event('wheel', { bubbles: true }));
+      expect(panel().autoScroll()).toBeNull();
+      app.panel.set(null);
+      await fixture.whenStable();
+      app.openItem(item);
+      await fixture.whenStable();
+      expect(panel().autoScroll()).toBeNull();
+    }
+  });
+  it("activates the selected scroll arrow and hides controls without overflow", async () => {
+    const { fixture, app } = await setup();
+    app.openItem(item);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const root = panel.scrollArea()!.nativeElement;
+    Object.defineProperties(root, {
+      scrollHeight: { configurable: true, value: 1200 },
+      clientHeight: { configurable: true, value: 400 },
+    });
+    panel.updateScrollPosition();
+    fixture.detectChanges();
+    const control = (direction: string) => fixture.nativeElement.querySelector(
+      `.card-scroll-controls [aria-label="Scroll to ${direction}"]`) as HTMLButtonElement | null;
+    expect(control('bottom')?.getAttribute('aria-pressed')).toBe('false');
+    control('bottom')!.click();
+    expect(root.scrollTop).toBe(800);
+    fixture.detectChanges();
+    expect(control('bottom')?.classList.contains('active')).toBe(true);
+    control('top')!.click();
+    expect(root.scrollTop).toBe(0);
+    fixture.detectChanges();
+    expect(control('top')?.getAttribute('aria-pressed')).toBe('true');
+    expect(control('bottom')?.getAttribute('aria-pressed')).toBe('false');
+    root.dispatchEvent(new Event('wheel'));
+    fixture.detectChanges();
+    expect(control('top')?.classList.contains('active')).toBe(false);
+    expect(panel.autoScroll()).toBeNull();
+    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 400 });
+    panel.updateScrollPosition();
+    fixture.detectChanges();
+    expect(control('bottom')).toBeNull();
+  });
+  it("follows new notes only while an arrow is active and stops on manual scrolling", async () => {
+    let notes = [{ id: 'n1', item_id: item.id, body: 'Original', created_at: '2026-11-13', author: 'user' as const }];
+    const { fixture, app } = await setup({ notes: async () => notes });
+    app.openItem(item);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const root = panel.scrollArea()!.nativeElement;
+    Object.defineProperties(root, {
+      scrollHeight: { configurable: true, value: 1200 },
+      clientHeight: { configurable: true, value: 400 },
+    });
+    expect(root.scrollTop).toBe(0);
+    panel.startAutoScroll('bottom');
+    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 1600 });
+    notes = [...notes, { ...notes[0], id: 'n2', body: 'New note' }];
+    await panel.loadNotes(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.scrollTop).toBe(1200);
+    root.dispatchEvent(new Event('touchmove'));
+    root.scrollTop = 100;
+    notes = [...notes, { ...notes[0], id: 'n3', body: 'Another note' }];
+    await panel.loadNotes(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.scrollTop).toBe(100);
+    expect(panel.autoScroll()).toBeNull();
+    panel.startAutoScroll('top');
+    notes = notes.slice(1);
+    await panel.loadNotes(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.scrollTop).toBe(0);
+    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }));
+    expect(panel.autoScroll()).toBeNull();
+    panel.startAutoScroll('bottom');
+    root.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(panel.autoScroll()).toBeNull();
+  });
   it("refreshes notes and all untouched fields in an open card while preserving unfinished edits", async () => {
     let cards = [{ ...item }];
     let notes = [{ id: "n1", item_id: item.id, body: "Original", created_at: "", author: "user" as const }];
@@ -80,20 +263,20 @@ describe("workspace session lifecycle", () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(panel.draft).toMatchObject({ title: "Changed title", description: "My unfinished description", status: "testing", type: "bug", priority: "high", next_actor: "user", next_action: "Test it", acceptance_criteria: [{ text: "Verify", completed: true }] });
-    expect(panel.notes()).toEqual(notes);
+    await vi.waitFor(() => expect(panel.notes()).toEqual(notes));
     expect(panel.noteBody).toBe("My unfinished note");
     notes = [notes[1]];
     notify();
     await fixture.whenStable();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(panel.notes()).toEqual(notes);
+    await vi.waitFor(() => expect(panel.notes()).toEqual(notes));
     cards = [];
     notify();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(app.store.items()).toEqual([]);
-    expect(fixture.nativeElement.textContent).toContain("This card was removed");
+    expect(fixture.nativeElement.textContent).toContain("This story was removed");
     expect(panel.draft.description).toBe("My unfinished description");
   });
   it("shows externally created and edited stories on focus while preserving an open draft", async () => {
@@ -260,7 +443,7 @@ describe("workspace session lifecycle", () => {
     expect(notes[1].textContent).toContain("Me");
     expect(notes[2].textContent).toContain("Unknown");
     expect(notes[0].querySelectorAll("button").length).toBe(0);
-    expect(notes[1].textContent).toContain("Edit");
+    expect(notes[1].querySelector('[aria-label="Edit note"]')).not.toBeNull();
     expect(notes[1].querySelector('[aria-label="Remove note"]')).not.toBeNull();
     expect(notes[2].querySelectorAll("button").length).toBe(0);
   });
@@ -347,8 +530,10 @@ describe("workspace session lifecycle", () => {
     expect(fixture.nativeElement.textContent).not.toContain("Confirm description");
     expect(fixture.nativeElement.querySelector(".item-timestamp")).toBeNull();
     expect(fixture.nativeElement.querySelector(".acceptance-section").open).toBe(false);
-    panel.draft.description = "Unconfirmed description";
-    fixture.detectChanges();
+    const description = fixture.nativeElement.querySelector('[name="description"]') as HTMLTextAreaElement;
+    description.value = "Unconfirmed description";
+    description.dispatchEvent(new Event("input"));
+    await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain("Confirm description");
     panel.draft.priority = "high";
     await panel.saveFields(["priority"]);
@@ -393,6 +578,46 @@ describe("workspace session lifecycle", () => {
     expect(panel.saveError()).toBe("");
     expect(app.store.items()[0].priority).toBe("high");
     expect(addNote).not.toHaveBeenCalled();
+  });
+  it("shows a completed clarification and sends approval text from the desktop card", async () => {
+    const run: CodexRun = { id: 'run1', status: 'needs_input', cwd: 'C:/project', thread_id: 'thread1', summary: 'Approve moving ideas to Brainstorm?', pending: [] };
+    const start = vi.fn(async () => ({ ...run, status: 'running' as const }));
+    const client: CodexClient = {
+      config: async () => ({ cwd: 'C:/project' }), configure: async () => ({ cwd: 'C:/project' }),
+      state: async () => run, start, reply: async () => run, stop: async () => run,
+    };
+    const { fixture, app } = await setup({}, client);
+    app.openItem(item);
+    await fixture.whenStable();
+    const request = fixture.nativeElement.querySelector('.codex-followup');
+    expect(request.textContent).toContain(run.summary);
+    const reply = request.querySelector('textarea') as HTMLTextAreaElement;
+    const send = request.querySelector('button.secondary') as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    reply.value = 'Approved, use the Brainstorm lane.';
+    reply.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    send.click();
+    await fixture.whenStable();
+    expect(start).toHaveBeenCalledWith(item.id, 'Approved, use the Brainstorm lane.');
+    expect(fixture.nativeElement.querySelector('.codex-followup')).toBeNull();
+  });
+  it("approves a proposal without typing a reply", async () => {
+    const run: CodexRun = { id: 'run1', status: 'needs_input', cwd: 'C:/project', thread_id: 'thread1', summary: 'Approve the proposed workflow?', pending: [] };
+    const start = vi.fn(async () => ({ ...run, status: 'running' as const }));
+    const client: CodexClient = {
+      config: async () => ({ cwd: 'C:/project' }), configure: async () => ({ cwd: 'C:/project' }),
+      state: async () => run, start, reply: async () => run, stop: async () => run,
+    };
+    const { fixture, app } = await setup({}, client);
+    app.openItem(item);
+    await fixture.whenStable();
+    const button = fixture.nativeElement.querySelector('.codex-approve-proposal') as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    button.click();
+    await fixture.whenStable();
+    expect(start).toHaveBeenCalledWith(item.id, 'I approve the proposal in your last message. Continue with the agreed next step.');
+    expect(fixture.nativeElement.querySelector('.codex-followup')).toBeNull();
   });
   it("uses the shared composer for work, retains failed requests, and keeps normal notes separate", async () => {
     const run: CodexRun = { id: "run1", status: "review", cwd: "C:/project", thread_id: "thread1", summary: "", pending: [] };

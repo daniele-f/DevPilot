@@ -1,7 +1,11 @@
 import { Component, input } from "@angular/core";
 const paths: Record<string, string> = {
+  'chevron-up': "m6 15 6-6 6 6",
+  'chevron-down': "m6 9 6 6 6-6",
   activity: "M12 8v4l3 2M4 7V3m0 4h4M4 7a9 9 0 1 1-1 8",
   plus: "M12 5v14M5 12h14",
+  'lane-collapse': "m14 6-6 6 6 6",
+  'lane-expand': "m10 6 6 6-6 6",
   pencil: "m16 3 5 5M4 15 16 3a2.1 2.1 0 0 1 5 5L9 20l-6 1z",
   link: "m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 1 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0",
   refresh:
@@ -20,6 +24,8 @@ const paths: Record<string, string> = {
   "sidebar-expand": "M3 4h18v16H3zM9 4v16m4-11 3 3-3 3",
   folder: "M3 5h6l2 2h10v13H3z",
   arrow: "M5 12h14m-6-6 6 6-6 6",
+  'arrow-up': "M12 19V5m-6 6 6-6 6 6",
+  'arrow-down': "M12 5v14m-6-6 6 6 6-6",
   logout: "M9 4H4v16h5m5-13 5 5-5 5M8 12h12",
   settings: "M4 7h16M4 17h16M8 4v6m8 4v6",
   check: "m5 12 4 4L19 6",

@@ -8,6 +8,12 @@ import { spawnSync } from 'node:child_process';
 
 test('the launcher API process keeps an active story run alive when backend source changes', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'devpilot-api-lifetime-'));
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: directory, windowsHide: true, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  git('init', '-b', 'main');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-m', 'baseline');
   const worker = join(directory, 'api.mjs');
   const serverModule = new URL('./server.mjs', import.meta.url).href;
   const fixture = fileURLToPath(new URL('./fixtures/codex-app-server.mjs', import.meta.url));
@@ -16,8 +22,10 @@ test('the launcher API process keeps an active story run alive when backend sour
   const child = launchLocalApi({ entrypoint: worker, cwd: directory, stdio: ['ignore', 'pipe', 'pipe'] });
   const exited = new Promise(resolve => child.once('close', resolve));
   t.after(async () => {
-    if (process.platform === 'win32' && child.exitCode === null)
-      spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    if (process.platform === 'win32' && child.exitCode === null) {
+      const result = spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      if (result.status !== 0) child.kill();
+    }
     else child.kill();
     await exited;
     assert.ok(directory.startsWith(join(tmpdir(), 'devpilot-api-lifetime-')));

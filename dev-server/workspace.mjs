@@ -19,7 +19,7 @@ export function draft(value) {
   if (
     !["idea", "feature", "bug", "task"].includes(value.type) ||
     !["low", "medium", "high", "urgent"].includes(value.priority) ||
-    !["ideas", "todo", "in_progress", "testing", "done"].includes(value.status)
+    !["ideas", "brainstorm", "todo", "in_progress", "testing", "done"].includes(value.status)
   )
     fail(400, "Choose a valid type, priority and status.");
   const next_actor = value.next_actor ?? null;
@@ -30,7 +30,9 @@ export function draft(value) {
   if (!Array.isArray(criteria) || criteria.length > 50) fail(400, "Use up to 50 acceptance criteria.");
   const acceptance_criteria = criteria.map(entry => {
     if (!entry || typeof entry.completed !== "boolean") fail(400, "Each acceptance criterion needs text and a checked state.");
-    return { text: text(entry.text, 500), completed: entry.completed };
+    if (entry.checked_by != null && !['user', 'codex'].includes(entry.checked_by)) fail(400, 'Choose a valid checklist actor.');
+    return { text: text(entry.text, 500), completed: entry.completed,
+      ...(entry.completed && entry.checked_by ? { checked_by: entry.checked_by } : {}) };
   });
   return {
     title,
@@ -49,6 +51,23 @@ export class Workspace {
   changes = new EventEmitter();
   constructor(db) {
     this.db = db;
+  }
+  storyViews(userId, projectId) {
+    this.project(projectId, userId);
+    return this.db.prepare('select item_id,opened_at from story_views where user_id=? and project_id=? order by sequence desc limit 10').all(userId, projectId);
+  }
+  recordStoryView(userId, projectId, itemId) {
+    if (typeof itemId !== 'string' || !itemId.trim()) fail(400, 'Story ID is required.');
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.project(projectId, userId);
+      const item = this.item(itemId, userId);
+      if (item.project_id !== projectId) fail(404, 'Story not found.');
+      this.db.prepare('insert into story_views(user_id,project_id,item_id,opened_at) values(?,?,?,?)').run(userId, projectId, itemId, new Date().toISOString());
+      this.db.prepare('delete from story_views where user_id=? and project_id=? and sequence not in (select sequence from story_views where user_id=? and project_id=? order by sequence desc limit 10)').run(userId, projectId, userId, projectId);
+      this.db.exec('COMMIT');
+      return null;
+    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
   // Synchronous transaction: writer attribution cannot leak to another request
   // or survive a rejected write. Triggers default external writes to System.
@@ -141,6 +160,16 @@ export class Workspace {
     if (id && this.item(id, userId).project_id !== projectId)
       fail(404, "Item not found in project.");
     const v = draft(id ? { ...this.item(id, userId), ...value } : value);
+    const previous = id ? this.item(id, userId).acceptance_criteria : [];
+    const actor = this.activityTransaction ? this.db.prepare('select actor from activity_context where id=1').get()?.actor : 'user';
+    v.acceptance_criteria = v.acceptance_criteria.map((entry, index) => {
+      const old = previous.find(candidate => candidate.text === entry.text)
+        ?? (previous[index] && !v.acceptance_criteria.some(candidate => candidate.text === previous[index].text) ? previous[index] : undefined);
+      const checked_by = entry.completed
+        ? (old?.completed ? old.checked_by : actor === 'codex' ? 'codex' : 'user')
+        : undefined;
+      return { text: entry.text, completed: entry.completed, ...(checked_by ? { checked_by } : {}) };
+    });
     const now = new Date().toISOString();
     const itemId = id ?? randomUUID();
     if (id)
@@ -187,7 +216,7 @@ export class Workspace {
   notes(userId, itemId) {
     this.item(itemId, userId);
     return this.db
-      .prepare("select * from notes where item_id=? order by created_at,rowid")
+      .prepare("select notes.*, (select id from brainstorm_threads where note_id=notes.id) as brainstorm_thread_id from notes where item_id=? order by created_at,rowid")
       .all(itemId);
   }
   addNote(userId, itemId, body, author = "user", images = []) {

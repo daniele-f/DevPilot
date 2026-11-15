@@ -1,11 +1,15 @@
-import { Component, computed, effect, inject, signal, viewChild } from "@angular/core";
+import { QuickAccept } from "./ui/quick-accept";
+import { ConfirmationOptions } from './ui/confirmation-options';
+import { NoteDrafts } from './core/note-drafts';
+import { BoardKeyboard } from './ui/board-keyboard';
+import { Component, HostListener, Injector, afterNextRender, computed, effect, inject, signal, viewChild } from "@angular/core";
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
 import { CdkDragDrop, DragDropModule } from "@angular/cdk/drag-drop";
 import { A11yModule } from "@angular/cdk/a11y";
 import { AUTH } from "./core/auth";
-import { REPOSITORY } from "./core/repository";
+import { REPOSITORY, StoryView } from "./core/repository";
 import {
   Item,
   ItemDraft,
@@ -24,7 +28,7 @@ import { WorkflowSummary } from "./ui/workflow-summary";
 
 @Component({
   selector: "app-root",
-  imports: [
+  imports: [ConfirmationOptions, QuickAccept, BoardKeyboard,
     FormsModule,
     DatePipe,
     TitleCasePipe,
@@ -39,6 +43,39 @@ import { WorkflowSummary } from "./ui/workflow-summary";
   templateUrl: "./app.html",
 })
 export class App {
+  readonly noteDrafts = inject(NoteDrafts);
+  readonly shortcutsOpen = signal(false);
+  private readonly injector = inject(Injector);
+  private panelOpener: HTMLElement | null = null;
+  private panelLane: string | null = null;
+
+  @HostListener('document:keydown', ['$event'])
+  onGlobalKey(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.isComposing || event.repeat) return;
+    if (event.key === 'Escape') {
+      if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
+      else if (this.mobileNav() && !this.panel() && !this.projectForm() && !this.connectionProject()) {
+        event.preventDefault(); this.mobileNav.set(false);
+      }
+      return;
+    }
+    if (event.key !== '?' || event.ctrlKey || event.altKey || event.metaKey || !this.auth?.user()) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+    event.preventDefault();
+    this.shortcutsOpen.set(true);
+  }
+
+  closeItem(): void {
+    this.panel.set(null);
+    afterNextRender(() => {
+      const fallback = Array.from(document.querySelectorAll<HTMLElement>('.lane-toggle'))
+        .find(toggle => toggle.getAttribute('aria-controls') === this.panelLane);
+      const target = this.panelOpener?.isConnected ? this.panelOpener : fallback;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, { injector: this.injector });
+  }
   private readonly codex = inject(CODEX_RUNS, { optional: true });
   private readonly itemPanel = viewChild(ItemPanel);
   readonly codexRuns = signal<CodexOverview[]>([]);
@@ -66,12 +103,54 @@ export class App {
   private readonly repo = inject(REPOSITORY);
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
   readonly store = new WorkspaceStore(this.repo);
+  readonly storyViews = signal<{ userId: string; projectId: string; events: StoryView[] } | null>(null);
+  readonly reopening = signal(false);
+  private historyVersion = 0;
+  private historyWrites: Promise<void> = Promise.resolve();
+  readonly lastStory = computed(() => {
+    const history = this.storyViews();
+    if (history?.userId !== this.accountId() || history?.projectId !== this.store.projectId()) return null;
+    const items = new Map(this.store.items().map(item => [item.id, item]));
+    return history.events.map(event => items.get(event.item_id)).find(item => !!item) ?? null;
+  });
+  private async refreshStoryViews(userId: string, projectId: string): Promise<StoryView[]> {
+    const version = ++this.historyVersion;
+    await this.historyWrites;
+    const events = await this.repo.storyViews?.(projectId) ?? [];
+    if (version === this.historyVersion && this.accountId() === userId && this.store.projectId() === projectId)
+      this.storyViews.set({ userId, projectId, events });
+    return events;
+  }
+  async reopenLastStory(): Promise<void> {
+    const userId = this.accountId(), projectId = this.store.projectId();
+    if (!userId || !projectId || this.reopening() || this.store.busy()) return;
+    this.reopening.set(true);
+    try {
+      const events = await this.refreshStoryViews(userId, projectId);
+      const version = this.historyVersion;
+      const items = await this.repo.items(projectId);
+      if (this.accountId() !== userId || this.store.projectId() !== projectId || version !== this.historyVersion) return;
+      const accessible = events.filter(event => items.some(item => item.id === event.item_id));
+      this.storyViews.set({ userId, projectId, events: accessible });
+      const item = items.find(item => item.id === accessible[0]?.item_id);
+      if (item) {
+        // Bring a story opened on another device into the normal editor snapshot.
+        await this.store.refreshItems(true);
+        if (this.accountId() === userId && this.store.projectId() === projectId && version === this.historyVersion) this.openItem(item);
+      }
+    } catch (error) { this.error.set(message(error)); }
+    finally { this.reopening.set(false); }
+  }
   readonly statuses = STATUSES;
   readonly view = signal<"board" | "list">("board");
   readonly archived = signal(false);
   readonly search = signal("");
   readonly mobileNav = signal(false);
   readonly sidebarCollapsed = signal(false);
+  readonly collapsedLanes = signal<Readonly<Record<string, readonly Status[]>>>({});
+  readonly boardColumns = computed(() => this.statuses.map(status =>
+    this.laneCollapsed(status.id) ? '36px' : 'var(--expanded-lane-width, minmax(200px, 300px))',
+  ).join(' '));
   readonly theme = signal<"dark" | "light">("dark");
   readonly panel = signal<{ item: Item | null; status: Status } | null>(null);
   readonly openPanelItem = computed(() => {
@@ -109,6 +188,21 @@ export class App {
   deleteName = "";
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
+    effect(onCleanup => {
+      const userId = this.accountId(), projectId = this.store.projectId();
+      if (!userId || !projectId) return;
+      const refresh = () => this.refreshStoryViews(userId, projectId);
+      void refresh().catch(error => this.error.set(message(error)));
+      onCleanup(startLiveBoard(async () => { await refresh(); }));
+    });
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem('devpilot-collapsed-lanes') ?? '{}');
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+        this.collapsedLanes.set(Object.fromEntries(Object.entries(saved).filter(([, lanes]) => Array.isArray(lanes)).map(
+          ([projectId, lanes]) => [projectId, lanes.filter((lane: unknown) => STATUSES.some(status => status.id === lane))],
+        )));
+      }
+    } catch {}
     effect(onCleanup => {
       const userId = this.accountId();
       this.codexRuns.set([]);
@@ -175,6 +269,22 @@ export class App {
   column(status: Status): Item[] {
     return this.filtered().filter((i) => i.status === status);
   }
+  laneCollapsed(status: Status): boolean {
+    const projectId = this.store.projectId();
+    return !!projectId && (this.collapsedLanes()[projectId] ?? []).includes(status);
+  }
+  toggleLane(status: Status): void {
+    const projectId = this.store.projectId();
+    if (!projectId) return;
+    const lanes = this.collapsedLanes()[projectId] ?? [];
+    this.collapsedLanes.update(saved => ({
+      ...saved,
+      [projectId]: lanes.includes(status) ? lanes.filter(lane => lane !== status) : [...lanes, status],
+    }));
+    try {
+      localStorage.setItem('devpilot-collapsed-lanes', JSON.stringify(this.collapsedLanes()));
+    } catch {}
+  }
   statusLabel(status: Status): string {
     return STATUSES.find((s) => s.id === status)?.label ?? status;
   }
@@ -191,8 +301,29 @@ export class App {
     await this.store.selectProject(id);
   }
   openItem(item: Item | null = null, status: Status = "ideas"): void {
+    if (this.panel()) {
+      if (this.panel()?.item?.id === item?.id) return;
+      this.itemPanel()?.requestClose();
+      if (this.panel()) return;
+    }
+    this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.panelLane = this.panelOpener?.closest('.board-column')?.querySelector('.lane-toggle')?.getAttribute('aria-controls') ?? null;
     this.panelError.set("");
     this.panel.set({ item, status });
+    if (item) this.recordStoryOpening(item);
+  }
+  private recordStoryOpening(item: Item): void {
+    const userId = this.accountId();
+    if (item && userId && this.repo.recordStoryView) {
+      const projectId = item.project_id;
+      ++this.historyVersion;
+      const previous = this.storyViews();
+      const events = previous?.userId === userId && previous.projectId === projectId ? previous.events : [];
+      this.storyViews.set({ userId, projectId, events: [{ item_id: item.id, opened_at: new Date().toISOString() }, ...events].slice(0, 10) });
+      this.historyWrites = this.historyWrites.then(async () => {
+        if (this.accountId() === userId) await this.repo.recordStoryView!(projectId, item.id);
+      }).catch(error => { if (this.accountId() === userId) this.error.set(`Story viewing history could not be saved: ${message(error)}`); });
+    }
   }
   showProjectForm(mode: "create" | "rename" | "delete"): void {
     this.error.set("");
@@ -224,15 +355,17 @@ export class App {
   }
   readonly persistCard = async (draft: ItemDraft): Promise<void> => {
     const item = this.openPanelItem();
-    if (!item || this.openPanelRemoved()) throw new Error('This card is no longer available.');
+    if (!item || this.openPanelRemoved()) throw new Error('This story is no longer available.');
     await this.store.saveItem(draft, item.id);
   };
   async saveItem(draft: ItemDraft): Promise<void> {
     this.panelError.set("");
     try {
-      await this.store.saveItem(draft, this.panel()?.item?.id);
-      this.panel.set(null);
-      this.notify("Item saved");
+      const item = await this.store.saveItem(draft, this.panel()?.item?.id);
+      const created = !this.panel()?.item;
+      this.panel.set({ item, status: item.status });
+      if (created) this.recordStoryOpening(item);
+      this.notify("Story saved");
     } catch (e) {
       this.panelError.set(message(e));
     }
@@ -243,8 +376,8 @@ export class App {
     this.panelError.set("");
     try {
       await this.store.archiveItem(item.id, !item.archived_at);
-      this.panel.set(null);
-      this.notify(item.archived_at ? "Item restored" : "Item archived");
+      this.closeItem();
+      this.notify(item.archived_at ? "Story restored" : "Story archived");
     } catch (e) {
       this.panelError.set(message(e));
     }

@@ -1,6 +1,6 @@
 import { signal } from "@angular/core";
 import { Account, AccountAuth } from "./auth";
-import { Repository } from "./repository";
+import { Repository, StoryView } from "./repository";
 import { NoteEvent } from "./note-events";
 import {
   Item,
@@ -73,6 +73,12 @@ export class LocalAuth implements AccountAuth {
 
 export class LocalRepository implements Repository {
   constructor(private readonly api: LocalApi) {}
+  storyViews(projectId: string): Promise<StoryView[]> {
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/story-views`);
+  }
+  recordStoryView(projectId: string, itemId: string): Promise<void> {
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/story-views`, 'POST', { item_id: itemId });
+  }
   watchWorkspace(_userId: string, changed: () => void, connected: (ready: boolean) => void, noteChanged?: (event: NoteEvent) => void): () => void {
     const stream = new EventSource("/api/events");
     stream.addEventListener("ready", () => connected(true));

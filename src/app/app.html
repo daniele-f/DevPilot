@@ -41,7 +41,7 @@
         [attr.aria-expanded]="!sidebarCollapsed()"
         aria-controls="project-navigation"
         (click)="sidebarCollapsed.set(!sidebarCollapsed())"
-      ><dp-icon [name]="sidebarCollapsed() ? 'sidebar-expand' : 'sidebar-collapse'" /></button>
+      ><dp-icon [name]="sidebarCollapsed() ? 'lane-expand' : 'lane-collapse'" /></button>
       <button
         class="icon-button mobile-only"
         aria-label="Close navigation"
@@ -55,8 +55,7 @@
         >{{(auth.user()?.email || 'D').slice(0,1).toUpperCase()}}</span
       >
       <div>
-        <strong>Personal workspace</strong
-        ><span>Let's move things forward.</span>
+        <strong>Personal workspace</strong>
       </div>
     </div>
     <div class="sidebar-section-heading">
@@ -96,11 +95,8 @@
       <dp-icon name="plus" /> New project
     </button>
     <div class="sidebar-bottom">
-      <div class="workspace-note">
-        <span class="tiny-label">A PLACE TO MAKE PROGRESS</span>
-        <p>Big ideas.<br />Small, steady steps.</p>
-        <span class="note-line"></span>
-      </div>
+      <button type="button" class="icon-button sidebar-shortcuts" (click)="shortcutsOpen.set(true)"
+        aria-label="Keyboard shortcuts" title="Keyboard shortcuts" aria-haspopup="dialog">?</button>
       <button
         class="sidebar-utility"
         [attr.aria-label]="theme()==='dark' ? 'Switch to light theme' : 'Switch to dark theme'"
@@ -171,7 +167,6 @@
         <div>
           <div class="eyebrow">PROJECT WORKSPACE</div>
           <h1>{{project.name}}<span class="project-badge">PROJECT</span></h1>
-          <p>From first thought to shipped. One step at a time.</p>
         </div>
         <div class="heading-actions">
           @if(auth.local){<button
@@ -202,14 +197,14 @@
             (click)="openItem()"
             [disabled]="store.busy() || store.loading()"
           >
-            <dp-icon name="plus" /> New item
+            <dp-icon name="plus" /> Add Story
           </button>
         </div>
       </div>
       <div class="project-summary">
         <span
           ><i class="status-dot green"></i>{{active().length}} active
-          items</span
+          stories</span
         ><span class="summary-divider"></span><span>{{done()}} completed</span>
         <div
           class="progress-track"
@@ -224,6 +219,8 @@
         <span class="progress-value">{{progress()}}%</span>
       </div>
       <div class="view-toolbar">
+        <button type="button" class="text-button" (click)="reopenLastStory()"
+          [disabled]="!lastStory() || reopening() || store.busy() || store.loading()">Reopen last story</button>
         <div class="view-tabs" role="group" aria-label="View">
           <button
             [class.active]="view()==='board' && !archived()"
@@ -242,15 +239,15 @@
         <label class="search-box"
           ><dp-icon name="search" /><input
             type="search"
-            aria-label="Search items"
-            placeholder="Search items by title, description or ID…"
+            aria-label="Search stories"
+            placeholder="Search..."
             [ngModel]="search()"
             (ngModelChange)="search.set($event)"
         /></label>
         <button
           class="icon-button"
-          aria-label="Refresh items"
-          title="Refresh items changed by AI"
+          aria-label="Refresh stories"
+          title="Refresh stories changed by AI"
           (click)="store.refreshItems()"
           [disabled]="store.busy() || store.loading()"
         >
@@ -259,35 +256,35 @@
       </div>
       @if(store.loading()){
       <div class="board-loading" role="status">
-        <span class="spinner"></span>Loading your items…
+        <span class="spinner"></span>Loading your stories…
       </div>
       } @else if(view()==='board' && !archived()){
-      <div class="board" cdkDropListGroup>
+      <div class="board" dpBoardKeyboard cdkDropListGroup [style.grid-template-columns]="boardColumns()">
         @for(status of statuses;track status.id){
-        <section class="board-column" [style.--column-color]="status.color">
+        <section class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)" [style.--column-color]="status.color"
+          cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="drop($event)">
           <header>
             <h2>
               <i class="status-dot" [style.background]="status.color"></i
               >{{status.label}}<span class="count"
-                >{{column(status.id).length}}</span
+                >{{column(status.id).length > 99 ? '99+' : column(status.id).length}}</span
               >
             </h2>
-            <button
-              class="icon-button"
-              [attr.aria-label]="'Add item to '+status.label"
-              (click)="openItem(null,status.id)"
-              [disabled]="store.busy()"
-            >
-              <dp-icon name="plus" />
+            <button type="button" class="icon-button lane-toggle"
+              [attr.aria-label]="(laneCollapsed(status.id) ? 'Expand ' : 'Collapse ') + status.label + ' lane'"
+              [attr.aria-expanded]="!laneCollapsed(status.id)"
+              [attr.aria-controls]="'lane-items-' + status.id"
+              [title]="(laneCollapsed(status.id) ? 'Expand ' : 'Collapse ') + status.label"
+              (click)="toggleLane(status.id)">
+              <dp-icon [name]="laneCollapsed(status.id) ? 'lane-expand' : 'lane-collapse'" />
             </button>
           </header>
           <div
             class="column-items"
-            cdkDropList
-            [cdkDropListData]="status.id"
-            [cdkDropListSortingDisabled]="true"
-            (cdkDropListDropped)="drop($event)"
+            [id]="'lane-items-' + status.id"
+            [hidden]="laneCollapsed(status.id)"
           >
+            @if (!laneCollapsed(status.id)) {
             @for(item of column(status.id);track item.id){
             <article
               class="item-card"
@@ -313,6 +310,7 @@
                   >
                 </div>
                 <h3>{{item.title}}</h3>
+                @if (noteDrafts.get(item).trim()) { <span class="note-draft-badge"><dp-icon name="note" /> Note draft</span> }
                 @if (codexWorking(item.id)) {
                   <span class="codex-work-indicator"><span class="codex-work-spinner" aria-hidden="true"></span>Codex working</span>
                 } @else if (codexWaiting(item.id)) {
@@ -330,44 +328,40 @@
                     >{{item.created_at | date:'MMM d'}}</span
                   >
                 </footer></button
-              ><span class="drag-handle" cdkDragHandle title="Drag to move"
+              ><span class="drag-handle" title="Drag any part of the story to move"
                 ><dp-icon name="grip"
               /></span>
               <div class="card-placeholder" *cdkDragPlaceholder></div>
             </article>
-            } @if(column(status.id).length===0){
+            } @if(column(status.id).length===0 && status.id!=='ideas'){
             <div class="empty-column">
               <span
-                >{{status.id==='ideas'?'✧':status.id==='done'?'✓':'+'}}</span
+                >{{status.id==='done'?'✓':'+'}}</span
               >
               <p>
-                {{search()?'No matching items':status.id==='ideas'?'Make room
-                for an idea':status.id==='done'?'Good things are on the
-                way':'Nothing here yet'}}
+                {{search()?'No matching stories':status.id==='done'?'Completed work appears here. Move a story to Done after testing and accepting the result.':'Nothing here yet'}}
               </p>
             </div>
             }
+            @if (status.id==='ideas') {
+            <button
+              type="button"
+              class="add-idea-box"
+              (click)="openItem(null,'ideas')"
+              [disabled]="store.busy() || store.loading()"
+            >
+              <dp-icon name="plus" /> Add Story
+            </button>
+            }
+            }
           </div>
-          <button
-            class="add-column-item"
-            (click)="openItem(null,status.id)"
-            [disabled]="store.busy()"
-          >
-            <dp-icon name="plus" /> Add item
-          </button>
         </section>
         }
-      </div>
-      <div class="board-footnote">
-        <span
-          ><dp-icon name="grip" />Drag cards between columns, or change status
-          in item details.</span
-        ><span>{{filtered().length}} items</span>
       </div>
       }@else{
       <div class="list-view">
         <div class="list-header">
-          <span>{{archived()?'ARCHIVED ITEMS':'ITEM'}}</span><span>STATUS</span
+          <span>{{archived()?'ARCHIVED STORIES':'STORY'}}</span><span>STATUS</span
           ><span>PRIORITY</span><span>CREATED</span>
         </div>
         @for(item of filtered();track item.id){
@@ -377,6 +371,7 @@
               >{{item.type==='bug'?'⊗':item.type==='idea'?'✧':item.type==='feature'?'◇':'□'}}</span
             ><span
               ><strong>{{item.title}}</strong>
+              @if (noteDrafts.get(item).trim()) { <span class="note-draft-badge"><dp-icon name="note" /> Note draft</span> }
               @if (codexWorking(item.id)) { <span class="codex-work-indicator"><span class="codex-work-spinner" aria-hidden="true"></span>Codex working</span> }
               @else if (codexWaiting(item.id)) { <span class="codex-work-indicator codex-work-waiting">Needs your attention</span> }
               <small>{{item.type | titlecase}} @if(item.card_number){<span class="item-code"> · DP #{{item.card_number}}</span>}</small><dp-workflow-summary [item]="item" /></span
@@ -408,20 +403,12 @@
         <div class="empty-list">
           <dp-icon [name]="archived()?'archive':'list'" />
           <h2>
-            {{search()?'No matching items':archived()?'A clean archive.':'Every
+            {{search()?'No matching stories':archived()?'A clean archive.':'Every
             project starts with an idea.'}}
           </h2>
           <p>
-            {{archived()?'Archived items appear here. Open one to restore
-            it.':search()?'Try a different search.':'Add your first item to get
-            things moving.'}}
+            {{search()?'Try a different search.':archived()?'Stories you archive are kept here so you can find them later. Open an archived story to restore it to the project.':'Use Add Story to capture an idea, report a bug, or describe a task.'}}
           </p>
-          @if(!archived()&&!search()){<button
-            class="primary"
-            (click)="openItem()"
-          >
-            <dp-icon name="plus" /> Add your first item</button
-          >}
         </div>
         }
       </div>
@@ -431,8 +418,7 @@
         ><span class="eyebrow">A FRESH START</span>
         <h1>Something great starts here.</h1>
         <p>
-          Create a project, capture an idea, and turn<br class="desktop-only" />
-          your next small step into progress.
+          Create a project to collect related ideas, bugs, and tasks.
         </p>
         <button class="primary" (click)="showProjectForm('create')">
           <dp-icon name="plus" /> Create your first project</button
@@ -456,7 +442,7 @@
   [initialStatus]="current.status"
   [busy]="store.busy()"
   [error]="panelError()"
-  (closed)="panel.set(null)"
+  (closed)="closeItem()"
   [persist]="persistCard"
   [attentionRequest]="attentionRequest()"
   (saved)="saveItem($event)"
@@ -488,32 +474,31 @@
       project':'Delete this project?'}}
     </h2>
     <p>
-      {{mode==='delete'?'This permanently deletes the project, all its items,
-      and all notes. This cannot be undone.':'Give your project a name. Keep it
-      simple.'}}
+      {{mode==='delete'?'This permanently deletes the project, all its stories,
+      and all notes. This cannot be undone.':mode==='rename'?'Choose a new name. Renaming keeps its existing stories and notes.':'Give your project a name. You can rename it later.'}}
     </p>
-    <form (ngSubmit)="saveProject()">
+    <form dpQuickAccept (ngSubmit)="saveProject()">
       @if(mode==='delete'){<label
-        >Type “{{store.project()?.name}}” to confirm<input
+        >Type “{{store.project()?.name}}” to confirm<span class="quick-accept-field"><input
           name="confirm"
           [(ngModel)]="deleteName"
           required
           autocomplete="off"
           [disabled]="store.busy()"
-          cdkFocusInitial /></label
+          cdkFocusInitial /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
       >}@else{<label
-        >Project name<input
+        >Project name<span class="quick-accept-field"><input
           name="name"
           [(ngModel)]="projectName"
           maxlength="80"
           required
           placeholder="e.g. My next big thing"
           [disabled]="store.busy()"
-          cdkFocusInitial /></label
+          cdkFocusInitial /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
       >}@if(error()){
       <p class="error" role="alert">{{error()}}</p>
       }
-      <footer>
+      <footer [dpConfirmationOptions]="mode === 'delete'">
         <button
           type="button"
           class="secondary"
@@ -541,11 +526,29 @@
     @for (run of codexAttention(); track run.item.id) {
       <div class="codex-attention-row">
         <span><strong>DP #{{run.item.card_number}}</strong> · {{run.item.title}}<br />{{run.approval ? 'Codex needs your approval' : 'Codex needs your input'}}</span>
-        <button type="button" class="primary" (click)="openCodexAttention(run)" [disabled]="attentionOpening() || store.busy()">Go to card</button>
+        <button type="button" class="primary" (click)="openCodexAttention(run)" [disabled]="attentionOpening() || store.busy()">Go to story</button>
       </div>
     }
   </section>
 }
 @if(toast()){
 <div class="toast" role="status"><dp-icon name="check" />{{toast()}}</div>
+}
+@if(shortcutsOpen()) {
+  <div class="modal-backdrop shortcuts-backdrop" (click)="shortcutsOpen.set(false)">
+    <section class="project-modal shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title"
+      cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (click)="$event.stopPropagation()"
+      (keydown.escape)="$event.stopPropagation(); shortcutsOpen.set(false)">
+      <header><h2 id="shortcuts-title">Keyboard shortcuts</h2><button type="button" class="icon-button" aria-label="Close keyboard shortcuts" cdkFocusInitial (click)="shortcutsOpen.set(false)"><dp-icon name="close" /></button></header>
+      <dl class="shortcut-list">
+        <dt><kbd>↑</kbd> / <kbd>↓</kbd></dt><dd>Focus the previous or next story in a board column.</dd>
+        <dt><kbd>←</kbd> / <kbd>→</kbd></dt><dd>Focus the adjacent column, keeping the story position where possible. Navigation stops at the edges.</dd>
+        <dt><kbd>Enter</kbd></dt><dd>Open a focused story, or expand/collapse a focused column toggle. Empty and collapsed columns focus their toggle; Down enters an expanded column.</dd>
+        <dt><kbd>Escape</kbd></dt><dd>Dismiss the topmost dialog or local edit. Unsaved changes may require confirmation; busy actions must finish first.</dd>
+        <dt><kbd>?</kbd></dt><dd>Show this reference when outside a text field.</dd>
+        <dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Confirm the current field or form: story title, description, acceptance criteria, notes, project forms and Codex messages where available.</dd>
+        <dt><kbd>Tab</kbd> / <kbd>Shift</kbd> + <kbd>Tab</kbd></dt><dd>Move through controls normally. Arrow keys in fields keep their usual behavior.</dd>
+      </dl>
+    </section>
+  </div>
 } }

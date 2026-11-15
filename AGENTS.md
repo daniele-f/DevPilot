@@ -1,5 +1,6 @@
 # DevPilot project preferences
 
+- When interpreting a story, use the latest text of its title, description, and notes. If the user edits that text, treat the current version as authoritative and ignore superseded versions, including older copies in conversation history.
 - Do not open or control browsers, request Firefox or other browser access, or perform manual, visual frontend/UI verification unless the user explicitly requests an exception.
 - The user owns frontend interaction, visual acceptance testing, and frontend test suites. Do not independently run frontend test suites without an explicit request.
 - Automated noninteractive code and backend checks, builds, and static checking are allowed. These permissions do not override the restriction on frontend test suites.
