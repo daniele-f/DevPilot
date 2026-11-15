@@ -430,11 +430,19 @@
     </div>
   </main>
 </div>
+@defer (when liveConnectionProject()) {
 @if(liveConnectionProject();as connectedProject){<dp-connections
   [project]="connectedProject"
   [refreshVersion]="store.refreshVersion()"
   (closed)="connectionProject.set(null)"
-/>} @if(panel();as current){<dp-item-panel
+/>}
+} @loading (after 100ms) {
+  <div class="toast" role="status">Loading connections…</div>
+} @error {
+  <div class="toast" role="alert">Connections could not load. Reload the page and try again.</div>
+}
+@defer (when panel()) {
+@if(panel();as current){<dp-item-panel #itemPanel
   [item]="openPanelItem()"
   [removed]="openPanelRemoved()"
   [refreshVersion]="store.noteSyncVersion()"
@@ -447,7 +455,13 @@
   [attentionRequest]="attentionRequest()"
   (saved)="saveItem($event)"
   (archived)="archiveItem()"
-/>} @if(projectForm();as mode){
+/>}
+} @loading (after 100ms) {
+  <div class="toast" role="status">Loading story editor…</div>
+} @error {
+  <div class="toast" role="alert">The story editor could not load. Reload the page and try again.</div>
+}
+@if(projectForm();as mode){
 <div class="modal-backdrop">
   <section
     class="project-modal"

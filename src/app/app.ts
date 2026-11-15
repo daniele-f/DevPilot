@@ -77,7 +77,7 @@ export class App {
     }, { injector: this.injector });
   }
   private readonly codex = inject(CODEX_RUNS, { optional: true });
-  private readonly itemPanel = viewChild(ItemPanel);
+  private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
   readonly codexRuns = signal<CodexOverview[]>([]);
   readonly codexSyncError = signal('');
   readonly codexAttention = computed(() => this.codexRuns().filter(run => run.status === 'waiting' || run.status === 'needs_input'));
