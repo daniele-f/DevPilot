@@ -87,6 +87,128 @@ async function setup(t, databasePath = ':memory:') {
   return { request, project, item, wait, restart };
 }
 
+test('tool permissions default off, persist, enforce project precedence and isolate projects', async t => {
+  const storage = await mkdtemp(join(tmpdir(), 'dp-tool-permissions-'));
+  const { request, project, item, restart } = await setup(t, join(storage, 'permissions.sqlite'));
+  t.after(() => rm(storage, { recursive: true, force: true }));
+  const story = await item('approval');
+  const cardPath = `/items/${story.id}/codex/permissions`;
+  const projectPath = `/projects/${project.id}/codex/permissions`;
+  const off = { auto_approve: false, project_auto_approve: false, effective_auto_approve: false };
+  assert.deepEqual((await request(cardPath)).body, off);
+  assert.deepEqual((await request(projectPath)).body, { auto_approve: false });
+  for (const auto_approve of ['true', 1, null]) {
+    assert.equal((await request(cardPath, 'PUT', { auto_approve })).status, 400);
+    assert.equal((await request(projectPath, 'PUT', { auto_approve })).status, 400);
+  }
+  assert.equal((await request(cardPath, 'PUT', { auto_approve: true })).body.effective_auto_approve, true);
+  await request(projectPath, 'PUT', { auto_approve: true });
+  assert.deepEqual((await request(cardPath)).body, { auto_approve: true, project_auto_approve: true, effective_auto_approve: true });
+  assert.equal((await request(cardPath, 'PUT', { auto_approve: false })).status, 409);
+  const future = await item('approval');
+  assert.deepEqual((await request(`/items/${future.id}/codex/permissions`)).body,
+    { auto_approve: false, project_auto_approve: true, effective_auto_approve: true });
+  const other = (await request('/projects', 'POST', { name: 'Separate project' })).body;
+  assert.deepEqual((await request(`/projects/${other.id}/codex/permissions`)).body, { auto_approve: false });
+  await restart();
+  assert.equal((await request(projectPath)).body.auto_approve, true);
+  assert.equal((await request(cardPath)).body.auto_approve, true);
+  await request(projectPath, 'PUT', { auto_approve: false });
+  assert.equal((await request(cardPath)).body.effective_auto_approve, true);
+  assert.deepEqual((await request(`/items/${future.id}/codex/permissions`)).body, off);
+  await request(cardPath, 'PUT', { auto_approve: false });
+  await restart();
+  assert.deepEqual((await request(cardPath)).body, off);
+  await restart(db => db.prepare("insert into users select 'permission-other','permission-other',salt,password_hash from users where username='dev'").run());
+  assert.equal((await request('/auth/login', 'POST', { username: 'permission-other', password: 'dev' })).status, 200);
+  for (const path of [cardPath, projectPath]) {
+    assert.equal((await request(path)).status, 404);
+    assert.equal((await request(path, 'PUT', { auto_approve: true })).status, 404);
+  }
+});
+
+test('card and project switches approve current and future tool requests but keep questions waiting', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const card = await item('approval');
+  await request(`/items/${card.id}/codex`, 'POST');
+  await wait(card.id, r => r?.pending.length === 1);
+  assert.equal((await request(`/items/${card.id}/codex/permissions`, 'PUT', { auto_approve: true })).status, 200);
+  await wait(card.id, r => r?.status === 'review');
+  const notes = (await request(`/items/${card.id}/notes`)).body;
+  assert.ok(notes.some(note => /automatically approved.*card/i.test(note.body)));
+  // Subsequent runs use the saved card setting.
+  await request(`/items/${card.id}/codex`, 'POST');
+  await wait(card.id, r => r?.status === 'review');
+  const file = await item('autofile');
+  await request(`/items/${file.id}/codex`, 'POST');
+  await wait(file.id, r => r?.pending.length === 1);
+  await request(`/projects/${project.id}/codex/permissions`, 'PUT', { auto_approve: true });
+  await wait(file.id, r => r?.status === 'review');
+  const future = await item('approval');
+  await request(`/items/${future.id}/codex`, 'POST');
+  await wait(future.id, r => r?.status === 'review');
+  const question = await item('question');
+  await request(`/items/${question.id}/codex`, 'POST');
+  const waiting = await wait(question.id, r => r?.pending.length === 1);
+  assert.equal(waiting.pending[0].kind, 'question');
+  await request(`/projects/${project.id}/codex/permissions`, 'PUT', { auto_approve: true });
+  assert.equal((await request(`/items/${question.id}/codex`)).body.pending[0].kind, 'question');
+  await request(`/items/${question.id}/codex/reply`, 'POST', { request_id: waiting.pending[0].id, answers: { color: 'Blue' } });
+  await wait(question.id, r => r?.status === 'review');
+  await request(`/projects/${project.id}/codex/permissions`, 'PUT', { auto_approve: false });
+  const manual = await item('approval');
+  await request(`/items/${manual.id}/codex`, 'POST');
+  await wait(manual.id, r => r?.pending.length === 1);
+});
+
+test('auto-approval only grants supported tool decisions and does not create remembered grants', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    for (const name of (await readdir(new URL('./migrations/', import.meta.url))).filter(name => name.endsWith('.sql')).sort())
+      db.exec(await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8'));
+    db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
+    const workspace = new Workspace(db);
+    const runs = new CodexRuns(db, workspace, command);
+    const project = workspace.createProject('owner', 'Automatic grants');
+    runs.projectPermissions('owner', project.id, { auto_approve: true });
+    const cases = [
+      { method: 'item/commandExecution/requestApproval', params: { command: 'command', networkApprovalContext: { host: 'example.com' } }, auto: true },
+      { method: 'item/fileChange/requestApproval', params: { grantRoot: cwd, availableDecisions: ['accept', 'decline'] }, auto: true },
+      { method: 'item/commandExecution/requestApproval', params: { command: 'brainstorm command' }, auto: true, brainstorm: true },
+      { method: 'item/commandExecution/requestApproval', params: { availableDecisions: ['decline'] } },
+      { method: 'item/commandExecution/requestApproval', params: { availableDecisions: 'accept' } },
+      { method: 'item/tool/requestUserInput', params: { questions: [{ id: 'answer', question: 'Choose?', options: [] }] } },
+      { method: 'item/tool/requestUserInput', params: { questions: [{ isSecret: true }] }, unsupported: true },
+      { method: 'future/permission/requestApproval', params: {}, unsupported: true },
+    ];
+    for (const [index, example] of cases.entries()) {
+      const story = workspace.saveItem('owner', project.id, { title: `Case ${index}`, description: '', type: 'task', priority: 'medium', status: 'in_progress' });
+      const messages = [];
+      const run = { id: story.id, userId: 'owner', itemId: story.id, projectId: project.id, pending: [], items: new Map(), rpc: { send: value => messages.push(value) } };
+      db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values(?,?,?,?,?,?,?)')
+        .run(run.id, story.id, project.id, cwd, 'running', 'now', 'now');
+      if (example.brainstorm) {
+        runs.createBrainstorm('owner', story.id);
+        runs.update(run.id, { mode: 'brainstorm' });
+      }
+      runs.event(run, { id: 1, method: example.method, params: example.params });
+      if (example.auto) {
+        assert.deepEqual(messages, [{ id: 1, result: { decision: 'accept' } }]);
+        assert.equal(run.pending.length, 0);
+        assert.match(workspace.notes('owner', story.id).at(-1).body, /automatically approved using the project setting/);
+      } else if (example.unsupported) {
+        assert.equal(messages[0].error.code, -32601);
+        assert.equal(run.pending.length, 0);
+      } else {
+        assert.deepEqual(messages, []);
+        assert.equal(run.pending.length, 1);
+      }
+    }
+    assert.equal(db.prepare('select count(*) as count from codex_command_approvals').get().count, 0);
+  } finally { db.close(); }
+});
+
 test('idea starts and follow-ups stay in Brainstorm until the user promotes to To Do', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
@@ -389,6 +511,7 @@ test('remembered approvals survive restart for the same worktree and do not cros
 
 test('integration API prepares for testing, requires explicit approval and never accepts the card', async t => {
   const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex/permissions`, 'PUT', { auto_approve: true });
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
   const story = await item('implementation'), base = `/items/${story.id}/codex`;
   const started = await request(base, 'POST');

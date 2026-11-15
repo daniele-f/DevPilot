@@ -95,7 +95,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     } else if (mode === 'crash') { process.exit(7); }
     else if (mode === 'approval' || mode === 'decline') {
       send({ id: 800, method: 'item/commandExecution/requestApproval', params: { threadId, turnId, itemId: 'command', kind: 'command', startedAtMs: Date.now(), environmentId: 'local', command: 'npm run build', cwd: message.params.cwd, reason: 'Build requires approval' } });
-    } else if (mode === 'file') {
+    } else if (mode === 'file' || mode === 'autofile') {
       send({ method: 'item/started', params: { threadId, turnId, item: { id: 'patch', type: 'fileChange', changes: [{ path: 'example.txt', diff: '+example' }] } } });
       send({ id: 802, method: 'item/fileChange/requestApproval', params: { threadId, turnId, itemId: 'patch', reason: 'Review this patch' } });
     } else if (mode === 'question' || mode === 'longquestion') {
@@ -127,7 +127,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     if (mode === 'question' && message.result?.answers?.color?.answers?.[0] !== 'Blue') process.exit(11);
     finish();
   } else if (message.id === 802 && !message.method) {
-    if (message.result?.decision !== 'decline') process.exit(13);
+    if (message.result?.decision !== (mode === 'autofile' ? 'accept' : 'decline')) process.exit(13);
     finish();
   }
 }

@@ -267,6 +267,11 @@ export async function startLocalServer({
         else if (path === "/api/connections/server" && method === "GET")
           result = { url: `http://127.0.0.1:${server.address().port}/mcp` };
         else if (path === '/api/codex/runs' && method === 'GET') result = codex.overview(userId);
+        else if ((match = path.match(/^\/api\/(projects|items)\/([^/]+)\/codex\/permissions$/))) {
+          if (!['GET', 'PUT'].includes(method)) fail(404, 'Route not found.');
+          const value = method === 'PUT' ? await body(request) : undefined;
+          result = match[1] === 'projects' ? codex.projectPermissions(userId, match[2], value) : codex.cardPermissions(userId, match[2], value);
+        }
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex$/))) {
           if (method === 'GET') result = codex.config(userId, match[1]);
           else if (method === 'PUT') result = await codex.configure(userId, match[1], await body(request));

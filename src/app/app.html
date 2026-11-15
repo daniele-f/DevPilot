@@ -182,8 +182,8 @@
           >}
           <button
             class="icon-button"
-            aria-label="Rename project"
-            title="Rename project"
+            aria-label="Project settings"
+            title="Project settings"
             (click)="showProjectForm('rename')"
             [disabled]="store.busy()"
           >
@@ -488,8 +488,7 @@
       </button>
     </header>
     <h2 id="project-dialog-title">
-      {{mode==='create'?'A new place to build.':mode==='rename'?'Rename
-      project':'Delete this project?'}}
+      {{mode==='create'?'A new place to build.':mode==='rename'?'Project settings':'Delete this project?'}}
     </h2>
     <p>
       {{mode==='delete'?'This permanently deletes the project, all its stories,
@@ -533,6 +532,9 @@
         </button>
       </footer>
     </form>
+    @if (mode === 'rename' && store.project(); as settingsProject) {
+      <dp-project-tool-permissions [projectId]="settingsProject.id" />
+    }
   </section>
 </div>
 }

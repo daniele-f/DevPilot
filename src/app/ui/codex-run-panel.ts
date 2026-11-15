@@ -1,7 +1,7 @@
 import { QuickAccept } from "./quick-accept";
 import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CODEX_RUNS, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
+import { CODEX_RUNS, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { message } from '../core/store';
 import { TextareaFit } from './textarea-fit';
@@ -16,6 +16,16 @@ import { BrainstormThread } from '../core/codex-runs';
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
         <header><h3 id="codex-work-heading">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
+        @if (client.cardPermissions) {
+          <div class="tool-permissions">
+            <label><input type="checkbox" [checked]="permissions()?.effective_auto_approve ?? false"
+              [disabled]="!permissions() || working() || permissions()?.project_auto_approve || !!item().archived_at"
+              (change)="setToolPermissions($event)" aria-describedby="card-tool-permissions-help" /> Auto-approve tool permissions</label>
+            <p id="card-tool-permissions-help" class="muted">{{permissions()?.project_auto_approve
+              ? 'Enabled for all cards by project Settings. Turn it off there to change this card.'
+              : 'Automatically approves command and file-change permissions for this card. Questions and merges still need your input.'}}</p>
+          </div>
+        }
         @if (thread(); as discussion) {
           <section #brainstormChat class="brainstorm-chat" aria-label="Brainstorm thread" tabindex="-1">
             <header><h3>Brainstorm thread</h3><span>{{discussion.closed_at ? 'Closed · Read only' : 'Open'}}</span>
@@ -220,6 +230,7 @@ export class CodexRunPanel implements OnChanges {
   readonly composer = input(false);
   readonly client = inject(CODEX_RUNS, { optional: true });
   readonly run = signal<CodexRun | null>(null);
+  readonly permissions = signal<CardToolPermissions | null>(null);
   readonly brainstorming = computed(() => ['ideas', 'brainstorm'].includes(this.item().status));
   readonly yesNoAnswers = computed(() => {
     const run = this.run();
@@ -262,7 +273,7 @@ export class CodexRunPanel implements OnChanges {
     clearTimeout(this.timer);
     this.generation++;
     this.closeThread(); this.threads.set([]);
-    this.run.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.answers = {}; this.followup = ''; this.error.set('');
+    this.run.set(null); this.permissions.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.answers = {}; this.followup = ''; this.error.set('');
     void this.load(this.generation);
   }
   private async load(generation: number): Promise<void> {
@@ -274,9 +285,10 @@ export class CodexRunPanel implements OnChanges {
     const mutation = this.mutation;
     try {
       const item = this.item();
-      const [run, settings, threads] = await Promise.all([this.client.state(item.id), this.client.config(item.project_id), this.client.threads?.(item.id) ?? Promise.resolve([])]);
+      const [run, settings, threads, permissions] = await Promise.all([this.client.state(item.id), this.client.config(item.project_id), this.client.threads?.(item.id) ?? Promise.resolve([]), this.client.cardPermissions?.(item.id) ?? Promise.resolve(null)]);
       if (generation !== this.generation || mutation !== this.mutation || this.destroyed) return;
       if (!this.working()) this.run.set(run);
+      this.permissions.set(permissions);
       this.threads.set(threads);
       if (this.selectedThread) void this.openThread(this.selectedThread);
       this.configured.set(!!settings.cwd);
@@ -313,6 +325,13 @@ export class CodexRunPanel implements OnChanges {
     void this.start(this.followup, undefined, kind === 'proposal' ? 'approve_proposal' : 'retry');
   }
   stop(): void { void this.act(item => this.client!.stop(item.id), run => this.run.set(run)); }
+  setToolPermissions(event: Event): void {
+    const control = event.target as HTMLInputElement;
+    const enabled = control.checked;
+    control.checked = this.permissions()?.effective_auto_approve ?? false;
+    if (!this.client?.cardPermissions || !this.permissions() || this.permissions()?.project_auto_approve) return;
+    void this.act(item => this.client!.cardPermissions!(item.id, enabled), permissions => this.permissions.set(permissions));
+  }
   workspaceAction(action: CardWorkspaceAction): void {
     if (!this.client?.workspaceAction) return;
     const workspace = this.run()?.worktree;

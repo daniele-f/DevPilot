@@ -1,4 +1,5 @@
 import { ActivityDrawer } from './ui/activity-drawer';
+import { ProjectToolPermissions } from './ui/project-tool-permissions';
 import type { ActivityGroup } from './ui/activity-drawer';
 import { QuickAccept } from "./ui/quick-accept";
 import { ConfirmationOptions } from './ui/confirmation-options';
@@ -35,7 +36,7 @@ import { Title } from '@angular/platform-browser';
 
 @Component({
   selector: "app-root",
-  imports: [ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [ProjectToolPermissions, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
     FormsModule,
     DatePipe,
     TitleCasePipe,

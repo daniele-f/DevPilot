@@ -1580,6 +1580,8 @@
   .project-modal {
     width: 430px;
     max-width: 100%;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -2260,6 +2262,9 @@
 .codex-run-panel { margin: 1.5rem 0; padding: 1rem; border: 1px solid var(--border, #35383f); border-radius: 12px; display: grid; gap: .85rem; }
 .codex-run-panel header, .codex-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .codex-run-panel h3, .codex-run-panel h4, .codex-run-panel p { margin: 0; }
+.codex-run-panel .tool-permissions label { display: flex; flex-direction: row; align-items: center; gap: .5rem; }
+.tool-permissions input[type="checkbox"] { width: 16px; height: 16px; padding: 0; margin: 0; flex-shrink: 0; accent-color: var(--accent); }
+.tool-permissions .muted { margin-top: .5rem; }
 .codex-run-panel label, .codex-run-panel details[open], .codex-request { display: grid; gap: .65rem; }
 .codex-run-panel summary { cursor: pointer; overflow-wrap: anywhere; }
 .codex-run-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow: auto; font-size: .8rem; }
