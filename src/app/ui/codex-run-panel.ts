@@ -130,7 +130,7 @@ import { BrainstormThread } from '../core/codex-runs';
                 [disabled]="!canStart()">Approve proposal</button>
             } @else if (run()?.attention?.kind === 'action_required' && run()?.attention?.external_action?.trim()) {
               <button type="button" class="primary" (click)="continueAttention('action_required')"
-                [disabled]="!canStart()">I've done this—retry</button>
+                [disabled]="!canStart()">I've done this. Retry</button>
             }
             <div class="codex-reply-heading">
               <label for="codex-followup">Reply to Codex</label>
