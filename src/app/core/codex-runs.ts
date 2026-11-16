@@ -63,7 +63,14 @@ export interface CardWorktree {
   review_base: string | null;
 }
 export type CardWorkspaceAction = 'start-preview' | 'stop-preview' | 'prepare' | 'merge' | 'manual' | 'managed';
+export interface CardToolPermissions {
+  auto_approve: boolean;
+  project_auto_approve: boolean;
+  effective_auto_approve: boolean;
+}
 export interface CodexClient {
+  projectPermissions?(projectId: string, autoApprove?: boolean): Promise<{ auto_approve: boolean }>;
+  cardPermissions?(itemId: string, autoApprove?: boolean): Promise<CardToolPermissions>;
   workspaceAction?(itemId: string, action: CardWorkspaceAction, approval?: { approved: boolean; head: string; base: string }): Promise<CodexRun>;
   threads?(itemId: string): Promise<BrainstormThread[]>;
   thread?(itemId: string, id: string): Promise<BrainstormThread>;
@@ -78,6 +85,12 @@ export interface CodexClient {
 export const CODEX_RUNS = new InjectionToken<CodexClient>('Local Codex runs');
 export class LocalCodexRuns implements CodexClient {
   constructor(private readonly api: LocalApi) {}
+  projectPermissions(projectId: string, autoApprove?: boolean): Promise<{ auto_approve: boolean }> {
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex/permissions`, autoApprove === undefined ? 'GET' : 'PUT', autoApprove === undefined ? undefined : { auto_approve: autoApprove });
+  }
+  cardPermissions(itemId: string, autoApprove?: boolean): Promise<CardToolPermissions> {
+    return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/permissions`, autoApprove === undefined ? 'GET' : 'PUT', autoApprove === undefined ? undefined : { auto_approve: autoApprove });
+  }
   workspaceAction(itemId: string, action: CardWorkspaceAction, approval?: { approved: boolean; head: string; base: string }): Promise<CodexRun> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/${action}`, 'POST', approval ?? {});
   }

@@ -20,8 +20,8 @@
 <dp-auth />
 } @else {
 <dp-preview-status [workspace]="previewWorkspace" />
-<div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed()">
-  @if(mobileNav()){<button
+<div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed() && !settingsOpen() && !accountMenuOpen()">
+  @if(mobileNav() && !settingsOpen()){<button
     class="nav-backdrop"
     aria-label="Close navigation"
     (click)="mobileNav.set(false)"
@@ -30,8 +30,8 @@
   <aside
     id="project-navigation"
     class="sidebar"
-    [class.open]="mobileNav()"
-    [cdkTrapFocus]="mobileNav()"
+    [class.open]="mobileNav()" [class.show-settings]="settingsOpen()"
+    [cdkTrapFocus]="mobileNav() && !settingsOpen()"
   >
     <div class="brand">
       <span class="brand-mark">➤</span><span class="brand-name">DevPilot</span>
@@ -39,7 +39,8 @@
         class="icon-button sidebar-toggle desktop-only"
         [attr.aria-label]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
         [title]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
-        [attr.aria-expanded]="!sidebarCollapsed()"
+        [attr.aria-expanded]="settingsOpen() || !sidebarCollapsed()"
+        [disabled]="settingsOpen()"
         aria-controls="project-navigation"
         (click)="sidebarCollapsed.set(!sidebarCollapsed())"
       ><dp-icon [name]="sidebarCollapsed() ? 'lane-expand' : 'lane-collapse'" /></button>
@@ -51,6 +52,7 @@
         <dp-icon name="close" />
       </button>
     </div>
+    <div class="sidebar-normal" [attr.inert]="settingsOpen() ? '' : null">
     <div class="workspace-label">
       <span class="workspace-avatar"
         >{{(auth.user()?.email || 'D').slice(0,1).toUpperCase()}}</span
@@ -73,9 +75,9 @@
     </div>
     <nav class="project-nav" aria-label="Projects">
       @for(p of store.projects();track p.id){<button
-        [class.selected]="p.id===store.projectId()"
+        [class.selected]="!settingsOpen() && p.id===store.projectId()"
         [attr.aria-label]="p.name"
-        [attr.aria-current]="p.id===store.projectId() ? 'page' : null"
+        [attr.aria-current]="!settingsOpen() && p.id===store.projectId() ? 'page' : null"
         [title]="p.name"
         (click)="selectProject(p.id)"
         [disabled]="store.busy()"
@@ -95,36 +97,34 @@
     >
       <dp-icon name="plus" /> New project
     </button>
-    <div class="sidebar-bottom">
-      <button type="button" class="icon-button sidebar-shortcuts" (click)="shortcutsOpen.set(true)"
-        aria-label="Keyboard shortcuts" title="Keyboard shortcuts" aria-haspopup="dialog">?</button>
-      <button
-        class="sidebar-utility"
-        [attr.aria-label]="theme()==='dark' ? 'Switch to light theme' : 'Switch to dark theme'"
-        [title]="theme()==='dark' ? 'Switch to light theme' : 'Switch to dark theme'"
-        (click)="theme.set(theme()==='dark'?'light':'dark')"
-      >
-        <dp-icon
-          [name]="theme()==='dark'?'sun':'moon'"
-        /><span>{{theme()==='dark'?'Light':'Dark'}} theme</span>
-      </button>
-      <div class="account">
-        <span class="user-avatar"
-          >{{(auth.user()?.email || 'D').slice(0,1).toUpperCase()}}</span
-        ><span [title]="auth.user()?.email">{{auth.user()?.email}}</span
-        ><button
-          class="icon-button"
-          aria-label="Sign out"
-          title="Sign out"
-          (click)="signOut()"
-          [disabled]="store.busy()"
-        >
-          <dp-icon name="logout" />
-        </button>
+
+    </div>
+    <section class="sidebar-settings" [attr.inert]="!settingsOpen() ? '' : null" aria-label="Settings navigation">
+      <button id="settings-back" type="button" class="settings-back" (click)="closeSettings()">&larr; Go back</button>
+      <h1>Settings</h1>
+      <nav aria-label="Settings sections">
+        <button type="button" [class.selected]="settingsSection() === 'appearance'" [attr.aria-current]="settingsSection() === 'appearance' ? 'location' : null" aria-controls="settings-appearance" (click)="scrollSettings('appearance')">Appearance</button>
+        <button type="button" [class.selected]="settingsSection() === 'ai'" [attr.aria-current]="settingsSection() === 'ai' ? 'location' : null" aria-controls="settings-ai" (click)="scrollSettings('ai')">AI connections</button>
+        <button type="button" [class.selected]="settingsSection() === 'tool-permissions'" [attr.aria-current]="settingsSection() === 'tool-permissions' ? 'location' : null" aria-controls="settings-tool-permissions" (click)="scrollSettings('tool-permissions')">Tool permissions</button>
+      </nav>
+    </section>
+    <div class="account-menu-anchor">
+      @if(accountMenuOpen()) {
+      <div id="account-menu" class="account-menu" role="menu" aria-label="Account" (keydown)="accountMenuKeydown($event)">
+        <button type="button" role="menuitem" aria-disabled="true" tabindex="-1"><dp-icon name="user" />View profile <small>Coming soon</small></button>
+        <button type="button" role="menuitem" tabindex="-1" (click)="openSettings()"><dp-icon name="settings" />Settings</button>
+        <button type="button" role="menuitem" tabindex="-1" (click)="openAccountShortcuts()"><dp-icon name="keyboard" />Keyboard shortcuts</button>
+        <button type="button" role="menuitem" tabindex="-1" [disabled]="store.busy()" (click)="closeAccountMenu(false); signOut()"><dp-icon name="logout" />Log out <small>v{{appVersion}}</small></button>
       </div>
+      }
+      <button id="account-trigger" type="button" class="account account-trigger" aria-label="Account menu" aria-haspopup="menu" [attr.aria-expanded]="accountMenuOpen()" aria-controls="account-menu" (click)="toggleAccountMenu()" (keydown.arrowdown)="$event.preventDefault(); toggleAccountMenu(true)" (keydown.arrowup)="$event.preventDefault(); toggleAccountMenu(true, true)">
+        <span class="user-avatar">{{(auth.user()?.email || 'D').slice(0,1).toUpperCase()}}</span>
+        <span class="account-identity"><strong>{{auth.user()?.email?.split('@')?.[0]}}</strong>@if(auth.user()?.email?.includes('@')){<small>{{auth.user()?.email}}</small>}</span>
+        <span class="account-chevrons"><dp-icon name="chevron-up" /><dp-icon name="chevron-down" /></span>
+      </button>
     </div>
   </aside>
-  <main #previewWorkspace class="workspace">
+  <main #previewWorkspace class="workspace" [class.settings-workspace]="settingsOpen()">
     <header class="topbar">
       <div class="breadcrumbs">
         <button
@@ -135,8 +135,8 @@
           <dp-icon name="menu" /></button
         ><span class="desktop-only">Workspace</span
         ><span class="breadcrumb-slash desktop-only">/</span
-        ><dp-icon name="folder" /><strong
-          >{{store.project()?.name || 'Projects'}}</strong
+        ><dp-icon [name]="settingsOpen() ? 'settings' : 'folder'" /><strong
+          >{{settingsOpen() ? 'Settings' : store.project()?.name || 'Projects'}}</strong
         ><dp-preview-badge />
       </div>
       <div class="activity-control">
@@ -147,11 +147,12 @@
         workspace'}}</span
       >
     </header>
+    <div class="workspace-frame" [class.preview-active]="previewContext() !== null">
+    <div class="workspace-scroll">
     <div class="workspace-content">
       @if(error() && !projectForm()){
-      <div class="error-banner" role="alert">
-        <span>{{error()}}</span
-        ><button
+      <div class="error-banner">
+        <dp-error-notice [error]="error()" /><button
           class="icon-button"
           aria-label="Dismiss error"
           (click)="error.set('')"
@@ -160,13 +161,23 @@
         </button>
       </div>
       } @if(store.error()){
-      <div class="error-banner" role="alert">
-        <span>{{store.error()}}</span
-        ><button class="secondary" (click)="store.load(auth.user()!.id)">
+      <div class="error-banner">
+        <dp-error-notice [error]="store.error()" /><button class="secondary" (click)="store.load(auth.user()!.id)">
           Retry
         </button>
       </div>
-      } @if(store.project();as project){
+      } @if(settingsOpen()){
+      @defer (on immediate) {
+      <dp-settings-page (sectionChanged)="settingsSection.set($event)" [initialSection]="settingsInitialSection()" [theme]="theme()" (themeChanged)="theme.set($event)"
+        [project]="store.project()" [local]="auth.local" [refreshVersion]="store.refreshVersion()" />
+      } @loading (after 100ms) {
+        <p class="muted" role="status">Loading Settings…</p>
+      } @error {
+        <dp-error-notice error="Settings could not load. Reload the page and try again." />
+      }
+      }
+      <div class="project-view" [hidden]="settingsOpen()">
+      @if(store.project();as project){
       <div class="page-heading">
         <div>
           <div class="eyebrow">PROJECT WORKSPACE</div>
@@ -431,6 +442,9 @@
         >
       </div>
       }
+      </div>
+    </div>
+    </div>
     </div>
   </main>
 </div>
@@ -443,7 +457,7 @@
 } @loading (after 100ms) {
   <div class="toast" role="status">Loading connections…</div>
 } @error {
-  <div class="toast" role="alert">Connections could not load. Reload the page and try again.</div>
+  <div class="toast"><dp-error-notice error="Connections could not load. Reload the page and try again." /></div>
 }
 @defer (when panel()) {
 @if(panel();as current){<dp-item-panel #itemPanel
@@ -455,6 +469,7 @@
   [busy]="store.busy()"
   [error]="panelError()"
   (closed)="closeItem()"
+    (toolPermissionsSettings)="openToolPermissionsSettings($event)"
   [persist]="persistCard"
   [attentionRequest]="attentionRequest()"
   (saved)="saveItem($event)"
@@ -463,7 +478,7 @@
 } @loading (after 100ms) {
   <div class="toast" role="status">Loading story editor…</div>
 } @error {
-  <div class="toast" role="alert">The story editor could not load. Reload the page and try again.</div>
+  <div class="toast"><dp-error-notice error="The story editor could not load. Reload the page and try again." /></div>
 }
 @if(projectForm();as mode){
 <div class="modal-backdrop">
@@ -488,8 +503,7 @@
       </button>
     </header>
     <h2 id="project-dialog-title">
-      {{mode==='create'?'A new place to build.':mode==='rename'?'Rename
-      project':'Delete this project?'}}
+      {{mode==='create'?'A new place to build.':mode==='rename'?'Rename project':'Delete this project?'}}
     </h2>
     <p>
       {{mode==='delete'?'This permanently deletes the project, all its stories,
@@ -514,7 +528,7 @@
           [disabled]="store.busy()"
           cdkFocusInitial /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
       >}@if(error()){
-      <p class="error" role="alert">{{error()}}</p>
+      <dp-error-notice [error]="error()" />
       }
       <footer [dpConfirmationOptions]="mode === 'delete'">
         <button
@@ -537,7 +551,7 @@
 </div>
 }
 @if (codexSyncError()) {
-  <div class="codex-attention-toast" role="alert">{{codexSyncError()}}</div>
+  <div class="codex-attention-toast"><dp-error-notice [error]="codexSyncError()" /></div>
 }
 @if(toast()){
 <div class="toast" role="status"><dp-icon name="check" />{{toast()}}</div>

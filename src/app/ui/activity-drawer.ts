@@ -1,8 +1,10 @@
+import { ErrorNotice } from './error-notice';
 import { A11yModule } from '@angular/cdk/a11y';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
 import { CODEX_RUNS, CodexOverview, CodexRun } from '../core/codex-runs';
 import { Project, STATUSES } from '../core/models';
 import { Icon } from './icon';
+import { message } from '../core/store';
 
 export interface ActivityGroup {
   key: 'action' | 'working' | 'preview' | 'review';
@@ -12,7 +14,7 @@ export interface ActivityGroup {
 
 @Component({
   selector: 'dp-activity-drawer',
-  imports: [A11yModule, Icon],
+  imports: [ErrorNotice, A11yModule, Icon],
   templateUrl: './activity-drawer.html',
   styleUrl: './activity-drawer.css',
   host: { '(keydown.escape)': 'escape($event)' },
@@ -50,8 +52,8 @@ export class ActivityDrawer {
       this.detailError.set('');
       void this.client.state(entry.item.id).then(run => {
         if (!cancelled) this.detail.set(run);
-      }).catch(() => {
-        if (!cancelled) this.detailError.set('Details could not be refreshed. Open the story for the latest information.');
+      }).catch(error => {
+        if (!cancelled) this.detailError.set(message(error));
       }).finally(() => { if (!cancelled) this.loading.set(false); });
       onCleanup(() => { cancelled = true; });
     });

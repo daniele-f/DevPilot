@@ -1,8 +1,10 @@
+import { ErrorNotice } from './error-notice';
 import { QuickAccept } from "./quick-accept";
-import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CODEX_RUNS, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
+import { CODEX_RUNS, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
+import { LocalApiError } from '../core/local';
 import { message } from '../core/store';
 import { TextareaFit } from './textarea-fit';
 import { DatePipe } from '@angular/common';
@@ -11,11 +13,29 @@ import { BrainstormThread } from '../core/codex-runs';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [QuickAccept, FormsModule, TextareaFit, DatePipe, NoteContent],
+  imports: [ErrorNotice, QuickAccept, FormsModule, TextareaFit, DatePipe, NoteContent],
   template: `
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
         <header><h3 id="codex-work-heading">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
+        @if (client.cardPermissions && loaded() && !permissions()) {
+          <p class="muted" role="status">Restart DevPilot to enable tool-permission settings. You can still respond to this story below.</p>
+        }
+        @if (client.cardPermissions && permissions()) {
+          <div class="tool-permissions">
+            <label><input type="checkbox" [checked]="permissions()?.effective_auto_approve ?? false"
+              [disabled]="!permissions() || working() || permissions()?.project_auto_approve || !!item().archived_at"
+              (change)="setToolPermissions($event)" aria-describedby="card-tool-permissions-help" /> Auto-approve tool permissions</label>
+            <p id="card-tool-permissions-help" class="muted">
+              @if (permissions()?.project_auto_approve) {
+                Enabled for all cards in this project. To change this card, turn off project auto-approval in
+                <a [href]="toolPermissionsSettingsUrl()" (click)="openToolPermissionsSettings($event)">Tool permissions settings</a>.
+              } @else {
+                Automatically approves command and file-change permissions for this card. Questions and merges still need your input.
+              }
+            </p>
+          </div>
+        }
         @if (thread(); as discussion) {
           <section #brainstormChat class="brainstorm-chat" aria-label="Brainstorm thread" tabindex="-1">
             <header><h3>Brainstorm thread</h3><span>{{discussion.closed_at ? 'Closed · Read only' : 'Open'}}</span>
@@ -39,12 +59,10 @@ import { BrainstormThread } from '../core/codex-runs';
         }
         @if (active()) { <p class="codex-current-activity">{{activityLabel()}}</p> }
         @if (loaded() && !configured()) { <p class="muted">Set up local Codex using the project’s <strong>Connect AI</strong> button before starting work.</p> }
-        @if (error()) { <p class="error" role="alert">{{error()}}</p> }
+        @if (error()) { <dp-error-notice context="Codex action failed." [error]="error()" /> }
         @if (run()?.worktree; as workspace) {
           <section class="codex-request" aria-label="Card worktree and preview">
             <h4>Card workspace</h4>
-            <p>Branch: <code>{{workspace.branch}}</code></p>
-            <p class="muted">{{workspace.path}}</p>
             <div class="codex-actions">
               @if (run()?.preview?.status === 'running') {
                 <a class="text-button" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
@@ -57,7 +75,7 @@ import { BrainstormThread } from '../core/codex-runs';
               }
             </div>
             @if (run()?.preview?.url) { <p class="muted">{{run()?.preview?.url}}</p> }
-            @if (run()?.preview?.error) { <p class="error" role="alert">{{run()?.preview?.error}}</p> }
+            @if (run()?.preview?.error) { <dp-error-notice context="This story’s preview failed." [error]="(run()?.preview?.error) || 'No error explanation was provided.'" /> }
             @if (workspace.status === 'merged') {
               <p role="status">Approved changes merged into {{workspace.target_branch}}. Final acceptance remains yours.</p>
             } @else if (workspace.merge_mode === 'manual') {
@@ -70,14 +88,14 @@ import { BrainstormThread } from '../core/codex-runs';
                 <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()">Leave branch for manual merge</button>
               </div>
               @if (workspace.status === 'prepared') {
-                <p>Prepared version: <code>{{workspace.review_head}}</code>. Restart its preview and test this version before approving. Source or target changes require preparation and testing again.</p>
+                <p>Restart its preview and test this version before approving. Source or target changes require preparation and testing again.</p>
                 <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()">I tested this version — approve merge</button>
               }
             }
           </section>
         }
         @if (run()?.status === 'failed') {
-          <p class="error" role="alert">{{run()?.summary}}</p>
+          <dp-error-notice context="Codex work failed." [error]="(run()?.summary) || 'No error explanation was provided.'" />
           @if (run()?.recovery_available) {
             <p class="muted">Start a new Codex conversation using this story and its saved notes.</p>
             <button type="button" class="primary" (click)="start(followup, undefined, 'recover_session')"
@@ -216,10 +234,13 @@ export class CodexRunPanel implements OnChanges {
     } catch (e) { if (request === this.threadRequest && generation === this.generation && !this.destroyed) this.error.set(message(e)); }
   }
   readonly item = input.required<Item>();
+  readonly toolPermissionsSettings = output<void>();
+  readonly toolPermissionsSettingsUrl = computed(() => '?settings-project=' + encodeURIComponent(this.item().project_id) + '#settings-tool-permissions');
   readonly blocked = input(false);
   readonly composer = input(false);
   readonly client = inject(CODEX_RUNS, { optional: true });
   readonly run = signal<CodexRun | null>(null);
+  readonly permissions = signal<CardToolPermissions | null>(null);
   readonly brainstorming = computed(() => ['ideas', 'brainstorm'].includes(this.item().status));
   readonly yesNoAnswers = computed(() => {
     const run = this.run();
@@ -262,7 +283,7 @@ export class CodexRunPanel implements OnChanges {
     clearTimeout(this.timer);
     this.generation++;
     this.closeThread(); this.threads.set([]);
-    this.run.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.answers = {}; this.followup = ''; this.error.set('');
+    this.run.set(null); this.permissions.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.answers = {}; this.followup = ''; this.error.set('');
     void this.load(this.generation);
   }
   private async load(generation: number): Promise<void> {
@@ -274,9 +295,16 @@ export class CodexRunPanel implements OnChanges {
     const mutation = this.mutation;
     try {
       const item = this.item();
-      const [run, settings, threads] = await Promise.all([this.client.state(item.id), this.client.config(item.project_id), this.client.threads?.(item.id) ?? Promise.resolve([])]);
+      const permissionsRequest = this.client.cardPermissions?.(item.id).catch(error => {
+        // The API deliberately stays alive through backend edits. An older
+        // process may lack this optional route, but can still serve run input.
+        if (error instanceof LocalApiError && error.status === 404) return null;
+        throw error;
+      }) ?? Promise.resolve(null);
+      const [run, settings, threads, permissions] = await Promise.all([this.client.state(item.id), this.client.config(item.project_id), this.client.threads?.(item.id) ?? Promise.resolve([]), permissionsRequest]);
       if (generation !== this.generation || mutation !== this.mutation || this.destroyed) return;
       if (!this.working()) this.run.set(run);
+      this.permissions.set(permissions);
       this.threads.set(threads);
       if (this.selectedThread) void this.openThread(this.selectedThread);
       this.configured.set(!!settings.cwd);
@@ -313,6 +341,18 @@ export class CodexRunPanel implements OnChanges {
     void this.start(this.followup, undefined, kind === 'proposal' ? 'approve_proposal' : 'retry');
   }
   stop(): void { void this.act(item => this.client!.stop(item.id), run => this.run.set(run)); }
+  openToolPermissionsSettings(event: MouseEvent): void {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    this.toolPermissionsSettings.emit();
+  }
+  setToolPermissions(event: Event): void {
+    const control = event.target as HTMLInputElement;
+    const enabled = control.checked;
+    control.checked = this.permissions()?.effective_auto_approve ?? false;
+    if (!this.client?.cardPermissions || !this.permissions() || this.permissions()?.project_auto_approve) return;
+    void this.act(item => this.client!.cardPermissions!(item.id, enabled), permissions => this.permissions.set(permissions));
+  }
   workspaceAction(action: CardWorkspaceAction): void {
     if (!this.client?.workspaceAction) return;
     const workspace = this.run()?.worktree;

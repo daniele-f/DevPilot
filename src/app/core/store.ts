@@ -1,4 +1,5 @@
 import { computed, signal } from "@angular/core";
+import { errorText } from './error-info';
 import { Item, ItemDraft, Project } from "./models";
 import { Repository } from "./repository";
 import { NoteEvent } from "./note-events";
@@ -226,7 +227,5 @@ export class WorkspaceStore {
   }
 }
 export function message(error: unknown): string {
-  return error && typeof error === "object" && "message" in error
-    ? String(error.message)
-    : "Something went wrong. Please try again.";
+  return errorText(error);
 }

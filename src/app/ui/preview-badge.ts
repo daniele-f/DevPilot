@@ -19,7 +19,7 @@ import { PREVIEW_CONTEXT } from '../core/preview-context';
     :host:empty { display: none; }
     details { position: relative; }
     summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none;
-      padding: 5px 9px; border: 1px solid #b7791f; border-radius: 5px; background: #fbbf2420;
+      padding: 5px 9px; border: 1px solid var(--preview-border); border-radius: 5px; background: #fbbf2420;
       color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; }
     summary::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #d99a16; }
     summary::-webkit-details-marker { display: none; }

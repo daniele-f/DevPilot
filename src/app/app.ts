@@ -1,3 +1,5 @@
+import { ErrorNotice } from './ui/error-notice';
+import { version as appVersion } from '../../package.json';
 import { ActivityDrawer } from './ui/activity-drawer';
 import type { ActivityGroup } from './ui/activity-drawer';
 import { QuickAccept } from "./ui/quick-accept";
@@ -26,6 +28,7 @@ import { Icon } from "./ui/icon";
 import { AuthPanel } from "./ui/auth-panel";
 import { ItemPanel } from "./ui/item-panel";
 import { ConnectionsPanel } from "./ui/connections-panel";
+import { SettingsPage, type SettingsSection } from "./ui/settings-page";
 import { WorkflowSummary } from "./ui/workflow-summary";
 import { PreviewBadge } from './ui/preview-badge';
 import { PreviewStatus } from './ui/preview-status';
@@ -35,7 +38,7 @@ import { Title } from '@angular/platform-browser';
 
 @Component({
   selector: "app-root",
-  imports: [ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
     FormsModule,
     DatePipe,
     TitleCasePipe,
@@ -45,6 +48,7 @@ import { Title } from '@angular/platform-browser';
     AuthPanel,
     ItemPanel,
     ConnectionsPanel,
+    SettingsPage,
     WorkflowSummary,
     PreviewBadge,
     PreviewStatus,
@@ -54,7 +58,7 @@ import { Title } from '@angular/platform-browser';
 })
 export class App {
   private readonly title = inject(Title);
-  private readonly previewContext = inject(PREVIEW_CONTEXT);
+  readonly previewContext = inject(PREVIEW_CONTEXT);
   readonly noteDrafts = inject(NoteDrafts);
   readonly shortcutsOpen = signal(false);
   private readonly injector = inject(Injector);
@@ -65,6 +69,7 @@ export class App {
   onGlobalKey(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing || event.repeat) return;
     if (event.key === 'Escape') {
+      if (this.accountMenuOpen()) { event.preventDefault(); this.closeAccountMenu(); return; }
       if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
       else if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
       else if (this.mobileNav() && !this.panel() && !this.projectForm() && !this.connectionProject()) {
@@ -76,6 +81,7 @@ export class App {
     const target = event.target;
     if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
     event.preventDefault();
+    if (this.accountMenuOpen()) this.closeAccountMenu();
     this.shortcutsOpen.set(true);
   }
 
@@ -191,6 +197,97 @@ export class App {
   readonly boardColumns = computed(() => this.statuses.map(status =>
     this.laneCollapsed(status.id) ? '36px' : 'var(--expanded-lane-width, minmax(200px, 300px))',
   ).join(' '));
+  readonly appVersion = appVersion;
+  readonly accountMenuOpen = signal(false);
+  readonly settingsOpen = signal(false);
+  readonly settingsSection = signal<SettingsSection>('appearance');
+  readonly settingsInitialSection = signal<SettingsSection>('appearance');
+  private handledSettingsLink = false;
+  private projectScroll = { x: 0, y: 0, content: 0 };
+  private wasSidebarCollapsed = false;
+  private projectScrollElements: { element: HTMLElement; top: number; left: number }[] = [];
+  toggleAccountMenu(force?: boolean, last = false): void {
+    const open = force ?? !this.accountMenuOpen();
+    this.accountMenuOpen.set(open);
+    if (open) afterNextRender(() => {
+      const items = this.accountMenuItems();
+      items[last ? items.length - 1 : 0]?.focus();
+    }, { injector: this.injector });
+  }
+  private accountMenuItems(): HTMLElement[] {
+    return Array.from(document.querySelectorAll<HTMLElement>('#account-menu [role="menuitem"]:not(:disabled):not([aria-disabled="true"])'));
+  }
+  closeAccountMenu(returnFocus = true): void {
+    this.accountMenuOpen.set(false);
+    if (returnFocus) document.getElementById('account-trigger')?.focus({ preventScroll: true });
+  }
+  accountMenuKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Tab') { this.closeAccountMenu(); return; }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape'].includes(event.key)) return;
+    event.preventDefault(); event.stopPropagation();
+    if (event.key === 'Escape') { this.closeAccountMenu(); return; }
+    const items = this.accountMenuItems();
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+      : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items[next]?.focus();
+  }
+  @HostListener('document:pointerdown', ['$event'])
+  dismissAccountMenu(event: PointerEvent): void {
+    if (this.accountMenuOpen() && event.target instanceof Element && !event.target.closest('.account-menu-anchor')) this.closeAccountMenu();
+  }
+  openAccountShortcuts(): void {
+    this.closeAccountMenu();
+    this.shortcutsOpen.set(true);
+  }
+  async openToolPermissionsSettings(projectId: string): Promise<void> {
+    if (!this.store.projects().some(project => project.id === projectId)) return;
+    const userId = this.accountId();
+    this.panel.set(null);
+    this.activityOpen.set(false);
+    if (this.store.projectId() !== projectId) await this.selectProject(projectId);
+    if (userId !== this.accountId() || this.store.projectId() !== projectId) return;
+    this.openSettings('tool-permissions');
+  }
+  openSettings(section: SettingsSection = 'appearance'): void {
+    this.closeAccountMenu(false);
+    if (this.settingsOpen()) { this.scrollSettings(section); return; }
+    this.projectScroll = { x: window.scrollX, y: window.scrollY, content: document.querySelector('.workspace-content')?.scrollTop ?? 0 };
+    this.projectScrollElements = Array.from(document.querySelectorAll<HTMLElement>('.project-view, .project-view *'))
+      .filter(element => element.scrollTop !== 0 || element.scrollLeft !== 0)
+      .map(element => ({ element, top: element.scrollTop, left: element.scrollLeft }));
+    this.wasSidebarCollapsed = this.sidebarCollapsed();
+    this.settingsInitialSection.set(section);
+    this.settingsSection.set(section);
+    this.settingsOpen.set(true);
+    // Keep the sidebar available on mobile so Go back and section links remain reachable.
+    afterNextRender(() => {
+      document.querySelector('.workspace-content')?.scrollTo({ top: 0, behavior: 'instant' });
+      document.getElementById('settings-back')?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+  scrollSettings(section: SettingsSection): void {
+    this.settingsSection.set(section);
+    const target = document.getElementById('settings-' + section);
+    const container = document.querySelector<HTMLElement>('.workspace-content');
+    if (!target || !container) return;
+    const top = container.scrollTop + target.getBoundingClientRect().top - container.getBoundingClientRect().top - 24;
+    container.scrollTo({ top, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
+  closeSettings(): void {
+    this.settingsOpen.set(false);
+    this.mobileNav.set(false);
+    this.sidebarCollapsed.set(this.wasSidebarCollapsed);
+    afterNextRender(() => {
+      for (const { element, top, left } of this.projectScrollElements) element.scrollTo({ top, left, behavior: 'instant' });
+      this.projectScrollElements = [];
+      document.querySelector('.workspace-content')?.scrollTo({ top: this.projectScroll.content, behavior: 'instant' });
+      window.scrollTo({ left: this.projectScroll.x, top: this.projectScroll.y, behavior: 'instant' });
+      const mobileTrigger = document.querySelector<HTMLElement>('.topbar .mobile-only');
+      const target = mobileTrigger?.getClientRects().length ? mobileTrigger : document.getElementById('account-trigger');
+      target?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
   readonly theme = signal<"dark" | "light">("dark");
   readonly panel = signal<{ item: Item | null; status: Status } | null>(null);
   readonly openPanelItem = computed(() => {
@@ -229,10 +326,19 @@ export class App {
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
     effect(() => {
+      if (!this.accountId() || this.store.loading() || this.handledSettingsLink) return;
+      const location = new URL(window.location.href);
+      if (location.hash !== '#settings-tool-permissions') return;
+      const projectId = location.searchParams.get('settings-project');
+      if (!projectId || !this.store.projects().some(project => project.id === projectId)) return;
+      this.handledSettingsLink = true;
+      void this.openToolPermissionsSettings(projectId);
+    });
+    effect(() => {
       const project = this.store.project();
       const preview = this.previewContext();
       const prefix = preview ? `[Preview #${preview.cardNumber}] ` : '';
-      this.title.setTitle(`${prefix}DevPilot${project ? ` - ${project.name}` : ''}`);
+      this.title.setTitle(`${prefix}DevPilot${this.settingsOpen() ? ' - Settings' : project ? ` - ${project.name}` : ''}`);
     });
     effect(onCleanup => {
       const userId = this.accountId(), projectId = this.store.projectId();
@@ -287,6 +393,8 @@ export class App {
     });
     effect(onCleanup => {
       const id = this.accountId();
+      this.accountMenuOpen.set(false);
+      this.settingsOpen.set(false);
       this.panel.set(null);
       this.projectForm.set(null);
       this.connectionProject.set(null);
@@ -343,6 +451,7 @@ export class App {
     return STATUSES.find((s) => s.id === status)?.color ?? "";
   }
   async selectProject(id: string): Promise<void> {
+    this.settingsOpen.set(false);
     this.connectionProject.set(null);
     this.mobileNav.set(false);
     this.panel.set(null);
@@ -380,6 +489,7 @@ export class App {
       this.itemPanel()?.requestClose();
       if (this.panel()) return;
     }
+    this.settingsOpen.set(false);
     this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.panelLane = this.panelOpener?.closest('.board-column')?.querySelector('.lane-toggle')?.getAttribute('aria-controls') ?? null;
     this.panelError.set("");

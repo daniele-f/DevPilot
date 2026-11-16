@@ -1,3 +1,4 @@
+import { ErrorNotice } from './error-notice';
 import { QuickAccept } from "./quick-accept";
 import { CodexStatusPill } from './codex-status-pill';
 import { ConfirmationDialog } from './confirmation-dialog';
@@ -47,7 +48,7 @@ import { storyTimeline, activityAuthor, activityAction } from "../core/activity"
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
+  imports: [ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
   template: `
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -107,7 +108,7 @@ import { CodexRunPanel } from './codex-run-panel';
         (touchmove)="onScrollTouchMove($event)" (touchend)="scrollTouchY = null" (touchcancel)="scrollTouchY = null"
         (pointerdown)="onScrollPointerDown($event)" (keydown)="onScrollKeyDown($event)">
         <div #scrollContent>
-        @if (copyError()) { <p class="error" role="alert">{{copyError()}}</p> }
+        @if (copyError()) { <dp-error-notice context="Story action failed." [error]="copyError()" /> }
         @if (removed()) {
           <p class="error" role="status">This story was removed elsewhere. Your unfinished edits are kept here so you can copy them.</p>
         }
@@ -201,7 +202,7 @@ import { CodexRunPanel } from './codex-run-panel';
             @if (draft.description !== item()?.description) {
               <button type="button" class="secondary" (click)="saveFields(['description'])" [disabled]="busy() || saving()"><dp-icon name="check" /> Confirm description</button>
             }
-            @if (saveError()) { <p class="error" role="alert">{{saveError()}}</p><button type="button" class="text-button" (click)="retrySave()">Retry saving</button> }
+            @if (saveError()) { <dp-error-notice context="Story action failed." [error]="saveError()" /><button type="button" class="text-button" (click)="retrySave()">Retry saving</button> }
           }
           <section class="workflow-fields" aria-labelledby="handoff-heading">
             <h3 id="handoff-heading">Assigned to</h3>
@@ -223,7 +224,7 @@ import { CodexRunPanel } from './codex-run-panel';
             <button type="button" class="text-button add-criterion" (click)="addCriterion()" [disabled]="busy() || (draft.acceptance_criteria?.length || 0)>=50"><dp-icon name="plus" /> Add criterion</button>
           </details>
           @if (error() || validationError()) {
-            <p class="error" role="alert">{{ error() || validationError() }}</p>
+            <dp-error-notice context="Story action failed." [error]="error() || validationError()" />
           }
         </form>
         @if (item(); as current) {
@@ -236,13 +237,13 @@ import { CodexRunPanel } from './codex-run-panel';
               <p class="muted" role="status">Loading notes…</p>
             }
             @if (notesError()) {
-              <p class="error" role="alert">{{ notesError() }}</p>
+              <dp-error-notice context="Story action failed." [error]="notesError()" />
               <button class="text-button" type="button" (click)="loadNotes()">
                 Retry loading notes
               </button>
             }
             @if (activityError()) {
-              <p class="error" role="alert">{{ activityError() }}</p>
+              <dp-error-notice context="Story action failed." [error]="activityError()" />
               <button type="button" class="text-button" (click)="loadActivity()">Retry loading activity</button>
             }
             @for (entry of timeline(); track entry.id) {
@@ -314,7 +315,7 @@ import { CodexRunPanel } from './codex-run-panel';
                 No notes yet. Record decisions, discoveries, and open questions here so you and Codex have the context for the next step.
               </p>
             }
-            <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" />
+            <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (toolPermissionsSettings)="requestClose('tool-permissions')" />
             <form dpQuickAccept (ngSubmit)="addNote()">
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
@@ -409,7 +410,7 @@ import { CodexRunPanel } from './codex-run-panel';
   `,
 })
 export class ItemPanel implements OnInit, OnChanges {
-  readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive'; note?: Element | null } | null>(null);
+  readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'tool-permissions'; note?: Element | null } | null>(null);
   confirmationBusy(): boolean {
     return this.busy() || this.saving() || this.noteBusy() || !!this.codexPanel()?.working();
   }
@@ -426,6 +427,7 @@ export class ItemPanel implements OnInit, OnChanges {
     if (pending.action === 'archive' && !this.canFinish()) return;
     this.confirmation.set(null);
     if (pending.action === 'close') this.closed.emit();
+    else if (pending.action === 'tool-permissions') this.toolPermissionsSettings.emit(this.item()!.project_id);
     else if (pending.action === 'archive') this.archived.emit();
     else {
       this.cancelNoteEdit();
@@ -447,6 +449,7 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly busy = input(false);
   readonly error = input("");
   readonly closed = output<void>();
+  readonly toolPermissionsSettings = output<string>();
   readonly saved = output<ItemDraft>();
   readonly persist = input<((draft: ItemDraft) => Promise<unknown>) | null>(null);
   readonly saving = signal(false);
@@ -887,14 +890,15 @@ export class ItemPanel implements OnInit, OnChanges {
     const note = (document.activeElement as HTMLElement | null)?.closest('.note');
     afterNextRender(() => note?.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
-  requestClose(): void {
+  requestClose(action: 'close' | 'tool-permissions' = 'close'): void {
     if (this.confirmation()) return;
     if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
     if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null) {
-      this.confirmation.set({ message: 'Discard your unsaved changes?', action: 'close' });
+      this.confirmation.set({ message: 'Discard your unsaved changes?', action });
       return;
     }
-    this.closed.emit();
+    if (action === 'tool-permissions') this.toolPermissionsSettings.emit(this.item()!.project_id);
+    else this.closed.emit();
   }
   addCriterion(): void {
     if (this.busy() || (this.draft.acceptance_criteria?.length ?? 0) >= 50) return;

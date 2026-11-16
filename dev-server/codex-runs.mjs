@@ -22,6 +22,11 @@ function canRememberCommand(method, params) {
     && (!Array.isArray(params.availableDecisions) || params.availableDecisions.includes('accept'));
 }
 
+function canAutoApprove(method, params) {
+  return ['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'].includes(method)
+    && (params.availableDecisions == null || (Array.isArray(params.availableDecisions) && params.availableDecisions.includes('accept')));
+}
+
 const outputSchema = {
   type: 'object', additionalProperties: false, required: ['outcome', 'summary', 'attention', 'acceptance_criteria', 'card_update'],
   properties: {
@@ -189,6 +194,49 @@ export class CodexRuns {
     this.workspace.project(projectId, userId);
     return this.db.prepare('select cwd from codex_projects where project_id=?').get(projectId) ?? { cwd: '' };
   }
+  projectPermissions(userId, projectId, value) {
+    this.workspace.project(projectId, userId);
+    if (value !== undefined) {
+      if (typeof value?.auto_approve !== 'boolean') fail(400, 'auto_approve must be a boolean.');
+      this.db.prepare('insert into codex_project_permissions(project_id,auto_approve) values(?,?) on conflict(project_id) do update set auto_approve=excluded.auto_approve')
+        .run(projectId, Number(value.auto_approve));
+      if (value.auto_approve) this.approvePending(userId, projectId);
+    }
+    return { auto_approve: !!this.db.prepare('select auto_approve from codex_project_permissions where project_id=?').get(projectId)?.auto_approve };
+  }
+  cardPermissions(userId, itemId, value) {
+    const item = this.workspace.item(itemId, userId);
+    const project = this.projectPermissions(userId, item.project_id);
+    if (value !== undefined) {
+      if (typeof value?.auto_approve !== 'boolean') fail(400, 'auto_approve must be a boolean.');
+      if (project.auto_approve) fail(409, 'Turn off project auto-approval in Settings before changing this card.');
+      this.db.prepare('insert into codex_card_permissions(item_id,auto_approve) values(?,?) on conflict(item_id) do update set auto_approve=excluded.auto_approve')
+        .run(itemId, Number(value.auto_approve));
+      if (value.auto_approve) this.approvePending(userId, item.project_id, itemId);
+    }
+    const auto_approve = !!this.db.prepare('select auto_approve from codex_card_permissions where item_id=?').get(itemId)?.auto_approve;
+    return { auto_approve, project_auto_approve: project.auto_approve, effective_auto_approve: project.auto_approve || auto_approve };
+  }
+  autoApprove(run, request) {
+    if (!canAutoApprove(request.method, request.params)) return false;
+    const permissions = this.cardPermissions(run.userId, run.itemId);
+    if (!permissions.effective_auto_approve) return false;
+    const details = request.params.command || request.params.grantRoot || request.params.reason || request.method;
+    this.cardNote(run.userId, run.itemId, `Codex tool permission automatically approved using the ${permissions.project_auto_approve ? 'project' : 'card'} setting.\n${details}`);
+    run.rpc.send({ id: request.id, result: { decision: 'accept' } });
+    return true;
+  }
+  approvePending(userId, projectId, itemId) {
+    for (const run of this.live.values()) {
+      if (run.done || run.userId !== userId || run.projectId !== projectId || (itemId && run.itemId !== itemId)) continue;
+      const approved = new Set();
+      for (const request of run.pending) if (request.kind === 'approval' && this.autoApprove(run, request)) approved.add(request.id);
+      if (!approved.size) continue;
+      run.pending = run.pending.filter(request => !approved.has(request.id));
+      this.update(run.id, { pending: run.pending, status: run.pending.length ? 'waiting' : 'running' });
+      this.handoff(userId, run.itemId, run.pending.length ? 'user' : 'codex');
+    }
+  }
   async folder(value) {
     if (typeof value !== 'string' || !isAbsolute(value.trim())) fail(400, 'Choose an absolute local project folder.');
     try {
@@ -224,6 +272,10 @@ export class CodexRuns {
         .run(thread.id, author, value, new Date().toISOString());
       return;
     }
+    this.cardNote(userId, itemId, value, author);
+  }
+  cardNote(userId, itemId, value, author = 'codex') {
+    // Permission audit records always remain card notes, including during Brainstorm.
     // Notes retain complete messages without exceeding the existing per-note limit.
     for (let offset = 0; offset < value.length; offset += 9500)
       this.workspace.asActor(author, () => this.workspace.addNote(userId, itemId, value.slice(offset, offset + 9500), author), userId);
@@ -349,6 +401,7 @@ export class CodexRuns {
           return;
         }
         const canRemember = canRememberCommand(event.method, p);
+        if (kind === 'approval' && this.autoApprove(run, { id: event.id, method: event.method, params: p })) return;
         if (canRemember && this.db.prepare('select 1 from codex_command_approvals where user_id=? and project_id=? and cwd=? and command=?')
           .get(run.userId, run.projectId, p.cwd, p.command)) {
           this.note(run.userId, run.itemId, `Codex command approved using remembered approval for this project and folder.\nFolder: ${p.cwd}\n${p.command}`);
