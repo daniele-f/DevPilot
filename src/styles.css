@@ -481,7 +481,8 @@
   .sidebar-settings .settings-back { padding: 8px; color: var(--muted); }
   .sidebar-settings nav { display: grid; gap: 8px; padding-left: 12px; }
   .sidebar-settings nav button { padding: 12px; text-align: left; border-radius: 8px; color: var(--muted); }
-  .sidebar-settings nav button:hover, .sidebar-settings nav button.selected { color: var(--text); background: var(--hover); }
+  .sidebar-settings nav button:hover { color: var(--text); background: var(--hover); }
+  .sidebar-settings nav button.selected { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--panel)); }
   .sidebar-settings nav, .sidebar-settings .settings-back { opacity: 0; transform: translateY(-18px); transition: opacity 150ms, transform 180ms; }
   .show-settings .sidebar-settings { visibility: visible; pointer-events: auto; transition-delay: 0ms; }
   .show-settings .sidebar-settings h1 { transform: translateY(0); opacity: 1; transition: transform 500ms cubic-bezier(.22,.7,.2,1), opacity 100ms; }
@@ -663,7 +664,18 @@
     overflow: hidden;
   }
   .settings-workspace > .topbar { flex-shrink: 0; }
-  .settings-workspace > .workspace-content {
+  .settings-workspace > .workspace-frame {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .settings-workspace > .workspace-frame > .workspace-scroll {
+    display: flex;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .settings-workspace > .workspace-frame > .workspace-scroll > .workspace-content {
     flex: 1;
     min-height: 0;
     width: 100%;
@@ -673,7 +685,7 @@
     overscroll-behavior: contain;
     scrollbar-width: none;
   }
-  .settings-workspace > .workspace-content::-webkit-scrollbar { display: none; }
+  .settings-workspace > .workspace-frame > .workspace-scroll > .workspace-content::-webkit-scrollbar { display: none; }
   .page-heading {
     display: flex;
     align-items: center;

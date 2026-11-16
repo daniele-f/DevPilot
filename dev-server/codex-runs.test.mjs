@@ -509,7 +509,7 @@ test('remembered approvals survive restart for the same worktree and do not cros
   assert.equal((await wait(next.id, r => r?.status === 'waiting')).pending[0].canRemember, true);
 });
 
-test('integration API prepares for testing, requires explicit approval and never accepts the card', async t => {
+test('integration API requires explicit approval and completes the card after merging', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex/permissions`, 'PUT', { auto_approve: true });
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
@@ -532,9 +532,46 @@ test('integration API prepares for testing, requires explicit approval and never
   assert.equal(merged.body.worktree.status, 'merged');
   assert.equal(await readFile(join(cwd, filename), 'utf8'), 'card result');
   const saved = (await request(`/projects/${project.id}/items`)).body.find(i => i.id === story.id);
-  assert.equal(saved.status, 'testing'); assert.equal(saved.next_actor, 'user');
+  assert.equal(saved.status, 'done'); assert.equal(saved.next_actor, null);
   assert.equal((await request('/items/not-owned/codex/prepare', 'POST', {})).status, 404);
   assert.equal((await request('/items/not-owned/codex/start-preview', 'POST', {})).status, 404);
+});
+
+test('approved merge stops only its own preview and rejected approval preserves it', async t => {
+  const db = new DatabaseSync(':memory:');
+  for (const name of (await readdir(new URL('./migrations/', import.meta.url))).filter(name => name.endsWith('.sql')).sort())
+    db.exec(await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8'));
+  db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
+  const workspace = new Workspace(db);
+  const runs = new CodexRuns(db, workspace, command, { command: (card, port) =>
+    [process.execPath, fileURLToPath(new URL('./fixtures/preview-server.mjs', import.meta.url)), String(port)] });
+  t.after(async () => { await runs.close(); db.close(); });
+  const project = workspace.createProject('owner', 'Project');
+  const story = workspace.saveItem('owner', project.id, { title: 'Story', description: '', type: 'task', priority: 'medium', status: 'testing', next_actor: 'user' });
+  const card = runs.ensureWorktree('owner', story, cwd);
+  runs.saveWorktree(story.id, runs.worktrees.prepare(card));
+  await runs.previews.start(story.id, card);
+  await runs.previews.start('other', card);
+  for (let n = 0; n < 400 && [story.id, 'other'].some(id => runs.previews.state(id).status !== 'running'); n++)
+    await new Promise(resolve => setTimeout(resolve, 30));
+  const url = runs.previews.state(story.id).url;
+  const otherUrl = runs.previews.state('other').url;
+  assert.equal(runs.previews.state(story.id).status, 'running');
+  await assert.rejects(runs.integrate('owner', story.id, 'merge', {}), /Explicit approval/);
+  assert.equal(workspace.item(story.id, 'owner').status, 'testing');
+  assert.equal((await fetch(url)).status, 200);
+  const prepared = runs.worktree('owner', story.id);
+  const changed = join(card.path, 'unreviewed.txt');
+  await writeFile(changed, 'unreviewed change');
+  await assert.rejects(runs.integrate('owner', story.id, 'merge', { approved: true, head: prepared.review_head, base: prepared.review_base }), /tested source or target changed/);
+  assert.equal(workspace.item(story.id, 'owner').status, 'testing');
+  assert.equal((await fetch(url)).status, 200);
+  await rm(changed);
+  await runs.integrate('owner', story.id, 'merge', { approved: true, head: prepared.review_head, base: prepared.review_base });
+  assert.equal(runs.previews.state(story.id).status, 'stopped');
+  await assert.rejects(fetch(url));
+  assert.equal((await fetch(otherUrl)).status, 200);
+  assert.equal(workspace.item(story.id, 'owner').status, 'done');
 });
 
 test('manual merge retains the worktree and prevents managed merging until explicitly reselected', async t => {
