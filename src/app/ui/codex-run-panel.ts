@@ -64,11 +64,14 @@ import { BrainstormThread } from '../core/codex-runs';
           <section class="codex-request" aria-label="Card worktree and preview">
             <h4>Card workspace</h4>
             <div class="codex-actions">
-              @if (run()?.preview?.status === 'running') {
+              @if (previewStarting()) {
+                <span role="status">Starting preview<span class="preview-start-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>
+                <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
+              } @else if (run()?.preview?.status === 'running') {
                 <a class="text-button" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
                 <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
-              } @else if (run()?.preview?.status === 'starting' || run()?.preview?.status === 'stopping') {
-                <span role="status">{{run()?.preview?.status === 'starting' ? 'Starting preview (installing dependencies if needed)…' : 'Stopping preview…'}}</span>
+              } @else if (run()?.preview?.status === 'stopping') {
+                <span role="status">Stopping preview…</span>
                 <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
               } @else {
                 <button type="button" class="secondary" (click)="workspaceAction('start-preview')" [disabled]="working()">Start preview</button>
@@ -205,6 +208,19 @@ import { BrainstormThread } from '../core/codex-runs';
       </section>
     }
   `,
+  styles: `
+    .preview-start-dots > span {
+      display: inline-block;
+      animation: preview-start-dot 1.2s ease-in-out infinite;
+      animation-duration: 1.2s !important;
+    }
+    .preview-start-dots > span:nth-child(2) { animation-delay: 0.2s; }
+    .preview-start-dots > span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes preview-start-dot {
+      0%, 60%, 100% { opacity: 0.25; }
+      30% { opacity: 1; }
+    }
+  `,
 })
 export class CodexRunPanel implements OnChanges {
   readonly threads = signal<BrainstormThread[]>([]);
@@ -248,6 +264,8 @@ export class CodexRunPanel implements OnChanges {
     return [{ label: 'Yes', value: 'Yes' }, { label: 'No', value: 'No' }];
   });
   readonly working = signal(false);
+  readonly previewStartPending = signal(false);
+  readonly previewStarting = computed(() => this.previewStartPending() || this.run()?.preview?.status === 'starting');
   readonly loaded = signal(false);
   readonly configured = signal(false);
   readonly error = signal('');
@@ -282,6 +300,7 @@ export class CodexRunPanel implements OnChanges {
     if (!this.client || !changes['item'] || changes['item'].previousValue?.id === this.item().id) return;
     clearTimeout(this.timer);
     this.generation++;
+    this.previewStartPending.set(false);
     this.closeThread(); this.threads.set([]);
     this.run.set(null); this.permissions.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.answers = {}; this.followup = ''; this.error.set('');
     void this.load(this.generation);
@@ -353,12 +372,18 @@ export class CodexRunPanel implements OnChanges {
     if (!this.client?.cardPermissions || !this.permissions() || this.permissions()?.project_auto_approve) return;
     void this.act(item => this.client!.cardPermissions!(item.id, enabled), permissions => this.permissions.set(permissions));
   }
-  workspaceAction(action: CardWorkspaceAction): void {
-    if (!this.client?.workspaceAction) return;
+  async workspaceAction(action: CardWorkspaceAction): Promise<void> {
+    if (!this.client?.workspaceAction || this.working() || (action === 'start-preview' && this.previewStarting())) return;
+    const generation = this.generation;
+    if (action === 'start-preview') this.previewStartPending.set(true);
     const workspace = this.run()?.worktree;
     const approval = action === 'merge' && workspace?.review_head && workspace.review_base
       ? { approved: true, head: workspace.review_head, base: workspace.review_base } : undefined;
-    void this.act(item => this.client!.workspaceAction!(item.id, action, approval), run => this.run.set(run));
+    try {
+      await this.act(item => this.client!.workspaceAction!(item.id, action, approval), run => this.run.set(run));
+    } finally {
+      if (generation === this.generation && !this.destroyed && action === 'start-preview') this.previewStartPending.set(false);
+    }
   }
   answerKey(request: CodexRequest, id: string): string { return `${request.id}:${id}`; }
   canAnswer(request: CodexRequest): boolean { return (request.params.questions ?? []).every(q => !!this.answers[this.answerKey(request, q.id)]?.trim()); }
