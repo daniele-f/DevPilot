@@ -89,7 +89,7 @@ import { BrainstormThread } from '../core/codex-runs';
               </div>
               @if (workspace.status === 'prepared') {
                 <p>Restart its preview and test this version before approving. Source or target changes require preparation and testing again.</p>
-                <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()">I tested this version — approve merge</button>
+                <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()">I tested this version, approve merge</button>
               }
             }
           </section>

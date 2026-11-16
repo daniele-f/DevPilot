@@ -170,8 +170,13 @@ export class CodexRuns {
       else if (action === 'managed') result = { ...card, merge_mode: 'managed', status: 'working', review_head: null, review_base: null };
       else fail(400, 'Unknown integration action.');
       this.saveWorktree(itemId, result);
+      if (action === 'merge') {
+        await this.previews.stop(itemId);
+        const item = this.workspace.item(itemId, userId);
+        this.workspace.saveItem(userId, item.project_id, { status: 'done', next_actor: null, next_action: '' }, itemId);
+      }
       this.note(userId, itemId, action === 'prepare' ? `Prepared ${result.review_head} for testing at ${card.path}. Test this version, then explicitly approve its merge. Any further source or target changes require preparation and testing again.`
-        : action === 'merge' ? `Merged the explicitly approved version into ${card.target_branch}. The card remains available for user acceptance.`
+        : action === 'merge' ? `Merged the explicitly approved version into ${card.target_branch}, stopped its preview, and marked the card Done following user acceptance.`
         : action === 'manual' ? `Branch retained for manual merging: ${card.branch}. Worktree: ${card.path}. DevPilot will not merge it automatically.` : 'Managed merging selected. Prepare and test the card before approving a merge.');
       return this.state(userId, itemId);
     } catch (error) {
