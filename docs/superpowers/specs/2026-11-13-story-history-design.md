@@ -1,4 +1,4 @@
-# Story history — approved design
+# Story history: approved design
 
 Card 10000007 records who changed a story, when, and the before/after values. Events appear chronologically between notes as compact muted activity lines with an icon and timestamp, without note bubbles or edit/delete actions. The user approved this design in chat.
 
