@@ -258,11 +258,13 @@ export async function startLocalServer({
           // Read the live workspace, never the preview snapshot. Do not create a
           // CodexRuns here: its startup recovery would interrupt live writers.
           result = previewContext ? authDb.prepare(`
-            select r.status from codex_runs r
+            select r.status, r.pending from codex_runs r
             join items i on i.id=r.item_id join projects p on p.id=i.project_id
             where i.card_number=? and p.owner_id=?
             order by r.rowid desc limit 1
           `).get(previewContext.cardNumber, userId) ?? null : null;
+          if (result) result = { status: result.status, approval: result.status === 'waiting' &&
+            JSON.parse(result.pending).some(request => request.kind === 'approval') };
         }
         else if (path === "/api/connections/server" && method === "GET")
           result = { url: `http://127.0.0.1:${server.address().port}/mcp` };

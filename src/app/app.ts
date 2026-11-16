@@ -285,14 +285,18 @@ export class App {
         localStorage.setItem("devpilot-sidebar-collapsed", String(this.sidebarCollapsed()));
       } catch {}
     });
-    effect(() => {
+    effect(onCleanup => {
       const id = this.accountId();
       this.panel.set(null);
       this.projectForm.set(null);
       this.connectionProject.set(null);
       this.search.set("");
       this.error.set("");
-      if (id) void this.store.load(id);
+      if (id) {
+        let current = true;
+        onCleanup(() => { current = false; });
+        void this.store.load(id).then(() => this.openLinkedStory(() => current && this.accountId() === id));
+      }
       else this.store.reset();
     });
     effect((onCleanup) => {
@@ -346,6 +350,29 @@ export class App {
     this.search.set("");
     this.error.set("");
     await this.store.selectProject(id);
+  }
+  private async openLinkedStory(current: () => boolean): Promise<void> {
+    const number = new URL(document.location.href).searchParams.get('story');
+    if (!number || !/^\d{8}$/.test(number) || !current()) return;
+    try {
+      for (const project of this.store.projects()) {
+        const items = project.id === this.store.projectId() ? this.store.items() : await this.repo.items(project.id);
+        if (!current()) return;
+        const item = items.find(candidate => candidate.card_number === Number(number));
+        if (!item) continue;
+        if (this.store.projectId() !== project.id) await this.selectProject(project.id);
+        if (!current()) return;
+        if (this.store.error()) throw new Error(this.store.error());
+        const story = this.store.items().find(candidate => candidate.id === item.id);
+        if (!story) break;
+        this.openItem(story);
+        this.attentionRequest.update(value => value + 1);
+        return;
+      }
+      if (current()) this.error.set(`Source story DP #${number} is unavailable or you do not have access to it.`);
+    } catch (error) {
+      if (current()) this.error.set(`The source story could not be opened: ${message(error)}`);
+    }
   }
   openItem(item: Item | null = null, status: Status = "ideas"): void {
     if (this.panel()) {

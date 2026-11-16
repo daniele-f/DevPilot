@@ -19,7 +19,7 @@
 } @else if (!auth.user() || auth.recovery()) {
 <dp-auth />
 } @else {
-<dp-preview-status />
+<dp-preview-status [workspace]="previewWorkspace" />
 <div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed()">
   @if(mobileNav()){<button
     class="nav-backdrop"
@@ -124,7 +124,7 @@
       </div>
     </div>
   </aside>
-  <main class="workspace">
+  <main #previewWorkspace class="workspace">
     <header class="topbar">
       <div class="breadcrumbs">
         <button

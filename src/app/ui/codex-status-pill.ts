@@ -12,6 +12,7 @@ import { CodexRun } from '../core/codex-runs';
 })
 export class CodexStatusPill {
   readonly status = input.required<CodexRun['status']>();
-  readonly label = computed(() => ({ starting: 'Codex starting…', running: 'Codex working', waiting: 'Waiting for you',
+  readonly approval = input(false);
+  readonly label = computed(() => this.status() === 'waiting' && this.approval() ? 'Need approval' : ({ starting: 'Codex starting…', running: 'Codex working', waiting: 'Waiting for you',
     review: 'Ready for Review', needs_input: 'Waiting for you', failed: 'Codex failed', interrupted: 'Codex stopped' })[this.status()]);
 }

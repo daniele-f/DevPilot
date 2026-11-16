@@ -1,7 +1,7 @@
 import { InjectionToken, Signal, signal } from '@angular/core';
 import type { CodexRun } from './codex-runs';
 
-export const PREVIEW_STATUS = new InjectionToken<() => Promise<{ status: CodexRun['status'] } | null>>('Preview status', {
+export const PREVIEW_STATUS = new InjectionToken<() => Promise<{ status: CodexRun['status']; approval?: boolean } | null>>('Preview status', {
   providedIn: 'root', factory: () => async () => null,
 });
 

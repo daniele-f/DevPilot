@@ -36,16 +36,23 @@ test('preview status reads live source runs, isolates owners, and requires authe
   assert.equal(await status(preview), null);
   db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values(?,?,?,?,?,?,?)')
     .run('source-run', item.id, project.id, directory, 'running', 'now', 'now');
-  assert.deepEqual(await status(preview), { status: 'running' });
+  assert.deepEqual(await status(preview), { status: 'running', approval: false });
   db.prepare("update codex_runs set status='review' where id='source-run'").run();
-  assert.deepEqual(await status(preview), { status: 'review' });
+  assert.deepEqual(await status(preview), { status: 'review', approval: false });
   db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values(?,?,?,?,?,?,?)')
     .run('latest-run', item.id, project.id, directory, 'waiting', 'now', 'now');
-  assert.deepEqual(await status(preview), { status: 'waiting' });
+  assert.deepEqual(await status(preview), { status: 'waiting', approval: false });
+  db.prepare('update codex_runs set pending=? where id=?').run(JSON.stringify([{ kind: 'question' }]), 'latest-run');
+  assert.deepEqual(await status(preview), { status: 'waiting', approval: false });
+  db.prepare('update codex_runs set pending=? where id=?').run(JSON.stringify([{ kind: 'question' }, { kind: 'approval', params: { command: 'private command' } }]), 'latest-run');
+  assert.deepEqual(await status(preview), { status: 'waiting', approval: true });
+  db.prepare("update codex_runs set pending='[]', status='running' where id='latest-run'").run();
+  assert.deepEqual(await status(preview), { status: 'running', approval: false });
+  db.prepare("update codex_runs set status='waiting' where id='latest-run'").run();
   const other = workspace.saveItem('local-dev', project.id, { title: 'Unrelated card', description: '', type: 'task', priority: 'medium', status: 'in_progress' });
   db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values(?,?,?,?,?,?,?)')
     .run('unrelated-run', other.id, project.id, directory, 'running', 'now', 'now');
-  assert.deepEqual(await status(preview), { status: 'waiting' });
+  assert.deepEqual(await status(preview), { status: 'waiting', approval: false });
   db.prepare("insert into users values('other','other','salt','hash')").run();
   db.prepare("update projects set owner_id='other' where id=?").run(project.id);
   assert.equal(await status(preview), null);
