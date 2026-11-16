@@ -11,7 +11,7 @@ import { DOCUMENT } from '@angular/common';
     @if (status(); as current) {
       <div #pill popover="manual" class="preview-status" [class.at-bottom]="bottom() && !needsAttention()"
         [class.needs-attention]="needsAttention()"
-        [style.left.px]="needsAttention() ? workspacePosition()?.left : null"
+        [style.left.px]="workspacePosition()?.left"
         [style.--workspace-top]="needsAttention() ? (workspacePosition()?.top ?? 8) + 'px' : null"
         [style.max-width.px]="needsAttention() ? workspacePosition()?.width : null"
         [style.max-height.px]="needsAttention() ? workspacePosition()?.height : null"
@@ -80,7 +80,7 @@ export class PreviewStatus {
     effect(onCleanup => {
       const workspace = this.workspace();
       const window = this.document.defaultView;
-      if (!this.needsAttention() || !workspace || !window) return;
+      if (!workspace || !window) return;
       const position = () => {
         const bounds = workspace.getBoundingClientRect();
         const viewport = this.document.documentElement;

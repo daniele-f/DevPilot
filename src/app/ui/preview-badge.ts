@@ -6,7 +6,10 @@ import { PREVIEW_CONTEXT } from '../core/preview-context';
   template: `
     @if (context(); as preview) {
       <details #disclosure>
-        <summary [attr.aria-label]="'Preview #' + preview.cardNumber + ' details'" [attr.title]="'Preview #' + preview.cardNumber">Preview <span>#{{preview.cardNumber}}</span></summary>
+        <summary [attr.aria-label]="'Preview #' + preview.cardNumber + ': ' + preview.cardTitle + ' details'" [attr.title]="'Preview #' + preview.cardNumber + ': ' + preview.cardTitle">
+          <span class="preview-id">Preview #{{preview.cardNumber}}</span>
+          <span class="preview-title">{{preview.cardTitle}}</span>
+        </summary>
         <div class="preview-details">
           <p>{{preview.cardTitle}}</p>
           <a [href]="preview.mainUrl">Back to main <span aria-hidden="true">↗</span></a>
@@ -22,6 +25,8 @@ import { PREVIEW_CONTEXT } from '../core/preview-context';
       padding: 5px 9px; border: 1px solid var(--preview-border); border-radius: 5px; background: #fbbf2420;
       color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; }
     summary::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #d99a16; }
+    summary::before, .preview-id { flex-shrink: 0; }
+    .preview-title { min-width: 0; max-width: min(32vw, 360px); overflow: hidden; text-overflow: ellipsis; }
     summary::-webkit-details-marker { display: none; }
     summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .preview-details { position: absolute; right: 0; top: calc(100% + 10px); z-index: 12;
