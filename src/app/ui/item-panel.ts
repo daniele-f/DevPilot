@@ -679,8 +679,19 @@ export class ItemPanel implements OnInit, OnChanges {
     this.scrollTouchY = y;
   }
   onScrollPointerDown(event: PointerEvent): void {
-    // Scrollbar interaction targets the scroll area itself, rather than its content.
-    if (event.pointerType === 'mouse' && event.target === this.scrollArea()?.nativeElement) this.stopAutoScroll();
+    const root = this.scrollArea()?.nativeElement;
+    if (!root || event.pointerType !== 'mouse' || event.target !== root) return;
+    // Padding also targets the scroll area. Only a click in the native scrollbar
+    // gutter should unlock it; clientLeft includes a left-side scrollbar in RTL.
+    const bounds = root.getBoundingClientRect();
+    const style = getComputedStyle(root);
+    const innerLeft = bounds.left + (Number.parseFloat(style.borderLeftWidth) || 0);
+    const innerRight = bounds.right - (Number.parseFloat(style.borderRightWidth) || 0);
+    const viewportLeft = bounds.left + root.clientLeft;
+    const viewportRight = viewportLeft + root.clientWidth;
+    const inScrollbar = event.clientX >= innerLeft && event.clientX < innerRight
+      && (event.clientX < viewportLeft || event.clientX >= viewportRight);
+    if (inScrollbar) this.stopAutoScroll();
   }
   onScrollKeyDown(event: KeyboardEvent): void {
     if (!['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return;
