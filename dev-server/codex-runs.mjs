@@ -31,8 +31,11 @@ const outputSchema = {
   type: 'object', additionalProperties: false, required: ['outcome', 'summary', 'attention', 'acceptance_criteria', 'card_update'],
   properties: {
     card_update: { anyOf: [{ type: 'null' }, {
-      type: 'object', additionalProperties: false, required: ['title', 'description'],
-      properties: { title: { type: 'string' }, description: { type: 'string' } },
+      type: 'object', additionalProperties: false, required: ['title', 'description', 'type'],
+      properties: {
+        title: { type: 'string' }, description: { type: 'string' },
+        type: { type: 'string', enum: ['idea', 'feature', 'bug', 'task'] },
+      },
     }] },
     acceptance_criteria: checklistSchema,
     outcome: { type: 'string', enum: ['review', 'needs_input'] }, summary: { type: 'string' },
@@ -57,7 +60,7 @@ const instructions = `You are working on a DevPilot story in the selected local 
 
 const attentionInstructions = `\nFor needs_input, set attention to describe what you actually need: question for an unanswered question, proposal only for a concrete proposal ready for the user's approval, action_required only when the user must do something outside this run before you can retry. For action_required, external_action must name the concrete external task the user must complete before a retry (for example restarting a service or signing in). For all other kinds set external_action null. Choosing Start working on this, approving requirements, replying, or authorizing implementation is not an external task: use proposal or question instead, never action_required. Explain the question, proposal or required action clearly in summary. Questions must explicitly set answer_type to yes_no, multiple_choice or free_text based on the answer you need. Do not leave question type to the UI to infer from prose. Use yes_no for a binary answer, with an empty options array: the UI supplies editable Yes/No buttons. Use multiple_choice for 2â€“4 distinct suggested answers. Use free_text for an open-ended answer, with an empty options array. Ask one focused question; each option has a short label (at most 120 characters) and a complete plain-text answer in value (at most 10000 characters). Free text is always available for every answer type. Proposals and action_required use answer_type null and an empty options array. Do not classify a question or an external action as a proposal. Approval of a proposal does not grant tool permissions or accept the card as Done. Use attention null for review. If a user says they have completed a required action, recheck the blocker rather than assuming it is resolved.`;
 
-const cardInstructions = `\nAUTOMATIC CARD TEXT: Once the task is clear, automatically improve its title and description to reflect confirmed purpose, scope and expected result. During brainstorming, wait until the user has approved requirements; during implementation, do this once scope is clear even if brainstorming was skipped. Preserve all relevant user-written details and constraints. Do not invent requirements or rewrite on every exchange; refresh only when confirmed scope changes warrant it. Send a commentary message containing only JSON {"card_update":{"title":"Concrete task title","description":"Complete improved description"}} when an update is warranted, or include card_update in the final structured response. Use card_update null when no improvement is needed or scope is unclear. Titles must be nonempty and at most 200 characters; descriptions nonempty and at most 20000 characters. The integration saves changes automatically with Codex-attributed before/after history; do not use MCP to edit this card. These metadata updates are allowed in Brainstorm without editing project files.`;
+const cardInstructions = `\nAUTOMATIC CARD TEXT: Once the task is clear, automatically improve its title and description and select the appropriate story type to reflect confirmed purpose, scope and expected result. Use idea for an exploratory concept, feature for new or enhanced product behavior, bug for incorrect behavior to fix, and task for other concrete work. Choose from idea, feature, bug and task based on confirmed scope, retaining the current type when it remains appropriate. During brainstorming, wait until the user has approved requirements; during implementation, do this once scope is clear even if brainstorming was skipped. Preserve all relevant user-written details and constraints. Do not invent requirements or rewrite on every exchange; refresh only when confirmed scope changes warrant it. Send a commentary message containing only JSON {"card_update":{"title":"Concrete task title","description":"Complete improved description","type":"feature"}} when an update is warranted, or include card_update in the final structured response. Include type with every title or description rewrite. Use card_update null when no improvement is needed or scope is unclear. Titles must be nonempty and at most 200 characters; descriptions nonempty and at most 20000 characters. The integration saves changes automatically with Codex-attributed before/after history; do not use MCP to edit this card. These metadata updates are allowed in Brainstorm without editing project files.`;
 
 const brainstormInstructions = (instructions + attentionInstructions + cardInstructions)
   .replace('Implement the requested story using its description, notes and acceptance criteria as task context.', 'Discuss the requested idea using its description, notes and acceptance criteria as context.')
@@ -350,7 +353,7 @@ export class CodexRuns {
     const root = cwd;
     if (mode === 'implementation') cwd = this.ensureWorktree(userId, item, root).path;
     const brainstorm = mode === 'brainstorm' ? openThread ?? this.createBrainstorm(userId, itemId) : null;
-    const run = { cardSnapshot: { title: item.title, description: item.description }, criteriaSnapshot: JSON.stringify(item.acceptance_criteria), id, userId, itemId, projectId: item.project_id, root, cwd, mode, finishing, brainstormId: brainstorm?.id, recovering, recovered: false, pending: [], items: new Map(), final: '', done: false };
+    const run = { cardSnapshot: { title: item.title, description: item.description, type: item.type }, criteriaSnapshot: JSON.stringify(item.acceptance_criteria), id, userId, itemId, projectId: item.project_id, root, cwd, mode, finishing, brainstormId: brainstorm?.id, recovering, recovered: false, pending: [], items: new Map(), final: '', done: false };
     run.finished = new Promise(resolve => { run.resolveFinished = resolve; });
     this.db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values (?,?,?,?,?,?,?)').run(id, itemId, item.project_id, cwd, 'starting', now, now);
     this.live.set(id, run);
@@ -458,10 +461,15 @@ export class CodexRuns {
     if (value == null) return;
     try {
       const title = text(value.title, 200), description = text(value.description, 20000);
+      const replacements = { title, description };
+      if (Object.hasOwn(value, 'type')) {
+        if (!['idea', 'feature', 'bug', 'task'].includes(value.type)) fail(400, 'Choose a valid story type.');
+        replacements.type = value.type;
+      }
       const item = this.workspace.item(run.itemId, run.userId);
       if (item.status === 'done' || item.archived_at) return;
       const patch = {}, skipped = [];
-      for (const [field, replacement] of Object.entries({ title, description })) {
+      for (const [field, replacement] of Object.entries(replacements)) {
         if (item[field] === replacement) continue;
         if (item[field] !== run.cardSnapshot?.[field]) skipped.push(field);
         else patch[field] = replacement;
@@ -469,11 +477,11 @@ export class CodexRuns {
       if (Object.keys(patch).length) {
         this.workspace.asActor('codex', () => this.workspace.writeItem(run.userId, item.project_id, patch, run.itemId), run.userId);
         Object.assign(run.cardSnapshot, patch);
-        this.note(run.userId, run.itemId, 'Card ' + Object.keys(patch).join(' and ') + ' improved automatically. Before and after text is available in history.');
+        this.note(run.userId, run.itemId, 'Card ' + Object.keys(patch).join(' and ') + ' improved automatically. Before and after values are available in history.');
       }
       if (skipped.length) this.note(run.userId, run.itemId, 'Automatic ' + skipped.join(' and ') + ' update skipped because it changed during this run. Your edits were preserved.');
     } catch (error) {
-      this.note(run.userId, run.itemId, 'Card text update rejected: ' + error.message);
+      this.note(run.userId, run.itemId, 'Card update rejected: ' + error.message);
     }
   }
   applyChecklist(run, value) {

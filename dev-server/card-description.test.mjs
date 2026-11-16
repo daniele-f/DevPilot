@@ -14,22 +14,52 @@ async function setup(t) {
   const workspace = new Workspace(db), runs = new CodexRuns(db, workspace);
   const project = workspace.createProject('owner', 'Project');
   const item = workspace.saveItem('owner', project.id, { title: 'Description', description: 'Keep CSV export.', type: 'task', priority: 'medium', status: 'in_progress' });
-  const run = { userId: 'owner', itemId: item.id, cardSnapshot: { title: item.title, description: item.description } };
+  const run = { userId: 'owner', itemId: item.id, cardSnapshot: { title: item.title, description: item.description, type: item.type } };
   return { workspace, runs, run, project, saved: () => workspace.item(item.id, 'owner') };
 }
 
 test('card updates record Codex before/after history and repeated values are no-ops', async t => {
   const { workspace, runs, run, saved } = await setup(t);
-  const update = { title: 'Improve card descriptions', description: 'Keep CSV export. Improve descriptions automatically.' };
+  const update = { title: 'Improve card descriptions', description: 'Keep CSV export. Improve descriptions automatically.', type: 'feature' };
   runs.applyCardUpdate(run, update);
   assert.equal(saved().title, update.title);
   assert.equal(saved().description, update.description);
+  assert.equal(saved().type, 'feature');
+  const typeEdits = () => workspace.activity('owner', run.itemId, 'codex').filter(e => e.actor === 'codex' && e.field === 'type');
+  assert.equal(typeEdits().length, 1);
+  assert.equal(typeEdits()[0].old_value, 'task');
+  assert.equal(typeEdits()[0].new_value, 'feature');
   const edits = () => workspace.activity('owner', run.itemId, 'codex').filter(e => e.actor === 'codex' && ['title', 'description'].includes(e.field));
   assert.equal(edits().length, 2);
   assert.equal(edits().find(e => e.field === 'description').old_value, 'Keep CSV export.');
   assert.equal(edits().find(e => e.field === 'description').new_value, update.description);
   runs.applyCardUpdate(run, update);
   assert.equal(edits().length, 2);
+  assert.equal(typeEdits().length, 1);
+});
+
+test('type updates validate values and preserve concurrent user edits and legacy messages', async t => {
+  const { workspace, runs, run, project, saved } = await setup(t);
+  for (const type of ['unknown', '', null, 1]) {
+    runs.applyCardUpdate(run, { title: 'Invalid replacement', description: 'Invalid replacement', type });
+    assert.equal(saved().title, 'Description');
+    assert.equal(saved().type, 'task');
+  }
+  runs.applyCardUpdate(run, { title: 'Legacy update', description: 'Keep CSV export.' });
+  assert.equal(saved().type, 'task');
+  workspace.saveItem('owner', project.id, { type: 'bug' }, run.itemId);
+  runs.applyCardUpdate(run, { title: 'New scope', description: 'Keep CSV export.', type: 'feature' });
+  assert.equal(saved().type, 'bug');
+  assert.equal(saved().title, 'New scope');
+});
+
+for (const protectedState of ['done', 'archived']) test(`type updates leave ${protectedState} cards unchanged`, async t => {
+  const { workspace, runs, run, project, saved } = await setup(t);
+  if (protectedState === 'done') workspace.saveItem('owner', project.id, { status: 'done' }, run.itemId);
+  else workspace.db.prepare('update items set archived_at=? where id=?').run(new Date().toISOString(), run.itemId);
+  runs.applyCardUpdate(run, { title: 'Changed', description: 'Changed', type: 'feature' });
+  assert.equal(saved().type, 'task');
+  assert.equal(saved().title, 'Description');
 });
 
 test('card updates preserve concurrent edits and reject invalid or empty replacements', async t => {
@@ -57,12 +87,14 @@ for (const mode of ['brainstorm', 'implementation']) test(`${mode} applies card 
   const message = (phase, value) => runs.event(run, { method: 'item/completed', params: {
     item: { type: 'agentMessage', phase, text: JSON.stringify(value) },
   } });
-  message('commentary', { card_update: { title: 'Confirmed scope', description: 'Keep CSV export. Confirmed scope.' } });
+  message('commentary', { card_update: { title: 'Confirmed scope', description: 'Keep CSV export. Confirmed scope.', type: 'feature' } });
   assert.equal(saved().title, 'Confirmed scope');
+  assert.equal(saved().type, 'feature');
   message('final_answer', { outcome: 'needs_input', summary: 'Requirements confirmed.', card_update: {
-    title: 'Final scope', description: 'Keep CSV export. Final confirmed scope.',
+    title: 'Final scope', description: 'Keep CSV export. Final confirmed scope.', type: 'bug',
   } });
   runs.event(run, { method: 'turn/completed', params: { turn: { status: 'completed' } } });
   assert.equal(saved().title, 'Final scope');
+  assert.equal(saved().type, 'bug');
   assert.equal(finished[1], 'needs_input');
 });
