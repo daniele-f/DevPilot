@@ -1,8 +1,10 @@
+import { ErrorNotice } from './error-notice';
 import { QuickAccept } from "./quick-accept";
 import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CODEX_RUNS, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
+import { LocalApiError } from '../core/local';
 import { message } from '../core/store';
 import { TextareaFit } from './textarea-fit';
 import { DatePipe } from '@angular/common';
@@ -11,12 +13,15 @@ import { BrainstormThread } from '../core/codex-runs';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [QuickAccept, FormsModule, TextareaFit, DatePipe, NoteContent],
+  imports: [ErrorNotice, QuickAccept, FormsModule, TextareaFit, DatePipe, NoteContent],
   template: `
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
         <header><h3 id="codex-work-heading">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
-        @if (client.cardPermissions) {
+        @if (client.cardPermissions && loaded() && !permissions()) {
+          <p class="muted" role="status">Restart DevPilot to enable tool-permission settings. You can still respond to this story below.</p>
+        }
+        @if (client.cardPermissions && permissions()) {
           <div class="tool-permissions">
             <label><input type="checkbox" [checked]="permissions()?.effective_auto_approve ?? false"
               [disabled]="!permissions() || working() || permissions()?.project_auto_approve || !!item().archived_at"
@@ -54,7 +59,7 @@ import { BrainstormThread } from '../core/codex-runs';
         }
         @if (active()) { <p class="codex-current-activity">{{activityLabel()}}</p> }
         @if (loaded() && !configured()) { <p class="muted">Set up local Codex using the project’s <strong>Connect AI</strong> button before starting work.</p> }
-        @if (error()) { <p class="error" role="alert">{{error()}}</p> }
+        @if (error()) { <dp-error-notice context="Codex action failed." [error]="error()" /> }
         @if (run()?.worktree; as workspace) {
           <section class="codex-request" aria-label="Card worktree and preview">
             <h4>Card workspace</h4>
@@ -70,7 +75,7 @@ import { BrainstormThread } from '../core/codex-runs';
               }
             </div>
             @if (run()?.preview?.url) { <p class="muted">{{run()?.preview?.url}}</p> }
-            @if (run()?.preview?.error) { <p class="error" role="alert">{{run()?.preview?.error}}</p> }
+            @if (run()?.preview?.error) { <dp-error-notice context="This story’s preview failed." [error]="(run()?.preview?.error) || 'No error explanation was provided.'" /> }
             @if (workspace.status === 'merged') {
               <p role="status">Approved changes merged into {{workspace.target_branch}}. Final acceptance remains yours.</p>
             } @else if (workspace.merge_mode === 'manual') {
@@ -90,7 +95,7 @@ import { BrainstormThread } from '../core/codex-runs';
           </section>
         }
         @if (run()?.status === 'failed') {
-          <p class="error" role="alert">{{run()?.summary}}</p>
+          <dp-error-notice context="Codex work failed." [error]="(run()?.summary) || 'No error explanation was provided.'" />
           @if (run()?.recovery_available) {
             <p class="muted">Start a new Codex conversation using this story and its saved notes.</p>
             <button type="button" class="primary" (click)="start(followup, undefined, 'recover_session')"
@@ -290,7 +295,13 @@ export class CodexRunPanel implements OnChanges {
     const mutation = this.mutation;
     try {
       const item = this.item();
-      const [run, settings, threads, permissions] = await Promise.all([this.client.state(item.id), this.client.config(item.project_id), this.client.threads?.(item.id) ?? Promise.resolve([]), this.client.cardPermissions?.(item.id) ?? Promise.resolve(null)]);
+      const permissionsRequest = this.client.cardPermissions?.(item.id).catch(error => {
+        // The API deliberately stays alive through backend edits. An older
+        // process may lack this optional route, but can still serve run input.
+        if (error instanceof LocalApiError && error.status === 404) return null;
+        throw error;
+      }) ?? Promise.resolve(null);
+      const [run, settings, threads, permissions] = await Promise.all([this.client.state(item.id), this.client.config(item.project_id), this.client.threads?.(item.id) ?? Promise.resolve([]), permissionsRequest]);
       if (generation !== this.generation || mutation !== this.mutation || this.destroyed) return;
       if (!this.working()) this.run.set(run);
       this.permissions.set(permissions);

@@ -1,3 +1,4 @@
+import { ErrorNotice } from './error-notice';
 import {
   Component,
   OnInit,
@@ -22,7 +23,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
 
 @Component({
   selector: "dp-connections",
-  imports: [DatePipe, A11yModule, Icon, CodexConnectionSetup],
+  imports: [ErrorNotice, DatePipe, A11yModule, Icon, CodexConnectionSetup],
   template: `
     @if (!inline()) {
     <div class="sheet-backdrop" (click)="!busy() && closed.emit()"></div>
@@ -65,7 +66,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
           >
         </div>
         @if (error()) {
-          <p class="error" role="alert">{{ error() }}</p>
+          <dp-error-notice context="Connection action failed." [error]="error()" />
         }
         <dp-codex-connection-setup [project]="project()" />
           <section class="connection-setup">

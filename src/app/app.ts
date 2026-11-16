@@ -1,3 +1,4 @@
+import { ErrorNotice } from './ui/error-notice';
 import { version as appVersion } from '../../package.json';
 import { ActivityDrawer } from './ui/activity-drawer';
 import type { ActivityGroup } from './ui/activity-drawer';
@@ -37,7 +38,7 @@ import { Title } from '@angular/platform-browser';
 
 @Component({
   selector: "app-root",
-  imports: [ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
     FormsModule,
     DatePipe,
     TitleCasePipe,

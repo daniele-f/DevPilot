@@ -1,3 +1,4 @@
+import { ErrorNotice } from './error-notice';
 import { QuickAccept } from "./quick-accept";
 import { CodexStatusPill } from './codex-status-pill';
 import { ConfirmationDialog } from './confirmation-dialog';
@@ -47,7 +48,7 @@ import { storyTimeline, activityAuthor, activityAction } from "../core/activity"
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
+  imports: [ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
   template: `
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -107,7 +108,7 @@ import { CodexRunPanel } from './codex-run-panel';
         (touchmove)="onScrollTouchMove($event)" (touchend)="scrollTouchY = null" (touchcancel)="scrollTouchY = null"
         (pointerdown)="onScrollPointerDown($event)" (keydown)="onScrollKeyDown($event)">
         <div #scrollContent>
-        @if (copyError()) { <p class="error" role="alert">{{copyError()}}</p> }
+        @if (copyError()) { <dp-error-notice context="Story action failed." [error]="copyError()" /> }
         @if (removed()) {
           <p class="error" role="status">This story was removed elsewhere. Your unfinished edits are kept here so you can copy them.</p>
         }
@@ -201,7 +202,7 @@ import { CodexRunPanel } from './codex-run-panel';
             @if (draft.description !== item()?.description) {
               <button type="button" class="secondary" (click)="saveFields(['description'])" [disabled]="busy() || saving()"><dp-icon name="check" /> Confirm description</button>
             }
-            @if (saveError()) { <p class="error" role="alert">{{saveError()}}</p><button type="button" class="text-button" (click)="retrySave()">Retry saving</button> }
+            @if (saveError()) { <dp-error-notice context="Story action failed." [error]="saveError()" /><button type="button" class="text-button" (click)="retrySave()">Retry saving</button> }
           }
           <section class="workflow-fields" aria-labelledby="handoff-heading">
             <h3 id="handoff-heading">Assigned to</h3>
@@ -223,7 +224,7 @@ import { CodexRunPanel } from './codex-run-panel';
             <button type="button" class="text-button add-criterion" (click)="addCriterion()" [disabled]="busy() || (draft.acceptance_criteria?.length || 0)>=50"><dp-icon name="plus" /> Add criterion</button>
           </details>
           @if (error() || validationError()) {
-            <p class="error" role="alert">{{ error() || validationError() }}</p>
+            <dp-error-notice context="Story action failed." [error]="error() || validationError()" />
           }
         </form>
         @if (item(); as current) {
@@ -236,13 +237,13 @@ import { CodexRunPanel } from './codex-run-panel';
               <p class="muted" role="status">Loading notes…</p>
             }
             @if (notesError()) {
-              <p class="error" role="alert">{{ notesError() }}</p>
+              <dp-error-notice context="Story action failed." [error]="notesError()" />
               <button class="text-button" type="button" (click)="loadNotes()">
                 Retry loading notes
               </button>
             }
             @if (activityError()) {
-              <p class="error" role="alert">{{ activityError() }}</p>
+              <dp-error-notice context="Story action failed." [error]="activityError()" />
               <button type="button" class="text-button" (click)="loadActivity()">Retry loading activity</button>
             }
             @for (entry of timeline(); track entry.id) {

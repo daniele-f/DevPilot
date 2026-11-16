@@ -1,3 +1,4 @@
+import { ErrorNotice } from './error-notice';
 import { QuickAccept } from "./quick-accept";
 import { Component, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
@@ -6,7 +7,7 @@ import { message } from "../core/store";
 import { Icon } from "./icon";
 @Component({
   selector: "dp-auth",
-  imports: [QuickAccept, FormsModule, Icon],
+  imports: [ErrorNotice, QuickAccept, FormsModule, Icon],
   template: `
     <div class="auth-layout">
       <section class="auth-story">
@@ -111,7 +112,7 @@ import { Icon } from "./icon";
             </label>
           }
           @if (error()) {
-            <p class="error" role="alert">{{ error() }}</p>
+            <dp-error-notice context="Sign-in or account action failed." [error]="error()" />
           }
           @if (notice()) {
             <p class="notice" role="status">{{ notice() }}</p>

@@ -1,6 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
-import { LocalApi, LocalAuth, LocalRepository } from "./local";
+import { LocalApi, LocalApiError, LocalAuth, LocalRepository } from "./local";
+import { errorInfo } from './error-info';
 describe("local SQLite client", () => {
+  it('preserves HTTP status and gives actionable diagnostics for missing routes', async () => {
+    const api = new LocalApi(async () => new Response(JSON.stringify({ message: 'Route not found.' }), { status: 404 }));
+    try {
+      await api.call('/items/i/codex/permissions');
+      throw new Error('Expected request to fail');
+    } catch (error) {
+      expect(error).toBeInstanceOf(LocalApiError);
+      expect((error as LocalApiError).status).toBe(404);
+      const info = errorInfo((error as Error).message);
+      expect(info.summary).toContain('Restart DevPilot');
+      expect(info.details).toContain('GET /api/items/i/codex/permissions');
+    }
+  });
+  it('explains network failures without leaking a submitted password', async () => {
+    const api = new LocalApi(async () => { throw new TypeError('Failed to fetch'); });
+    await expect(api.call('/auth/login', 'POST', { password: 'private-value' })).rejects.toMatchObject({ status: 0, message: expect.stringContaining('Check your connection') });
+    await expect(api.call('/auth/login', 'POST', { password: 'private-value' })).rejects.not.toMatchObject({ message: expect.stringContaining('private-value') });
+  });
+  it('handles non-JSON error responses without displaying their raw body', async () => {
+    const api = new LocalApi(async () => new Response('<html>private server data</html>', { status: 502 }));
+    await expect(api.call('/projects')).rejects.toMatchObject({ status: 502, message: expect.stringContaining('not valid JSON') });
+    await expect(api.call('/projects')).rejects.not.toMatchObject({ message: expect.stringContaining('private server data') });
+  });
   it("calls browser fetch without binding it to the API client", async () => {
     vi.stubGlobal("fetch", function (this: unknown) {
       if (this && this !== globalThis) throw new Error("Illegal invocation");

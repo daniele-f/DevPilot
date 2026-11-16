@@ -6,7 +6,7 @@
       <h2 id="activity-title">Stories needing attention: <span class="heading-count">{{count()}}</span></h2>
     </header>
     <div class="activity-scroll" (scroll)="hideDetails()">
-      @if (error()) { <p class="activity-error" role="alert">{{error()}}</p> }
+      @if (error()) { <dp-error-notice context="Couldn’t load story activity." [error]="error()" /> }
       @for (group of visibleGroups(); track group.key) {
         <section class="activity-group" [attr.data-kind]="group.key" [attr.aria-label]="group.title">
           <h3><span class="group-dot"></span>{{group.title}}<span class="group-count">{{group.entries.length}}</span></h3>
@@ -44,7 +44,7 @@
       <h3>{{entry.item.title}}</h3><span class="detail-status">{{status(entry)}}</span>
       <div class="detail-content" [attr.aria-busy]="loading()">
         @if (loading() && !detail()) { <p class="detail-muted" role="status">Loading current story details…</p> }
-        @if (detailError()) { <p class="activity-error" role="alert">{{detailError()}}</p> }
+        @if (detailError()) { <dp-error-notice context="Couldn’t load story activity." [error]="detailError()" /> }
         @if (detail(); as run) {
           @for (request of run.pending; track request.id) {
             <section class="detail-request">

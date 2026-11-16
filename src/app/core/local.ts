@@ -1,4 +1,5 @@
 import { signal } from "@angular/core";
+import { errorText, requestFailure } from './error-info';
 import { Account, AccountAuth } from "./auth";
 import { Repository, StoryView } from "./repository";
 import { NoteEvent } from "./note-events";
@@ -22,15 +23,25 @@ export class LocalApi {
       fetch(input, options),
   ) {}
   async call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-    const response = await this.request(`/api${path}`, {
-      method,
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json", "X-DevPilot-Local": "1" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const data = await response.json();
+    let response: Response;
+    try {
+      response = await this.request(`/api${path}`, {
+        method,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-DevPilot-Local": "1" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    } catch (error) {
+      throw new LocalApiError(0, requestFailure(path, method, 0, errorText(error)));
+    }
+    let data: unknown;
+    try { data = await response.json(); }
+    catch {
+      throw new LocalApiError(response.status, requestFailure(path, method, response.status, 'The server response was not valid JSON.'));
+    }
     if (!response.ok)
-      throw new LocalApiError(response.status, data.message ?? "Local database request failed.");
+      throw new LocalApiError(response.status, requestFailure(path, method, response.status,
+        data && typeof data === 'object' && 'message' in data && typeof data.message === 'string' ? data.message : 'The server did not provide an explanation.'));
     return data as T;
   }
 }

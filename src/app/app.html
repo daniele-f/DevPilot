@@ -151,9 +151,8 @@
     <div class="workspace-scroll">
     <div class="workspace-content">
       @if(error() && !projectForm()){
-      <div class="error-banner" role="alert">
-        <span>{{error()}}</span
-        ><button
+      <div class="error-banner">
+        <dp-error-notice [error]="error()" /><button
           class="icon-button"
           aria-label="Dismiss error"
           (click)="error.set('')"
@@ -162,9 +161,8 @@
         </button>
       </div>
       } @if(store.error()){
-      <div class="error-banner" role="alert">
-        <span>{{store.error()}}</span
-        ><button class="secondary" (click)="store.load(auth.user()!.id)">
+      <div class="error-banner">
+        <dp-error-notice [error]="store.error()" /><button class="secondary" (click)="store.load(auth.user()!.id)">
           Retry
         </button>
       </div>
@@ -175,7 +173,7 @@
       } @loading (after 100ms) {
         <p class="muted" role="status">Loading Settings…</p>
       } @error {
-        <p class="error" role="alert">Settings could not load. Reload the page and try again.</p>
+        <dp-error-notice error="Settings could not load. Reload the page and try again." />
       }
       }
       <div class="project-view" [hidden]="settingsOpen()">
@@ -459,7 +457,7 @@
 } @loading (after 100ms) {
   <div class="toast" role="status">Loading connections…</div>
 } @error {
-  <div class="toast" role="alert">Connections could not load. Reload the page and try again.</div>
+  <div class="toast"><dp-error-notice error="Connections could not load. Reload the page and try again." /></div>
 }
 @defer (when panel()) {
 @if(panel();as current){<dp-item-panel #itemPanel
@@ -480,7 +478,7 @@
 } @loading (after 100ms) {
   <div class="toast" role="status">Loading story editor…</div>
 } @error {
-  <div class="toast" role="alert">The story editor could not load. Reload the page and try again.</div>
+  <div class="toast"><dp-error-notice error="The story editor could not load. Reload the page and try again." /></div>
 }
 @if(projectForm();as mode){
 <div class="modal-backdrop">
@@ -530,7 +528,7 @@
           [disabled]="store.busy()"
           cdkFocusInitial /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
       >}@if(error()){
-      <p class="error" role="alert">{{error()}}</p>
+      <dp-error-notice [error]="error()" />
       }
       <footer [dpConfirmationOptions]="mode === 'delete'">
         <button
@@ -553,7 +551,7 @@
 </div>
 }
 @if (codexSyncError()) {
-  <div class="codex-attention-toast" role="alert">{{codexSyncError()}}</div>
+  <div class="codex-attention-toast"><dp-error-notice [error]="codexSyncError()" /></div>
 }
 @if(toast()){
 <div class="toast" role="status"><dp-icon name="check" />{{toast()}}</div>

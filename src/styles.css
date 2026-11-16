@@ -1246,6 +1246,7 @@
     color: var(--error);
     margin-bottom: 20px;
   }
+  .error-banner > dp-error-notice { flex: 1; }
   .board-loading {
     display: flex;
     align-items: center;

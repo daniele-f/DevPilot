@@ -1,3 +1,4 @@
+import { ErrorNotice } from './error-notice';
 import { QuickAccept } from "./quick-accept";
 import { Component, DestroyRef, OnChanges, SimpleChanges, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -7,7 +8,7 @@ import { message } from '../core/store';
 
 @Component({
   selector: 'dp-codex-connection-setup',
-  imports: [QuickAccept, FormsModule],
+  imports: [ErrorNotice, QuickAccept, FormsModule],
   template: `
     @if (client) {
       <section class="local-codex-setup" aria-labelledby="local-codex-heading">
@@ -20,7 +21,7 @@ import { message } from '../core/store';
         <p class="muted">Enter an absolute path on the computer running DevPilot. This setting applies to the whole project.</p>
         <button type="button" class="primary" (click)="save()" [disabled]="loading() || saving() || !cwd.trim()">{{saving() ? 'Saving…' : savedFolder() ? 'Update Codex connection' : 'Save Codex connection'}}</button>
         @if (savedFolder()) { <p class="muted" role="status">Local Codex configured for this project.</p> }
-        @if (error()) { <p class="error" role="alert">{{error()}}</p> }
+        @if (error()) { <dp-error-notice context="Couldn’t load or save the Codex connection." [error]="error()" /> }
       </section>
     }
   `,
