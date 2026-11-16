@@ -12,6 +12,9 @@ const proxy = join(data, 'proxy.json');
 await writeFile(proxy, JSON.stringify({ '/api/**': { target: api.url, secure: false, changeOrigin: true } }));
 const frontend = spawn(process.execPath, [join(folder, 'node_modules/@angular/cli/bin/ng.js'), 'serve', '--host', host, '--port', port, '--proxy-config', proxy], {
   cwd: folder, windowsHide: true, stdio: 'inherit',
+  // Angular's default disk cache is local-only. The bootstrap uses CI for npm,
+  // but passing it to ng serve forces every restart to compile without cache.
+  env: { ...process.env, CI: 'false', NG_CLI_ANALYTICS: 'false' },
 });
 frontend.on('error', async error => { console.error(error.message); await api.close(); process.exit(1); });
 frontend.on('exit', async code => { await api.close(); process.exit(code ?? 1); });

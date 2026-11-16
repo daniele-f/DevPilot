@@ -12,6 +12,7 @@ test('preview installs privately and reinstalls when manifest or lock changes', 
   writeFileSync(join(folder, 'package-lock.json'), '{}');
   const first = dependencyPlan(folder);
   assert.equal(first.install, true); assert.equal(first.args[0], 'ci');
+  assert.ok(first.args.includes('--prefer-offline'));
   mkdirSync(join(folder, 'node_modules'));
   recordDependencies(folder, first.signature);
   assert.equal(dependencyPlan(folder).install, false);

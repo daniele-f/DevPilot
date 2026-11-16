@@ -15,7 +15,7 @@ export function dependencyPlan(folder) {
   const signature = hash.digest('hex');
   let installed = ''; try { installed = readFileSync(join(modules, '.devpilot-dependencies'), 'utf8'); } catch { /* Not installed by DevPilot yet. */ }
   const locked = existsSync(join(folder, 'package-lock.json')) || existsSync(join(folder, 'npm-shrinkwrap.json'));
-  return { signature, install: installed !== signature, args: [locked ? 'ci' : 'install', ...(locked ? [] : ['--no-package-lock']), '--no-audit', '--no-fund'] };
+  return { signature, install: installed !== signature, args: [locked ? 'ci' : 'install', ...(locked ? [] : ['--no-package-lock']), '--prefer-offline', '--no-audit', '--no-fund'] };
 }
 export function recordDependencies(folder, signature) {
   if (dependencyPlan(folder).signature !== signature) throw new Error('Dependency files changed during installation. Start the preview again.');
