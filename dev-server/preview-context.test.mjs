@@ -25,7 +25,7 @@ test('preview status reads live source runs, isolates owners, and requires authe
   });
   const headers = { 'X-DevPilot-Local': '1', 'Content-Type': 'application/json' };
   assert.equal((await fetch(preview.url + '/api/preview-status', { headers })).status, 401);
-  const login = await fetch(preview.url + '/api/auth/login', { method: 'POST', headers, body: JSON.stringify({ username: 'dev', password: 'dev' }) });
+  const login = await fetch(main.url + '/api/auth/login', { method: 'POST', headers, body: JSON.stringify({ username: 'dev', password: 'dev' }) });
   headers.Cookie = login.headers.get('set-cookie').split(';')[0];
   const status = async server => {
     const response = await fetch(server.url + '/api/preview-status', { headers });

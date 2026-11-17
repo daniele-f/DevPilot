@@ -96,7 +96,7 @@ export class LocalOAuth {
     this.prune();
     const used = this.db.prepare("select * from oauth_consumed_refresh where token_hash=? and client_id=?").get(digest(token), client.client_id);
     if (used && this.resource(resource) === used.resource) {
-      this.db.prepare("update ai_connections set revoked_at=coalesce(revoked_at,?) where id=?").run(new Date().toISOString(), used.connection_id);
+      this.db.prepare("delete from ai_connections where id=?").run(used.connection_id);
       throw new InvalidGrantError("Refresh token reuse detected. Authenticate again.");
     }
     const record = this.activeToken(token, "refresh");

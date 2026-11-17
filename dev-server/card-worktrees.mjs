@@ -42,15 +42,17 @@ export class CardWorktrees {
       fail(409, 'The card worktree no longer belongs to this repository.');
     return card;
   }
-  target(card) {
+  target(card, requireClean = true) {
     this.validate(card);
     if (git(card.root, 'symbolic-ref', '--quiet', '--short', 'HEAD') !== card.target_branch)
       fail(409, 'The target branch changed. Restore the original target branch before preparing or merging.');
-    if (git(card.root, 'status', '--porcelain')) fail(409, 'The target folder has uncommitted work. Commit or stash it before preparing or merging.');
+    if (requireClean && git(card.root, 'status', '--porcelain')) fail(409, 'The target folder has uncommitted work. Commit or stash it before merging.');
     return git(card.root, 'rev-parse', 'HEAD');
   }
   prepare(card) {
-    const base = this.target(card);
+    // Preparation reads only committed HEAD; main's index and working files
+    // are untouched. Only the final merge needs a clean target checkout.
+    const base = this.target(card, false);
     // Never guess how to resolve a Git conflict. The user or a subsequent card
     // run resolves and stages it, then prepares a fresh version for testing.
     if (git(card.path, 'diff', '--name-only', '--diff-filter=U')) fail(409, 'Resolve and stage the conflicts in this card worktree, then prepare again and retest.');
