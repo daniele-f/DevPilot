@@ -197,11 +197,15 @@ import { CodexRunPanel } from './codex-run-panel';
               <dp-icon [name]="descriptionFit.expanded() ? 'chevron-up' : 'chevron-down'" />
             </button>
           }
-          </div>
           @if (item()) {
             @if (draft.description !== item()?.description) {
-              <button type="button" class="secondary" (click)="saveFields(['description'])" [disabled]="busy() || saving()"><dp-icon name="check" /> Confirm description</button>
+              <div class="editor-actions description-actions">
+                <button type="button" class="primary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+              </div>
             }
+          }
+          </div>
+          @if (item()) {
             @if (saveError()) { <dp-error-notice context="Story action failed." [error]="saveError()" /><button type="button" class="text-button" (click)="retrySave()">Retry saving</button> }
           }
           <section class="workflow-fields" aria-labelledby="handoff-heading">
@@ -228,6 +232,10 @@ import { CodexRunPanel } from './codex-run-panel';
           }
         </form>
         @if (item(); as current) {
+          @if (codexPanel()?.client) {
+            <hr class="story-section-separator" />
+          }
+          <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (toolPermissionsSettings)="requestClose('tool-permissions')" />
           <section class="notes">
             <h3>
               <dp-icon name="note" /> Notes & activity
@@ -279,11 +287,11 @@ import { CodexRunPanel } from './codex-run-panel';
                   }
                 </div>
                 @if (editingNote() === note.id) {
-                  <form dpQuickAccept (ngSubmit)="saveNote(note)">
+                  <form class="note-edit-form" dpQuickAccept (ngSubmit)="saveNote(note)">
                     <label class="sr-only" [for]="'edit-note-' + note.id">Edit your note</label>
                     <span class="quick-accept-field"><textarea  dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
-                    <div class="note-actions">
-                      <button class="secondary" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || !editNoteBody.trim()">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
+                    <div class="editor-actions">
+                      <button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || !editNoteBody.trim()">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
                       <button class="text-button" type="button" (click)="cancelNoteEdit()" [disabled]="noteBusy() || !!codexPanel()?.working()">Cancel</button>
                     </div>
                   </form>
@@ -315,7 +323,6 @@ import { CodexRunPanel } from './codex-run-panel';
                 No notes yet. Record decisions, discoveries, and open questions here so you and Codex have the context for the next step.
               </p>
             }
-            <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (toolPermissionsSettings)="requestClose('tool-permissions')" />
             <form dpQuickAccept (ngSubmit)="addNote()">
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
@@ -332,7 +339,7 @@ import { CodexRunPanel } from './codex-run-panel';
                 [(ngModel)]="noteBody"
                 [disabled]="noteBusy() || !!codexPanel()?.working()"
               ></textarea><span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span></div><button
-                class="secondary"
+                class="primary note-add"
                 [disabled]="
                   noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || !noteBody.trim()
                 "
@@ -340,20 +347,23 @@ import { CodexRunPanel } from './codex-run-panel';
                 {{ noteBusy() ? "Adding…" : "Add note" }}
               </button>
               @if (codexPanel(); as panel) {
-                @if (panel.client && current.status === 'testing') {
-                  <button type="button" class="secondary" (click)="requestWork('brainstorm')"
-                    [disabled]="codexBlocked() || !panel.canStart()">Brainstorm</button>
-                }
-                @if (panel.client && (panel.run()?.status !== 'needs_input' || panel.run()?.brainstorm_finished)) {
+                @let showWorkAction = panel.run()?.status !== 'needs_input' || panel.run()?.brainstorm_finished;
+                @if (panel.client && (current.status === 'testing' || showWorkAction)) {
                   <div class="story-work-actions">
-                  @if (panel.brainstorming()) {
-                    <button type="button" class="secondary" (click)="requestWork('implementation')"
-                      [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at">Start working on this</button>
-                  }
-                  <button type="button" class="primary" (click)="requestWork()"
-                    [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at || current.status === 'done'">
-                    {{panel.working() ? 'Starting?' : panel.brainstorming() ? 'Brainstorm' : panel.run() ? 'Continue work on this story' : 'Work on this story'}}
-                  </button>
+                    @if (current.status === 'testing') {
+                      <button type="button" class="secondary" (click)="requestWork('brainstorm')"
+                        [disabled]="codexBlocked() || !panel.canStart()">Brainstorm</button>
+                    }
+                    @if (showWorkAction) {
+                      @if (panel.brainstorming()) {
+                        <button type="button" class="secondary" (click)="requestWork('implementation')"
+                          [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at">Start working on this</button>
+                      }
+                      <button type="button" class="primary" (click)="requestWork()"
+                        [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at || current.status === 'done'">
+                        {{panel.working() ? 'Starting?' : panel.brainstorming() ? 'Brainstorm' : panel.run() ? 'Continue work on this story' : 'Work on this story'}}
+                      </button>
+                    }
                   </div>
                 }
               }
