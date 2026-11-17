@@ -197,11 +197,15 @@ import { CodexRunPanel } from './codex-run-panel';
               <dp-icon [name]="descriptionFit.expanded() ? 'chevron-up' : 'chevron-down'" />
             </button>
           }
-          </div>
           @if (item()) {
             @if (draft.description !== item()?.description) {
-              <button type="button" class="secondary" (click)="saveFields(['description'])" [disabled]="busy() || saving()"><dp-icon name="check" /> Confirm description</button>
+              <div class="editor-actions description-actions">
+                <button type="button" class="secondary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+              </div>
             }
+          }
+          </div>
+          @if (item()) {
             @if (saveError()) { <dp-error-notice context="Story action failed." [error]="saveError()" /><button type="button" class="text-button" (click)="retrySave()">Retry saving</button> }
           }
           <section class="workflow-fields" aria-labelledby="handoff-heading">
@@ -279,11 +283,11 @@ import { CodexRunPanel } from './codex-run-panel';
                   }
                 </div>
                 @if (editingNote() === note.id) {
-                  <form dpQuickAccept (ngSubmit)="saveNote(note)">
+                  <form class="note-edit-form" dpQuickAccept (ngSubmit)="saveNote(note)">
                     <label class="sr-only" [for]="'edit-note-' + note.id">Edit your note</label>
                     <span class="quick-accept-field"><textarea  dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
-                    <div class="note-actions">
-                      <button class="secondary" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || !editNoteBody.trim()">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
+                    <div class="editor-actions">
+                      <button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || !editNoteBody.trim()">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
                       <button class="text-button" type="button" (click)="cancelNoteEdit()" [disabled]="noteBusy() || !!codexPanel()?.working()">Cancel</button>
                     </div>
                   </form>
