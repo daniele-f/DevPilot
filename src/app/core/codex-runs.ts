@@ -91,8 +91,16 @@ export class LocalCodexRuns implements CodexClient {
   cardPermissions(itemId: string, autoApprove?: boolean): Promise<CardToolPermissions> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/permissions`, autoApprove === undefined ? 'GET' : 'PUT', autoApprove === undefined ? undefined : { auto_approve: autoApprove });
   }
-  workspaceAction(itemId: string, action: CardWorkspaceAction, approval?: { approved: boolean; head: string; base: string }): Promise<CodexRun> {
-    return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/${action}`, 'POST', approval ?? {});
+  async workspaceAction(itemId: string, action: CardWorkspaceAction, approval?: { approved: boolean; head: string; base: string }): Promise<CodexRun> {
+    const path = `/items/${encodeURIComponent(itemId)}/codex`;
+    const run = await this.api.call<CodexRun>(`${path}/${action}`, 'POST', approval ?? {});
+    // The API stays alive through backend edits. Older prepare handlers only
+    // prepare Git; keep the action pending until their preview is also started.
+    if (action === 'prepare' && run.worktree?.status === 'prepared'
+      && (!run.preview || run.preview.status === 'stopped')) {
+      return this.api.call<CodexRun>(`${path}/start-preview`, 'POST', {});
+    }
+    return run;
   }
   threads(itemId: string): Promise<BrainstormThread[]> { return this.api.call(`/items/${encodeURIComponent(itemId)}/brainstorms`); }
   thread(itemId: string, id: string): Promise<BrainstormThread> { return this.api.call(`/items/${encodeURIComponent(itemId)}/brainstorms/${encodeURIComponent(id)}`); }
