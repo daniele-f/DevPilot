@@ -572,6 +572,8 @@ test('approved merge stops only its own preview and rejected approval preserves 
   await assert.rejects(fetch(url));
   assert.equal((await fetch(otherUrl)).status, 200);
   assert.equal(workspace.item(story.id, 'owner').status, 'done');
+  await assert.rejects(runs.preview('owner', story.id, 'start-preview'), /merged/i);
+  assert.equal(runs.previews.state(story.id).status, 'stopped');
 });
 
 test('manual merge retains the worktree and prevents managed merging until explicitly reselected', async t => {
