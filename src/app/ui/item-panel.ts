@@ -237,10 +237,23 @@ import { CodexRunPanel } from './codex-run-panel';
           }
           <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (toolPermissionsSettings)="requestClose('tool-permissions')" />
           <section class="notes">
+            <div class="notes-heading">
             <h3>
               <dp-icon name="note" /> Notes & activity
               <span class="count">{{ notes().length }}</span>
             </h3>
+            <div class="notes-controls">
+              <button type="button" class="text-button" (click)="newestFirst.set(!newestFirst())"
+                [attr.aria-label]="newestFirst() ? 'Order: newest first. Switch to oldest first' : 'Order: oldest first. Switch to newest first'">
+                <dp-icon [name]="newestFirst() ? 'arrow-down' : 'arrow-up'" />
+                {{ newestFirst() ? 'Newest first' : 'Oldest first' }}
+              </button>
+              <label class="notes-activity-toggle">
+                <input type="checkbox" [checked]="showActivities()" (change)="showActivities.set($any($event.target).checked)" />
+                Show activities
+              </label>
+            </div>
+            </div>
             @if (notesLoading()) {
               <p class="muted" role="status">Loading notes…</p>
             }
@@ -508,7 +521,12 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly activity = signal<Activity[]>([]);
   readonly activityError = signal("");
   readonly activityRemoving = signal<string | null>(null);
-  readonly timeline = computed(() => storyTimeline(this.notes(), this.activity()));
+  readonly newestFirst = signal(false);
+  readonly showActivities = signal(true);
+  readonly timeline = computed(() => {
+    const entries = storyTimeline(this.notes(), this.showActivities() ? this.activity() : []);
+    return this.newestFirst() ? entries.reverse() : entries;
+  });
   readonly activityAuthor = activityAuthor;
   readonly activityAction = activityAction;
   private activityRequest = 0;
