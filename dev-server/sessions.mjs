@@ -7,21 +7,23 @@ const valid = (token) => typeof token === "string" && /^[a-f0-9]{64}$/.test(toke
 
 // Store only hashes so a database copy cannot be used as browser credentials.
 export class LocalSessions {
-  constructor(db) {
+  constructor(db, { readOnly = false } = {}) {
     this.db = db;
-    this.db.prepare("delete from local_sessions where expires_at<=?").run(Date.now());
+    this.readOnly = readOnly;
+    if (!readOnly) this.db.prepare("delete from local_sessions where expires_at<=?").run(Date.now());
   }
   get(token) {
     if (!valid(token)) return null;
     const session = this.db.prepare("select user_id,expires_at from local_sessions where token_hash=?").get(digest(token));
     if (!session) return null;
     if (session.expires_at <= Date.now()) {
-      this.delete(token);
+      if (!this.readOnly) this.delete(token);
       return null;
     }
     return { userId: session.user_id };
   }
   create(userId, previousToken, remember = false) {
+    if (this.readOnly) throw new Error('Preview sessions are read-only.');
     const token = randomBytes(32).toString("hex");
     const seconds = remember === true ? REMEMBERED_SESSION_SECONDS : LOCAL_SESSION_SECONDS;
     this.db.prepare("insert into local_sessions values (?,?,?)").run(digest(token), userId, Date.now() + seconds * 1000);
@@ -29,6 +31,7 @@ export class LocalSessions {
     return token;
   }
   delete(token) {
+    if (this.readOnly) throw new Error('Preview sessions are read-only.');
     if (valid(token)) this.db.prepare("delete from local_sessions where token_hash=?").run(digest(token));
   }
 }

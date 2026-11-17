@@ -69,8 +69,8 @@ try {
     frontendHost = detectTailscaleAddress();
     frontendUrl = `http://${frontendHost}:${frontendPort}`;
   }
-  // Explicitly clear inherited settings for normal loopback-only startup.
-  process.env.DEVPILOT_BROWSER_ORIGIN = tailscale ? frontendUrl : "";
+  // Bind API browser access to this frontend's exact origin, including its port.
+  process.env.DEVPILOT_BROWSER_ORIGIN = frontendUrl;
   instance = await acquireDevInstance();
   const existing = await inspectDevelopment({
     apiUrl: "http://127.0.0.1:4202",

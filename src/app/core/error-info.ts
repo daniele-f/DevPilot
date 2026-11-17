@@ -71,7 +71,7 @@ export function requestFailure(path: string, method: string, status: number, rea
 }
 
 function conflictRecovery(reason: string): string {
-  if (/target folder has uncommitted work/i.test(reason)) return 'The main project folder has changes that haven’t been committed. Commit or stash those changes in Git, then retry Prepare for testing or the merge. Your story input is not the problem; DevPilot is protecting existing work.';
+  if (/target folder has uncommitted work/i.test(reason)) return 'The main project folder has changes that haven’t been committed. Commit or stash those changes in Git, then retry the merge. Prepare for testing can still use the latest committed version of main. Your story input is not the problem; DevPilot is protecting existing work.';
   if (/tested source or target changed/i.test(reason)) return 'Choose Prepare for testing again, test the new result, then approve that version.';
   if (/no longer waiting|not waiting|no active|no open brainstorm/i.test(reason)) return 'Open the story’s current state. This request has ended or changed, so use the actions currently offered there.';
   if (/active.*run|already working|stop.*run/i.test(reason)) return 'Wait for the active Codex run to finish, or stop it from the story, then retry this action.';

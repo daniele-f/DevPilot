@@ -10,12 +10,15 @@ import { ItemPanel } from "./ui/item-panel";
 import { By } from "@angular/platform-browser";
 import { InteractivityChecker } from "@angular/cdk/a11y";
 import { CdkDropList } from "@angular/cdk/drag-drop";
+import { PanelState, readPanelState, writePanelState } from './core/panel-state';
 
 afterEach(() => {
   vi.unstubAllGlobals();
   TestBed.resetTestingModule();
   localStorage.removeItem("devpilot-sidebar-collapsed");
   localStorage.removeItem("devpilot-collapsed-lanes");
+  localStorage.removeItem('devpilot-panels:u1');
+  localStorage.removeItem('devpilot-panels:u2');
 });
 const item: Item = {
   id: "i1",
@@ -60,6 +63,173 @@ async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient) {
   await fixture.whenStable();
   return { fixture, user, app: fixture.componentInstance };
 }
+describe('panel restoration after reload', () => {
+  const saved: PanelState = {
+    version: 1, projectId: 'p1', storyId: 'i1', settingsSection: null,
+    connectionProjectId: null, activityOpen: false, shortcutsOpen: false,
+    view: 'board', archived: false,
+  };
+
+  it.each([
+    { view: 'board' as const, archived: false },
+    { view: 'list' as const, archived: false },
+    { view: 'board' as const, archived: true },
+  ])('restores and saves Board, List, and Archive selections: %j', async selection => {
+    writePanelState('u1', { ...saved, ...selection });
+    const { app, fixture } = await setup();
+    expect(app.view()).toBe(selection.view);
+    expect(app.archived()).toBe(selection.archived);
+    app.closeItem();
+    const buttons = fixture.nativeElement.querySelectorAll('.view-tabs button') as NodeListOf<HTMLButtonElement>;
+    for (const [index, expected] of [
+      { view: 'board', archived: false }, { view: 'list', archived: false }, { view: 'list', archived: true },
+    ].entries()) {
+      buttons[index].click();
+      await fixture.whenStable();
+      expect(readPanelState('u1')).toMatchObject(expected);
+    }
+  });
+
+  it('restores the saved project and story after loading their current data', async () => {
+    writePanelState('u1', { ...saved, projectId: 'p2', storyId: 'i2' });
+    const { app } = await setup({
+      projects: async () => [
+        { id: 'p1', owner_id: 'u1', name: 'First', created_at: '' },
+        { id: 'p2', owner_id: 'u1', name: 'Second', created_at: '' },
+      ],
+      items: async id => id === 'p2' ? [{ ...item, id: 'i2', project_id: 'p2' }] : [item],
+    });
+    expect(app.store.projectId()).toBe('p2');
+    expect(app.panel()?.item?.id).toBe('i2');
+  });
+
+  it('restores Settings section, Connections, and auxiliary panels', async () => {
+    writePanelState('u1', { ...saved, storyId: null, settingsSection: 'tool-permissions',
+      connectionProjectId: 'p1', activityOpen: true, shortcutsOpen: true });
+    const { app } = await setup();
+    expect(app.settingsOpen()).toBe(true);
+    expect(app.settingsInitialSection()).toBe('tool-permissions');
+    expect(app.connectionProject()?.id).toBe('p1');
+    expect(app.activityOpen()).toBe(true);
+    expect(app.shortcutsOpen()).toBe(true);
+  });
+
+  it('persists closing panels and excludes new-story and project forms', async () => {
+    writePanelState('u1', saved);
+    const { app, fixture } = await setup();
+    app.closeItem();
+    app.openSettings('ai');
+    app.activityOpen.set(true);
+    await fixture.whenStable();
+    expect(readPanelState('u1')).toMatchObject({ storyId: null, settingsSection: 'ai', activityOpen: true });
+    app.closeSettings();
+    app.activityOpen.set(false);
+    app.openItem();
+    app.showProjectForm('delete');
+    await fixture.whenStable();
+    expect(readPanelState('u1')).toEqual({ ...saved, storyId: null });
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    const reloaded = await setup();
+    expect(reloaded.app.panel()).toBeNull();
+    expect(reloaded.app.projectForm()).toBeNull();
+    expect(reloaded.app.settingsOpen()).toBe(false);
+    expect(reloaded.app.activityOpen()).toBe(false);
+  });
+
+  it.each([{ projectId: 'missing' }, { storyId: 'missing' }])('falls back to the board for missing saved content: %j', async missing => {
+    writePanelState('u1', { ...saved, ...missing, activityOpen: true });
+    const { app } = await setup();
+    expect(app.panel()).toBeNull();
+    expect(app.activityOpen()).toBe(false);
+    expect(app.store.projectId()).toBe('p1');
+  });
+
+  it('gives explicit story links priority over saved panels', async () => {
+    const original = window.location.href;
+    window.history.replaceState(null, '', '?story=10000001');
+    try {
+      writePanelState('u1', { ...saved, storyId: null, settingsSection: 'ai', activityOpen: true, view: 'list', archived: true });
+      const { app } = await setup({ items: async () => [{ ...item, card_number: 10000001 }] });
+      expect(app.panel()?.item?.card_number).toBe(10000001);
+      expect(app.settingsOpen()).toBe(false);
+      expect(app.activityOpen()).toBe(false);
+      expect(app.view()).toBe('board');
+      expect(app.archived()).toBe(false);
+    } finally { window.history.replaceState(null, '', original); }
+  });
+
+  it('gives explicit Settings links priority over a saved story', async () => {
+    const original = window.location.href;
+    window.history.replaceState(null, '', '?settings-project=p1#settings-tool-permissions');
+    try {
+      writePanelState('u1', saved);
+      const { app } = await setup();
+      expect(app.panel()).toBeNull();
+      expect(app.settingsOpen()).toBe(true);
+      expect(app.settingsInitialSection()).toBe('tool-permissions');
+    } finally { window.history.replaceState(null, '', original); }
+  });
+
+  it('clears restored panels on an account change without overwriting the previous account', async () => {
+    writePanelState('u1', { ...saved, view: 'list', archived: true });
+    const { app, user, fixture } = await setup();
+    user.set({ id: 'u2', email: 'other@example.invalid' });
+    await fixture.whenStable();
+    expect(app.panel()).toBeNull();
+    expect(readPanelState('u1')?.storyId).toBe('i1');
+    expect(readPanelState('u2')?.storyId).toBeNull();
+    expect(app.view()).toBe('board');
+    expect(app.archived()).toBe(false);
+  });
+
+  it('does not overwrite a saved snapshot while workspace loading is pending', async () => {
+    writePanelState('u1', saved);
+    let finish!: (items: Item[]) => void;
+    const loading = new Promise<Item[]>(resolve => { finish = resolve; });
+    const { app, fixture } = await setup({ items: () => loading });
+    expect(app.store.loading()).toBe(true);
+    expect(readPanelState('u1')).toEqual(saved);
+    finish([item]);
+    await fixture.whenStable();
+    expect(app.panel()?.item?.id).toBe('i1');
+  });
+
+  it('ignores a previous account restore that finishes after switching accounts', async () => {
+    writePanelState('u1', saved);
+    let finish!: (items: Item[]) => void;
+    const loading = new Promise<Item[]>(resolve => { finish = resolve; });
+    let calls = 0;
+    const { app, user, fixture } = await setup({ items: () => ++calls === 1 ? loading : Promise.resolve([item]) });
+    user.set({ id: 'u2', email: 'other@example.invalid' });
+    await fixture.whenStable();
+    finish([item]);
+    await fixture.whenStable();
+    expect(app.panel()).toBeNull();
+    expect(readPanelState('u1')).toEqual(saved);
+    expect(readPanelState('u2')?.storyId).toBeNull();
+  });
+
+  it('restores and resumes saving panels after retrying a failed startup load', async () => {
+    writePanelState('u1', saved);
+    let attempts = 0;
+    const { app, fixture } = await setup({ projects: async () => {
+      if (++attempts === 1) throw new Error('Temporarily unavailable');
+      return [{ id: 'p1', owner_id: 'u1', name: 'DevPilot', created_at: '' }];
+    } });
+    expect(app.store.error()).toBeTruthy();
+    expect(readPanelState('u1')).toEqual(saved);
+    const retry = fixture.nativeElement.querySelector('.error-banner button.secondary') as HTMLButtonElement;
+    expect(retry).toBeTruthy();
+    retry.click();
+    await fixture.whenStable();
+    expect(app.panel()?.item?.id).toBe('i1');
+    app.closeItem();
+    await fixture.whenStable();
+    expect(readPanelState('u1')?.storyId).toBeNull();
+  });
+});
+
 describe('preview attention notifications', () => {
   it('counts simultaneous previews once per story and updates when they stop', async () => {
     const { app } = await setup();

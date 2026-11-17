@@ -78,3 +78,20 @@ test('conflicts preserve work in the card and dirty target work is never overwri
   assert.throws(() => service.merge(resolved, { approved: true, head: resolved.review_head, base: resolved.review_base }), /clean|uncommitted/i);
   assert.equal(readFileSync(join(root, 'local.txt'), 'utf8'), 'keep me\n');
 });
+
+test('preparation uses committed main HEAD and preserves staged, unstaged and untracked target work', t => {
+  const { root, git, service, create } = fixture(t), card = create('card-a');
+  writeFileSync(join(root, 'app.txt'), 'staged main work\n'); git('add', 'app.txt');
+  writeFileSync(join(root, 'app.txt'), 'unstaged main work\n');
+  writeFileSync(join(root, 'local.txt'), 'untracked main work\n');
+  const status = git('status', '--porcelain'), staged = git('diff', '--cached');
+  writeFileSync(join(card.path, 'feature.txt'), 'feature\n');
+  const prepared = service.prepare(card);
+  assert.equal(prepared.review_base, git('rev-parse', 'HEAD'));
+  assert.equal(readFileSync(join(card.path, 'app.txt'), 'utf8'), 'base\n');
+  assert.equal(git('status', '--porcelain'), status);
+  assert.equal(git('diff', '--cached'), staged);
+  assert.equal(readFileSync(join(root, 'app.txt'), 'utf8'), 'unstaged main work\n');
+  assert.equal(readFileSync(join(root, 'local.txt'), 'utf8'), 'untracked main work\n');
+  assert.throws(() => service.merge(prepared, { approved: true, head: prepared.review_head, base: prepared.review_base }), /uncommitted/i);
+});
