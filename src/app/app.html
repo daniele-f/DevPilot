@@ -340,7 +340,7 @@
                     ><span class="priority-bars"><i></i><i></i><i></i></span
                     >{{item.priority | titlecase}}</span
                   ><span class="card-date"
-                    >{{item.created_at | date:'MMM d'}}</span
+                    >{{item.created_at | date:cardDateFormat(item.created_at)}}</span
                   >
                 </footer></button
               ><span class="drag-handle" title="Drag any part of the story to move"

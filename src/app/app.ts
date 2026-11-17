@@ -58,6 +58,14 @@ import { Title } from '@angular/platform-browser';
   templateUrl: "./app.html",
 })
 export class App {
+  cardDateFormat(createdAt: string): 'HH:mm' | 'MMM d' {
+    const created = new Date(createdAt);
+    const today = new Date();
+    return created.getFullYear() === today.getFullYear()
+      && created.getMonth() === today.getMonth()
+      && created.getDate() === today.getDate() ? 'HH:mm' : 'MMM d';
+  }
+
   private readonly title = inject(Title);
   readonly previewContext = inject(PREVIEW_CONTEXT);
   readonly noteDrafts = inject(NoteDrafts);
