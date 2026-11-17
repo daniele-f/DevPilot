@@ -232,6 +232,10 @@ import { CodexRunPanel } from './codex-run-panel';
           }
         </form>
         @if (item(); as current) {
+          @if (codexPanel()?.client) {
+            <hr class="story-section-separator" />
+          }
+          <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (toolPermissionsSettings)="requestClose('tool-permissions')" />
           <section class="notes">
             <h3>
               <dp-icon name="note" /> Notes & activity
@@ -319,7 +323,6 @@ import { CodexRunPanel } from './codex-run-panel';
                 No notes yet. Record decisions, discoveries, and open questions here so you and Codex have the context for the next step.
               </p>
             }
-            <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (toolPermissionsSettings)="requestClose('tool-permissions')" />
             <form dpQuickAccept (ngSubmit)="addNote()">
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
