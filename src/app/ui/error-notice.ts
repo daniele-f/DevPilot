@@ -32,12 +32,37 @@ export class ErrorNotice {
   readonly info = computed(() => errorInfo(this.error(), this.context()));
   readonly copied = signal(false);
   readonly copyFailed = signal(false);
+  private copyFallback(text: string): boolean {
+    const focused = document.activeElement;
+    const selection = document.getSelection();
+    const ranges = selection ? Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i).cloneRange()) : [];
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.readOnly = true;
+    field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.appendChild(field);
+    try {
+      field.focus({ preventScroll: true });
+      field.select();
+      return document.execCommand('copy');
+    } catch { return false; }
+    finally {
+      field.remove();
+      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+      if (selection) { selection.removeAllRanges(); ranges.forEach(range => selection.addRange(range)); }
+    }
+  }
   async copy(): Promise<void> {
     this.copied.set(false); this.copyFailed.set(false);
+    const info = this.info();
+    const text = [info.summary, info.recovery, 'Technical details:', info.details].filter(Boolean).join('\n\n');
     try {
-      const info = this.info();
-      await navigator.clipboard.writeText([info.summary, info.recovery, 'Technical details:', info.details].filter(Boolean).join('\n\n'));
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(text);
       this.copied.set(true);
-    } catch { this.copyFailed.set(true); }
+    } catch {
+      const copied = this.copyFallback(text);
+      this.copied.set(copied); this.copyFailed.set(!copied);
+    }
   }
 }
