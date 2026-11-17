@@ -200,7 +200,7 @@ import { CodexRunPanel } from './codex-run-panel';
           @if (item()) {
             @if (draft.description !== item()?.description) {
               <div class="editor-actions description-actions">
-                <button type="button" class="secondary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+                <button type="button" class="primary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
               </div>
             }
           }
@@ -336,7 +336,7 @@ import { CodexRunPanel } from './codex-run-panel';
                 [(ngModel)]="noteBody"
                 [disabled]="noteBusy() || !!codexPanel()?.working()"
               ></textarea><span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span></div><button
-                class="secondary"
+                class="primary note-add"
                 [disabled]="
                   noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || !noteBody.trim()
                 "

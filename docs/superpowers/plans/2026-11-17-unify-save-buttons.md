@@ -28,3 +28,20 @@ Production build and separation verification passed. Initial bundle is 666.72 kB
 ## User verification
 
 Compare description and note Save buttons, including saving states. Exercise Cancel, title confirmation, and Ctrl+Enter in both editors.
+
+## Follow-up: Description primary action
+
+Latest user feedback supersedes description left alignment and secondary color.
+
+- [x] Change only description Save to the existing primary button class.
+- [x] Right-align the description action row, retaining shared dimensions and spacing.
+- [x] Run the production build and diff check. Leave frontend acceptance to the user.
+
+Follow-up verification: production build and production separation check passed; initial bundle warning is 666.77 kB against 650 kB. Diff check passed. Frontend suites were not run.
+
+## Follow-up: Add note primary color
+
+- [x] Use the primary button class for Add note and retain its compact dimensions with a dedicated note-add class.
+- [x] Run the production build and diff check; user verifies appearance and adding notes.
+
+Verification: production build and separation check passed; initial bundle warning remains (666.78 kB against 650 kB). Diff check passed. Add-note handlers and disabled/loading bindings are unchanged; frontend checks remain with the user.
