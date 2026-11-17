@@ -18,6 +18,9 @@ import { BrainstormThread } from '../core/codex-runs';
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
         <header><h3 id="codex-work-heading">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
+        @if (item().status === 'done') {
+          <p class="muted" role="status">This story is Done. Move it to Ready for Review or another active lane to message Codex.</p>
+        }
         @if (client.cardPermissions && loaded() && !permissions()) {
           <p class="muted" role="status">Restart DevPilot to enable tool-permission settings. You can still respond to this story below.</p>
         }
