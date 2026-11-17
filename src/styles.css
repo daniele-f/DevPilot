@@ -599,6 +599,10 @@
     min-width: 0;
   }
   .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--bg);
     height: 73px;
     border-bottom: 1px solid var(--border);
     display: flex;
