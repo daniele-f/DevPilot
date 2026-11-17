@@ -70,6 +70,10 @@ export function validateName(value: string, max: number): string {
   if (name.length > max) throw new Error(`Use ${max} characters or fewer.`);
   return name;
 }
+export function validateCardTitle(value: string): string {
+  const title = validateName(value, 200);
+  return validateName(title.replace(/^./u, first => first.toUpperCase()), 200);
+}
 export function validateItem(draft: ItemDraft): ItemDraft {
   const title = validateName(draft.title, 200);
   if (draft.description.length > 20000)

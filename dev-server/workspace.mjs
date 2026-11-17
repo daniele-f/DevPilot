@@ -160,6 +160,10 @@ export class Workspace {
     if (id && this.item(id, userId).project_id !== projectId)
       fail(404, "Item not found in project.");
     const v = draft(id ? { ...this.item(id, userId), ...value } : value);
+    // Full-card updates also save unrelated fields. Keep legacy titles intact
+    // unless the submitted title actually changes (or this is a new card).
+    if (!id || v.title !== this.item(id, userId).title)
+      v.title = text(v.title.replace(/^./u, first => first.toUpperCase()), 200);
     const previous = id ? this.item(id, userId).acceptance_criteria : [];
     const actor = this.activityTransaction ? this.db.prepare('select actor from activity_context where id=1').get()?.actor : 'user';
     v.acceptance_criteria = v.acceptance_criteria.map((entry, index) => {

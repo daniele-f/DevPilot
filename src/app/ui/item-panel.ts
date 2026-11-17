@@ -38,7 +38,7 @@ import {
   Status,
   TYPES,
   validateItem,
-  validateName,
+  validateCardTitle,
 } from "../core/models";
 import { REPOSITORY } from "../core/repository";
 import { NoteEvent, applyNoteEvent } from "../core/note-events";
@@ -856,7 +856,7 @@ export class ItemPanel implements OnInit, OnChanges {
     event?.preventDefault();
     if (this.busy()) return;
     try {
-      this.draft.title = validateName(this.draft.title, 200);
+      this.draft.title = validateCardTitle(this.draft.title);
       this.validationError.set("");
       this.endTitleEditing();
       void this.saveFields(["title"]);
@@ -933,7 +933,7 @@ export class ItemPanel implements OnInit, OnChanges {
     this.validationError.set("");
     if (!this.canFinish()) return;
     try {
-      this.saved.emit(validateItem(this.draft));
+      this.saved.emit(validateItem({ ...this.draft, title: validateCardTitle(this.draft.title) }));
     } catch (e) {
       this.validationError.set(message(e));
       document.getElementById("item-title")?.focus();
