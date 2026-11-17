@@ -525,6 +525,8 @@ test('integration API requires explicit approval and completes the card after me
   const prepared = await request(`${base}/prepare`, 'POST', {});
   assert.equal(prepared.status, 200, JSON.stringify(prepared.body));
   assert.equal(prepared.body.worktree.status, 'prepared');
+  assert.equal(prepared.body.preview.status, 'failed');
+  assert.match(prepared.body.preview.error, /package.json/);
   assert.equal((await request(`${base}/merge`, 'POST', {})).status, 409);
   const { review_head, review_base } = prepared.body.worktree;
   const merged = await request(`${base}/merge`, 'POST', { approved: true, head: review_head, base: review_base });
@@ -549,14 +551,21 @@ test('approved merge stops only its own preview and rejected approval preserves 
   const project = workspace.createProject('owner', 'Project');
   const story = workspace.saveItem('owner', project.id, { title: 'Story', description: '', type: 'task', priority: 'medium', status: 'testing', next_actor: 'user' });
   const card = runs.ensureWorktree('owner', story, cwd);
-  runs.saveWorktree(story.id, runs.worktrees.prepare(card));
-  await runs.previews.start(story.id, card);
+  await runs.integrate('owner', story.id, 'prepare');
   await runs.previews.start('other', card);
   for (let n = 0; n < 400 && [story.id, 'other'].some(id => runs.previews.state(id).status !== 'running'); n++)
     await new Promise(resolve => setTimeout(resolve, 30));
-  const url = runs.previews.state(story.id).url;
+  let url = runs.previews.state(story.id).url;
   const otherUrl = runs.previews.state('other').url;
   assert.equal(runs.previews.state(story.id).status, 'running');
+  await runs.integrate('owner', story.id, 'prepare');
+  for (let n = 0; n < 400 && runs.previews.state(story.id).status === 'starting'; n++)
+    await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(runs.previews.state(story.id).status, 'running');
+  await assert.rejects(fetch(url), 'the previous preview must be stopped');
+  url = runs.previews.state(story.id).url;
+  assert.equal((await fetch(runs.previews.state(story.id).url)).status, 200);
+  assert.equal((await fetch(otherUrl)).status, 200);
   await assert.rejects(runs.integrate('owner', story.id, 'merge', {}), /Explicit approval/);
   assert.equal(workspace.item(story.id, 'owner').status, 'testing');
   assert.equal((await fetch(url)).status, 200);
@@ -583,6 +592,8 @@ test('manual merge retains the worktree and prevents managed merging until expli
   await request(base, 'POST'); await wait(story.id, r => r?.status === 'review');
   const manual = await request(`${base}/manual`, 'POST', {});
   assert.equal(manual.body.worktree.merge_mode, 'manual');
+  assert.equal((await request(`${base}/prepare`, 'POST', {})).status, 409);
+  assert.equal((await request(base)).body.preview.status, 'stopped');
   assert.equal((await request(`${base}/merge`, 'POST', { approved: true })).status, 409);
   const managed = await request(`${base}/managed`, 'POST', {});
   assert.equal(managed.body.worktree.merge_mode, 'managed');

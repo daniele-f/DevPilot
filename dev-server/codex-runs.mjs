@@ -174,6 +174,10 @@ export class CodexRuns {
       else if (action === 'managed') result = { ...card, merge_mode: 'managed', status: 'working', review_head: null, review_base: null };
       else fail(400, 'Unknown integration action.');
       this.saveWorktree(itemId, result);
+      if (action === 'prepare') {
+        await this.previews.stop(itemId);
+        await this.preview(userId, itemId, 'start-preview');
+      }
       if (action === 'merge') {
         await this.previews.stop(itemId);
         const item = this.workspace.item(itemId, userId);

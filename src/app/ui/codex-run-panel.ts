@@ -93,7 +93,7 @@ import { BrainstormThread } from '../core/codex-runs';
                 <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()">Leave branch for manual merge</button>
               </div>
               @if (workspace.status === 'prepared') {
-                <p>Restart its preview and test this version before approving. Source or target changes require preparation and testing again.</p>
+                <p>Preparation starts this card’s preview automatically. Once it is ready, open it and test this version before approving. Source or target changes require preparation and testing again.</p>
                 <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()">I tested this version, approve merge</button>
               }
             }
@@ -377,14 +377,14 @@ export class CodexRunPanel implements OnChanges {
   async workspaceAction(action: CardWorkspaceAction): Promise<void> {
     if (!this.client?.workspaceAction || this.working() || (action === 'start-preview' && this.previewStarting())) return;
     const generation = this.generation;
-    if (action === 'start-preview') this.previewStartPending.set(true);
+    if (action === 'start-preview' || action === 'prepare') this.previewStartPending.set(true);
     const workspace = this.run()?.worktree;
     const approval = action === 'merge' && workspace?.review_head && workspace.review_base
       ? { approved: true, head: workspace.review_head, base: workspace.review_base } : undefined;
     try {
       await this.act(item => this.client!.workspaceAction!(item.id, action, approval), run => this.run.set(run));
     } finally {
-      if (generation === this.generation && !this.destroyed && action === 'start-preview') this.previewStartPending.set(false);
+      if (generation === this.generation && !this.destroyed && (action === 'start-preview' || action === 'prepare')) this.previewStartPending.set(false);
     }
   }
   answerKey(request: CodexRequest, id: string): string { return `${request.id}:${id}`; }
