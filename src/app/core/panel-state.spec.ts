@@ -4,6 +4,7 @@ import { readPanelState, writePanelState, PanelState } from './panel-state';
 const state: PanelState = {
   version: 1, projectId: 'p1', storyId: 'i1', settingsSection: null,
   connectionProjectId: null, activityOpen: true, shortcutsOpen: false,
+  view: 'board', archived: false,
 };
 
 afterEach(() => {
@@ -13,6 +14,21 @@ afterEach(() => {
 });
 
 describe('saved panel state', () => {
+  it.each([
+    { view: 'board' as const, archived: false },
+    { view: 'list' as const, archived: false },
+    { view: 'list' as const, archived: true },
+  ])('round trips the selected view: %j', selection => {
+    writePanelState('u1', { ...state, ...selection });
+    expect(readPanelState('u1')).toEqual({ ...state, ...selection });
+  });
+
+  it('defaults older snapshots to Board without losing saved panels', () => {
+    const { view, archived, ...legacy } = state;
+    localStorage.setItem('devpilot-panels:u1', JSON.stringify(legacy));
+    expect(readPanelState('u1')).toEqual(state);
+  });
+
   it('round trips identifiers and flags separately for each account', () => {
     writePanelState('u1', state);
     expect(readPanelState('u1')).toEqual(state);
@@ -23,7 +39,8 @@ describe('saved panel state', () => {
   });
 
   it.each(['{broken', 'null', '[]', '{"version":2}', JSON.stringify({ ...state, activityOpen: 'false' }),
-    JSON.stringify({ ...state, settingsSection: 'unknown' }), JSON.stringify({ ...state, storyId: {} })])
+    JSON.stringify({ ...state, settingsSection: 'unknown' }), JSON.stringify({ ...state, storyId: {} }),
+    JSON.stringify({ ...state, view: 'unknown' }), JSON.stringify({ ...state, archived: 'false' })])
   ('ignores malformed or unsupported snapshots: %s', raw => {
     localStorage.setItem('devpilot-panels:u1', raw);
     expect(readPanelState('u1')).toBeNull();

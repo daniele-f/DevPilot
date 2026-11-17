@@ -338,6 +338,8 @@ export class App {
         connectionProjectId: this.liveConnectionProject()?.id ?? null,
         activityOpen: this.activityOpen(),
         shortcutsOpen: this.shortcutsOpen(),
+        view: this.view(),
+        archived: this.archived(),
       });
     });
     effect(() => {
@@ -403,6 +405,8 @@ export class App {
       this.accountMenuOpen.set(false);
       this.activityOpen.set(false);
       this.shortcutsOpen.set(false);
+      this.view.set('board');
+      this.archived.set(false);
       this.settingsOpen.set(false);
       this.panel.set(null);
       this.projectForm.set(null);
@@ -497,6 +501,8 @@ export class App {
       if (!current() || this.store.error()) return;
       const story = saved.storyId ? this.store.items().find(item => item.id === saved.storyId) : null;
       if (saved.storyId && !story) return;
+      this.view.set(saved.view);
+      this.archived.set(saved.archived);
       if (story) this.openItem(story);
       if (saved.settingsSection) this.openSettings(saved.settingsSection);
       const connection = this.store.projects().find(project => project.id === saved.connectionProjectId);

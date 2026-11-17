@@ -7,6 +7,8 @@ export interface PanelState {
   connectionProjectId: string | null;
   activityOpen: boolean;
   shortcutsOpen: boolean;
+  view: 'board' | 'list';
+  archived: boolean;
 }
 
 function identifier(value: unknown): value is string | null {
@@ -19,13 +21,18 @@ export function readPanelState(userId: string): PanelState | null {
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
     const state = saved as Record<string, unknown>;
     const section = state['settingsSection'];
+    // Snapshots saved before view restoration default to the normal Board view.
+    const view = state['view'] === undefined ? 'board' : state['view'];
+    const archived = state['archived'] === undefined ? false : state['archived'];
     if (state['version'] !== 1 || !identifier(state['projectId']) || !identifier(state['storyId'])
       || !identifier(state['connectionProjectId']) || typeof state['activityOpen'] !== 'boolean'
       || typeof state['shortcutsOpen'] !== 'boolean'
+      || (view !== 'board' && view !== 'list') || typeof archived !== 'boolean'
       || (section !== null && section !== 'appearance' && section !== 'ai' && section !== 'tool-permissions')) return null;
     return {
       version: 1, projectId: state['projectId'], storyId: state['storyId'], settingsSection: section,
       connectionProjectId: state['connectionProjectId'], activityOpen: state['activityOpen'], shortcutsOpen: state['shortcutsOpen'],
+      view, archived,
     };
   } catch { return null; }
 }

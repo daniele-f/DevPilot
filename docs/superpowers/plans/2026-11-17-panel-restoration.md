@@ -59,3 +59,16 @@ projectId, storyId, settingsSection, connectionProjectId, activityOpen, shortcut
   specification covers failure, Retry, restoration, and subsequent close saving.
 - User checks remain: reload each supported panel, close and reload, navigate an
   explicit link, switch accounts, and retry a temporarily unavailable workspace.
+
+## Follow-up: Board, List, and Archive selection
+
+- [x] Extend regression specifications for selection restoration, tab changes,
+  account isolation, explicit-link priority, invalid values, and older snapshots.
+- [x] Save `view` and `archived` with panels; validate the fields and default older
+  snapshots to Board. Reset the selection on account changes and restore only
+  after saved project/story validation.
+- [x] Run production build, TypeScript spec compilation, and whitespace checks.
+  Build passed with a 665.51 kB initial bundle against the 650 kB warning budget.
+  Frontend specifications remain unrun per project policy.
+- User testing: select Board, List, and Archive in turn and reload each; repeat
+  with a story open, then switch accounts to check selection isolation.

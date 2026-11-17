@@ -18,3 +18,8 @@ fits the approved device-local scope and existing preference storage.
 
 Frontend tests and visual acceptance belong to the user. Builds and static checks
 are permitted.
+
+Follow-up scope: also remember the selected Board, List, or Archive option. Save
+the existing view and archive flag alongside panels, reset them on account change,
+and restore them after project/content validation. Explicit links continue to take
+priority. Older snapshots default to Board and retain their saved panels.

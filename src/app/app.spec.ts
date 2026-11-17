@@ -67,7 +67,28 @@ describe('panel restoration after reload', () => {
   const saved: PanelState = {
     version: 1, projectId: 'p1', storyId: 'i1', settingsSection: null,
     connectionProjectId: null, activityOpen: false, shortcutsOpen: false,
+    view: 'board', archived: false,
   };
+
+  it.each([
+    { view: 'board' as const, archived: false },
+    { view: 'list' as const, archived: false },
+    { view: 'board' as const, archived: true },
+  ])('restores and saves Board, List, and Archive selections: %j', async selection => {
+    writePanelState('u1', { ...saved, ...selection });
+    const { app, fixture } = await setup();
+    expect(app.view()).toBe(selection.view);
+    expect(app.archived()).toBe(selection.archived);
+    app.closeItem();
+    const buttons = fixture.nativeElement.querySelectorAll('.view-tabs button') as NodeListOf<HTMLButtonElement>;
+    for (const [index, expected] of [
+      { view: 'board', archived: false }, { view: 'list', archived: false }, { view: 'list', archived: true },
+    ].entries()) {
+      buttons[index].click();
+      await fixture.whenStable();
+      expect(readPanelState('u1')).toMatchObject(expected);
+    }
+  });
 
   it('restores the saved project and story after loading their current data', async () => {
     writePanelState('u1', { ...saved, projectId: 'p2', storyId: 'i2' });
@@ -128,11 +149,13 @@ describe('panel restoration after reload', () => {
     const original = window.location.href;
     window.history.replaceState(null, '', '?story=10000001');
     try {
-      writePanelState('u1', { ...saved, storyId: null, settingsSection: 'ai', activityOpen: true });
+      writePanelState('u1', { ...saved, storyId: null, settingsSection: 'ai', activityOpen: true, view: 'list', archived: true });
       const { app } = await setup({ items: async () => [{ ...item, card_number: 10000001 }] });
       expect(app.panel()?.item?.card_number).toBe(10000001);
       expect(app.settingsOpen()).toBe(false);
       expect(app.activityOpen()).toBe(false);
+      expect(app.view()).toBe('board');
+      expect(app.archived()).toBe(false);
     } finally { window.history.replaceState(null, '', original); }
   });
 
@@ -149,13 +172,15 @@ describe('panel restoration after reload', () => {
   });
 
   it('clears restored panels on an account change without overwriting the previous account', async () => {
-    writePanelState('u1', saved);
+    writePanelState('u1', { ...saved, view: 'list', archived: true });
     const { app, user, fixture } = await setup();
     user.set({ id: 'u2', email: 'other@example.invalid' });
     await fixture.whenStable();
     expect(app.panel()).toBeNull();
     expect(readPanelState('u1')?.storyId).toBe('i1');
     expect(readPanelState('u2')?.storyId).toBeNull();
+    expect(app.view()).toBe('board');
+    expect(app.archived()).toBe(false);
   });
 
   it('does not overwrite a saved snapshot while workspace loading is pending', async () => {
