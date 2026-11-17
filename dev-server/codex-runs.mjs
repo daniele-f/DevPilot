@@ -123,6 +123,7 @@ export class CodexRuns {
     const card = this.worktree(userId, itemId);
     if (!card) fail(409, 'Start implementation to create a card worktree first.');
     if (action === 'start-preview') {
+      if (card.status === 'merged') fail(409, 'This card workspace has already been merged.');
       this.worktrees.validate(card);
       this.note(userId, itemId, `Starting a preview of ${card.branch}.`);
       await this.previews.start(itemId, card);

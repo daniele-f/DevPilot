@@ -63,6 +63,7 @@ import { BrainstormThread } from '../core/codex-runs';
         @if (run()?.worktree; as workspace) {
           <section class="codex-request" aria-label="Card worktree and preview">
             <h4>Card workspace</h4>
+            @if (workspace.status !== 'merged') {
             <div class="codex-actions">
               @if (previewStarting()) {
                 <span role="status">Starting preview<span class="preview-start-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>
@@ -79,6 +80,7 @@ import { BrainstormThread } from '../core/codex-runs';
             </div>
             @if (run()?.preview?.url) { <p class="muted">{{run()?.preview?.url}}</p> }
             @if (run()?.preview?.error) { <dp-error-notice context="This story’s preview failed." [error]="(run()?.preview?.error) || 'No error explanation was provided.'" /> }
+            }
             @if (workspace.status === 'merged') {
               <p role="status">Approved changes merged into {{workspace.target_branch}}. Final acceptance remains yours.</p>
             } @else if (workspace.merge_mode === 'manual') {
