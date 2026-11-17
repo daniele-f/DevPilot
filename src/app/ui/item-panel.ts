@@ -347,20 +347,23 @@ import { CodexRunPanel } from './codex-run-panel';
                 {{ noteBusy() ? "Adding…" : "Add note" }}
               </button>
               @if (codexPanel(); as panel) {
-                @if (panel.client && current.status === 'testing') {
-                  <button type="button" class="secondary" (click)="requestWork('brainstorm')"
-                    [disabled]="codexBlocked() || !panel.canStart()">Brainstorm</button>
-                }
-                @if (panel.client && (panel.run()?.status !== 'needs_input' || panel.run()?.brainstorm_finished)) {
+                @let showWorkAction = panel.run()?.status !== 'needs_input' || panel.run()?.brainstorm_finished;
+                @if (panel.client && (current.status === 'testing' || showWorkAction)) {
                   <div class="story-work-actions">
-                  @if (panel.brainstorming()) {
-                    <button type="button" class="secondary" (click)="requestWork('implementation')"
-                      [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at">Start working on this</button>
-                  }
-                  <button type="button" class="primary" (click)="requestWork()"
-                    [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at || current.status === 'done'">
-                    {{panel.working() ? 'Starting?' : panel.brainstorming() ? 'Brainstorm' : panel.run() ? 'Continue work on this story' : 'Work on this story'}}
-                  </button>
+                    @if (current.status === 'testing') {
+                      <button type="button" class="secondary" (click)="requestWork('brainstorm')"
+                        [disabled]="codexBlocked() || !panel.canStart()">Brainstorm</button>
+                    }
+                    @if (showWorkAction) {
+                      @if (panel.brainstorming()) {
+                        <button type="button" class="secondary" (click)="requestWork('implementation')"
+                          [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at">Start working on this</button>
+                      }
+                      <button type="button" class="primary" (click)="requestWork()"
+                        [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at || current.status === 'done'">
+                        {{panel.working() ? 'Starting?' : panel.brainstorming() ? 'Brainstorm' : panel.run() ? 'Continue work on this story' : 'Work on this story'}}
+                      </button>
+                    }
                   </div>
                 }
               }
