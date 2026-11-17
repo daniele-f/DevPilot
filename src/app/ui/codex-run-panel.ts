@@ -18,9 +18,6 @@ import { BrainstormThread } from '../core/codex-runs';
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
         <header><h3 id="codex-work-heading">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
-        @if (item().status === 'done') {
-          <p class="muted" role="status">This story is Done. Move it to Ready for Review or another active lane to message Codex.</p>
-        }
         @if (client.cardPermissions && loaded() && !permissions()) {
           <p class="muted" role="status">Restart DevPilot to enable tool-permission settings. You can still respond to this story below.</p>
         }
@@ -150,6 +147,9 @@ import { BrainstormThread } from '../core/codex-runs';
             </div>
               <span class="quick-accept-field"><textarea dpQuickAccept (quickAccept)="followup.trim() && start()" id="codex-followup" dpTextareaFit rows="3" maxlength="10000" [(ngModel)]="followup"
                 [disabled]="working()" [placeholder]="replyPlaceholder()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
+            @if (item().status === 'done' && followup.length > 0) {
+              <p class="error done-story-warning" role="status">This story is Done. Move it to <a href="#item-status" (click)="$event.preventDefault(); statusRequested.emit()">another Status</a> to continue.</p>
+            }
             <button type="button" [class.primary]="!!followup.trim()" [class.secondary]="!followup.trim()" (click)="start()"
               [disabled]="!followup.trim() || !canStart()">Send reply</button>
             @if (brainstorming()) {
@@ -199,6 +199,9 @@ import { BrainstormThread } from '../core/codex-runs';
           @if (run() && run()?.status !== 'needs_input') {
             <label>Follow-up for Codex <span class="muted">optional</span><span class="quick-accept-field"><textarea dpQuickAccept (quickAccept)="start()" dpTextareaFit rows="2" maxlength="10000" [(ngModel)]="followup" [disabled]="working()" placeholder="Answer its question or describe the next change"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label>
           }
+          @if (item().status === 'done' && followup.length > 0) {
+            <p class="error done-story-warning" role="status">This story is Done. Move it to <a href="#item-status" (click)="$event.preventDefault(); statusRequested.emit()">another Status</a> to continue.</p>
+          }
           @if (blocked()) { <p class="muted">Save your story edits and post any unfinished note before starting Codex.</p> }
           <div class="story-work-actions">
           @if (brainstorming()) {
@@ -214,6 +217,7 @@ import { BrainstormThread } from '../core/codex-runs';
     }
   `,
   styles: `
+    .done-story-warning a { color: inherit; text-decoration: underline; }
     .preview-start-dots > span {
       display: inline-block;
       animation: preview-start-dot 1.2s ease-in-out infinite;
@@ -256,6 +260,7 @@ export class CodexRunPanel implements OnChanges {
   }
   readonly item = input.required<Item>();
   readonly toolPermissionsSettings = output<void>();
+  readonly statusRequested = output<void>();
   readonly toolPermissionsSettingsUrl = computed(() => '?settings-project=' + encodeURIComponent(this.item().project_id) + '#settings-tool-permissions');
   readonly blocked = input(false);
   readonly composer = input(false);

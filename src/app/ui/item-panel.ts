@@ -7,6 +7,7 @@ import { NoteDrafts } from '../core/note-drafts';
 import { TimelinePreferences } from '../core/timeline-preferences';
 import {
   Component,
+  ChangeDetectorRef,
   OnInit,
   OnChanges,
   SimpleChanges,
@@ -80,7 +81,7 @@ import { CodexRunPanel } from './codex-run-panel';
             <dp-codex-status-pill [status]="run.status" />
           }
         }</div>
-        <div class="card-header-title" [class.card-header-title-visible]="headerTitleVisible()" aria-hidden="true">
+        <div #headerTitle class="card-header-title" [class.card-header-title-visible]="headerTitleVisible()" aria-hidden="true">
           <div><span>{{draft.title}}</span></div>
         </div></div><div class="sheet-header-actions">
         <button
@@ -145,7 +146,7 @@ import { CodexRunPanel } from './codex-run-panel';
           <div class="item-fields">
             <label
               >Status<select
-                name="status"
+                #statusSelect id="item-status" name="status"
                 [(ngModel)]="draft.status" (ngModelChange)="saveFields(['status'])"
                 [disabled]="busy() || saving() || !!codexPanel()?.working()"
               >
@@ -236,7 +237,7 @@ import { CodexRunPanel } from './codex-run-panel';
           @if (codexPanel()?.client) {
             <hr class="story-section-separator" />
           }
-          <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (toolPermissionsSettings)="requestClose('tool-permissions')" />
+          <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (statusRequested)="openStatusSelector()" (toolPermissionsSettings)="requestClose('tool-permissions')" />
           <section class="notes">
             <div class="notes-heading">
             <h3>
@@ -359,7 +360,8 @@ import { CodexRunPanel } from './codex-run-panel';
                 maxlength="10000"
                 [(ngModel)]="noteBody"
                 [disabled]="noteBusy() || !!codexPanel()?.working()"
-              ></textarea><span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span></div><button
+              ></textarea><span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span></div>
+              <button
                 class="primary note-add"
                 [disabled]="
                   noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || !noteBody.trim()
@@ -502,6 +504,38 @@ export class ItemPanel implements OnInit, OnChanges {
     finally { this.saving.set(false); }
   }
   retrySave(): void { void this.saveFields(this.retryFields); }
+  readonly statusSelect = viewChild<ElementRef<HTMLSelectElement>>('statusSelect');
+  private readonly headerTitle = viewChild<ElementRef<HTMLElement>>('headerTitle');
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  openStatusSelector(): void {
+    const select = this.statusSelect()?.nativeElement;
+    if (!select || select.disabled) return;
+    this.stopAutoScroll();
+    const root = this.scrollArea()?.nativeElement;
+    // Settle the expanding header before the native popup snapshots its anchor.
+    // Keep this synchronous: showPicker requires the link's user activation.
+    root?.scrollTo({ top: 0, behavior: 'instant' });
+    this.headerTitleVisible.set(false);
+    this.changeDetector.detectChanges();
+    const header = this.headerTitle()?.nativeElement;
+    if (header) {
+      void header.offsetHeight;
+      for (const animation of header.getAnimations()) animation.finish();
+    }
+    select.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const title = this.titleRow()?.nativeElement;
+    if (root && title) {
+      this.headerTitleVisible.set(title.getBoundingClientRect().bottom <= root.getBoundingClientRect().top);
+      this.changeDetector.detectChanges();
+      if (header) {
+        void header.offsetHeight;
+        for (const animation of header.getAnimations()) animation.finish();
+      }
+    }
+    select.focus({ preventScroll: true });
+    // Native picker support varies; focus leaves the selector usable everywhere.
+    try { select.showPicker?.(); } catch { /* The browser may restrict native pickers. */ }
+  }
   async requestWork(mode?: 'implementation' | 'brainstorm'): Promise<void> {
     const panel = this.codexPanel();
     if (!panel || this.codexBlocked()) return;
