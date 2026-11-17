@@ -1558,12 +1558,6 @@
     flex-wrap: wrap;
     gap: 12px;
   }
-  .notes-controls .text-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 13px;
-  }
   .notes-activity-toggle {
     flex-direction: row;
     align-items: center;
@@ -1602,6 +1596,10 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 10px;
+  }
+  .notes .note-composer-top {
+    margin-top: 0;
+    margin-bottom: 20px;
   }
   .notes textarea {
     font-size: 15px;
