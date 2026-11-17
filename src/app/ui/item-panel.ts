@@ -4,6 +4,7 @@ import { CodexStatusPill } from './codex-status-pill';
 import { ConfirmationDialog } from './confirmation-dialog';
 import { ConfirmationOptions } from './confirmation-options';
 import { NoteDrafts } from '../core/note-drafts';
+import { TimelinePreferences } from '../core/timeline-preferences';
 import {
   Component,
   OnInit,
@@ -243,13 +244,13 @@ import { CodexRunPanel } from './codex-run-panel';
               <span class="count">{{ notes().length }}</span>
             </h3>
             <div class="notes-controls">
-              <button type="button" class="icon-button" (click)="newestFirst.set(!newestFirst())"
+              <button type="button" class="icon-button" (click)="timelinePreferences.toggleOrder()"
                 [attr.title]="newestFirst() ? 'Newest first · Switch to oldest first' : 'Oldest first · Switch to newest first'"
                 [attr.aria-label]="newestFirst() ? 'Order: newest first. Switch to oldest first' : 'Order: oldest first. Switch to newest first'">
                 <dp-icon [name]="newestFirst() ? 'sort-descending' : 'sort-ascending'" />
               </button>
               <label class="notes-activity-toggle">
-                <input type="checkbox" [checked]="showActivities()" (change)="showActivities.set($any($event.target).checked)" />
+                <input type="checkbox" [checked]="showActivities()" (change)="timelinePreferences.setShowActivities($any($event.target).checked)" />
                 Show activities
               </label>
             </div>
@@ -529,8 +530,9 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly activity = signal<Activity[]>([]);
   readonly activityError = signal("");
   readonly activityRemoving = signal<string | null>(null);
-  readonly newestFirst = signal(false);
-  readonly showActivities = signal(true);
+  readonly timelinePreferences = inject(TimelinePreferences);
+  readonly newestFirst = this.timelinePreferences.newestFirst;
+  readonly showActivities = this.timelinePreferences.showActivities;
   readonly timeline = computed(() => {
     const entries = storyTimeline(this.notes(), this.showActivities() ? this.activity() : []);
     return this.newestFirst() ? entries.reverse() : entries;
