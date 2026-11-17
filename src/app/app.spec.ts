@@ -720,14 +720,14 @@ describe("workspace session lifecycle", () => {
     app.openItem(item);
     await fixture.whenStable();
     const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
-    expect(fixture.nativeElement.textContent).not.toContain("Confirm description");
+    expect(fixture.nativeElement.querySelector(".description-actions")).toBeNull();
     expect(fixture.nativeElement.querySelector(".item-timestamp")).toBeNull();
     expect(fixture.nativeElement.querySelector(".acceptance-section").open).toBe(false);
     const description = fixture.nativeElement.querySelector('[name="description"]') as HTMLTextAreaElement;
     description.value = "Unconfirmed description";
     description.dispatchEvent(new Event("input"));
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain("Confirm description");
+    expect(fixture.nativeElement.querySelector(".description-actions button").textContent.trim()).toBe("Save");
     panel.draft.priority = "high";
     await panel.saveFields(["priority"]);
     await fixture.whenStable();

@@ -140,6 +140,7 @@ export class App {
   readonly codexByItem = computed(() => new Map(this.codexRuns().map(run => [run.item.id, run])));
   codexWorking(id: string): boolean { return ['starting', 'running'].includes(this.codexByItem().get(id)?.status ?? ''); }
   codexWaiting(id: string): boolean { return ['waiting', 'needs_input'].includes(this.codexByItem().get(id)?.status ?? ''); }
+  previewReady(id: string): boolean { return this.codexByItem().get(id)?.preview?.status === 'running'; }
   async openCodexAttention(run: CodexOverview): Promise<void> {
     if (this.attentionOpening() || this.store.busy()) return;
     this.attentionOpening.set(true);
