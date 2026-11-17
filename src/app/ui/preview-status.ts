@@ -32,11 +32,11 @@ import { DOCUMENT } from '@angular/common';
     .preview-status { position: fixed; inset: auto; top: max(8px, env(safe-area-inset-top)); left: 50%;
       transform: translateX(-50%); z-index: 2147483647; margin: 0; padding: 0;
       width: max-content; max-width: calc(100vw - 16px); border: 0; border-radius: 999px;
-      background: var(--panel); color: var(--text); box-shadow: 0 2px 12px #0003; overflow: visible; }
+      background: var(--panel); color: var(--text); box-shadow: var(--shadow-compact); overflow: visible; }
     .preview-status.at-bottom { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); }
     .preview-status.needs-attention { border: 2px solid var(--accent); border-radius: 14px;
       top: max(var(--workspace-top, 8px), env(safe-area-inset-top)); overflow: auto;
-      background: var(--panel); color: var(--text); box-shadow: 0 4px 20px #0004; }
+      background: var(--panel); color: var(--text); box-shadow: var(--shadow-compact); }
     .approval-notice { display: grid; grid-template-columns: 32px minmax(0, 1fr);
       align-items: center; gap: 12px; padding: 14px 20px; }
     .approval-icon { display: grid; place-items: center; flex: 0 0 32px; height: 32px;

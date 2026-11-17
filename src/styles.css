@@ -22,7 +22,12 @@
     --accent-ink: #182413;
     --hover: #24262b;
     --error: #ff9c9c;
-    --shadow: 0 16px 60px #0005;
+    /* Shared elevation: restrained halos, with borders defining surface edges. */
+    --shadow: 0 12px 24px rgb(0 0 0 / 65%), 0 2px 6px rgb(0 0 0 / 40%);
+    --shadow-compact: 0 6px 14px rgb(0 0 0 / 55%), 0 1px 4px rgb(0 0 0 / 30%);
+    --shadow-drawer: -12px 0 24px rgb(0 0 0 / 65%), -2px 0 6px rgb(0 0 0 / 40%);
+    --shadow-subtle: 0 2px 6px rgb(0 0 0 / 22%);
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 12%);
     font-family:
       Inter,
       -apple-system,
@@ -52,7 +57,11 @@
     --accent-ink: #fff;
     --hover: #e6eaf0;
     --error: #b32735;
-    --shadow: 0 16px 60px #19243620;
+    --shadow: 0 12px 24px rgb(25 36 54 / 50%), 0 2px 6px rgb(25 36 54 / 30%);
+    --shadow-compact: 0 6px 14px #19243624;
+    --shadow-drawer: -12px 0 24px rgb(25 36 54 / 50%), -2px 0 6px rgb(25 36 54 / 30%);
+    --shadow-subtle: 0 2px 6px #19243614;
+    --shadow-card: 0 1px 2px #1924360a;
   }
   * {
     box-sizing: border-box;
@@ -496,7 +505,7 @@
   .account-identity small { color: var(--dim); font-size: 11px; }
   .account-chevrons { display: grid; gap: 0; margin-left: auto; }
   .account-chevrons dp-icon { width: 14px; height: 12px; }
-  .account-menu { position: absolute; bottom: calc(100% + 8px); left: 0; width: 100%; max-width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 12px 36px #0004; z-index: 30; }
+  .account-menu { position: absolute; bottom: calc(100% + 8px); left: 0; width: 100%; max-width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow-compact); z-index: 30; }
   .account-menu button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 12px 10px; border-radius: 7px; font-size: 13px; }
   .account-menu button:hover { background: var(--hover); }
   .account-menu button[aria-disabled="true"] { color: var(--dim); cursor: default; }
@@ -920,7 +929,7 @@
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 8px;
-    box-shadow: 0 2px 3px #00000008;
+    box-shadow: var(--shadow-card);
   }
   .item-card:hover {
     border-color: color-mix(in srgb, var(--muted) 50%, var(--border));
@@ -1309,7 +1318,7 @@
     border-left: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    box-shadow: var(--shadow);
+    box-shadow: var(--shadow-drawer);
   }
   .item-sheet.item-sheet-fullscreen {
     inset: 2.5vh 2.5vw;
@@ -1855,7 +1864,7 @@
     border-radius: 7px;
     padding: 14px 16px;
     font-size: 14px;
-    box-shadow: 0 3px 10px #0001;
+    box-shadow: var(--shadow-subtle);
   }
   .preview-card dp-icon {
     margin-left: auto;
@@ -2444,7 +2453,7 @@
 .codex-work-waiting { color: var(--text); font-weight: 600; }
 .item-card.codex-card-working, .list-row.codex-card-working { border: 2px solid var(--accent); }
 .item-card.codex-card-waiting, .list-row.codex-card-waiting { border: 2px solid var(--ai-author); }
-.codex-attention-toast { position: fixed; z-index: 45; top: 1rem; left: 50%; transform: translateX(-50%); width: min(36rem, calc(100vw - 2rem)); max-height: 35vh; overflow-y: auto; padding: .85rem 1rem; border: 2px solid var(--ai-author); border-radius: 12px; background: var(--raised); color: var(--text); box-shadow: 0 8px 30px #0004; }
+.codex-attention-toast { position: fixed; z-index: 45; top: 1rem; left: 50%; transform: translateX(-50%); width: min(36rem, calc(100vw - 2rem)); max-height: 35vh; overflow-y: auto; padding: .85rem 1rem; border: 2px solid var(--ai-author); border-radius: 12px; background: var(--raised); color: var(--text); box-shadow: var(--shadow-compact); }
 .codex-attention-row { display: flex; align-items: center; justify-content: space-between; gap: .85rem; }
 .codex-attention-row + .codex-attention-row { border-top: 1px solid var(--border); margin-top: .75rem; padding-top: .75rem; }
 .codex-attention-row > span { overflow-wrap: anywhere; min-width: 0; }

@@ -31,7 +31,7 @@ import { PREVIEW_CONTEXT } from '../core/preview-context';
     summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .preview-details { position: absolute; right: 0; top: calc(100% + 10px); z-index: 12;
       width: 280px; max-width: calc(100vw - 32px); padding: 16px; border: 1px solid var(--border);
-      border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 0 8px 24px #0003; }
+      border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: var(--shadow-compact); }
     p { margin: 0 0 12px; font-size: 14px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
     a { color: var(--text); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
     @media (max-width: 760px) { .preview-details { position: fixed; left: 16px; right: 16px; top: 64px; width: auto; } }
