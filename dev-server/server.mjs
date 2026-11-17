@@ -11,6 +11,7 @@ import { workspaceIdentity } from "./workspace-identity.mjs";
 import { LocalOAuth } from "./oauth.mjs";
 import { LocalSessions, REMEMBERED_SESSION_SECONDS } from "./sessions.mjs";
 import { CodexRuns } from "./codex-runs.mjs";
+import { previewWorkspaceMutation, previewIntegrationRequest } from './preview-guard.mjs';
 
 async function body(request, limit = 256000) {
   if (!request.headers["content-type"]?.startsWith("application/json"))
@@ -82,8 +83,8 @@ export async function startLocalServer({
     );
   }
   // Preview content remains in its snapshot; authentication follows the live workspace.
-  const authDb = sessionDatabasePath ? new DatabaseSync(sessionDatabasePath, { timeout: 5000 }) : db;
-  const sessions = new LocalSessions(authDb);
+  const authDb = sessionDatabasePath ? new DatabaseSync(sessionDatabasePath, { timeout: 5000, readOnly: true }) : db;
+  const sessions = new LocalSessions(authDb, { readOnly: !!sessionDatabasePath });
   const workspace = new Workspace(db);
   const codex = new CodexRuns(db, workspace, codexCommand, { browserOrigin });
   const streams = new Set();
@@ -123,11 +124,18 @@ export async function startLocalServer({
         } catch {
           fail(403, "Local requests only.");
         }
-        const phoneRequest = browserOrigin && request.headers.origin === browserOrigin && path.startsWith("/api/");
-        if (!phoneRequest && !["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname))
-          fail(403, "Local requests only.");
+        // Cookies are shared across ports. A localhost preview is a different
+        // origin and must never be trusted merely because its hostname is local.
+        const apiOrigin = `http://${request.headers.host}`;
+        const frontendOrigin = browserOrigin || 'http://127.0.0.1:4200';
+        if (origin.origin !== apiOrigin && !(origin.origin === frontendOrigin && path.startsWith('/api/')))
+          fail(403, "This workspace does not allow requests from that origin.");
       }
       const method = request.method;
+      if ((previewContext || sessionDatabasePath) && previewIntegrationRequest(path))
+        fail(403, 'Integrations are disabled in previews. Use the main workspace.');
+      if (sessionDatabasePath && method !== 'GET' && path.startsWith('/api/auth/'))
+        fail(403, 'Sign in or out in the main workspace. Preview authentication is read-only.');
       if (path.startsWith("/.well-known/") || ["/authorize", "/token", "/register", "/revoke", "/oauth/consent"].includes(path)) {
         oauthRouter ??= oauth.router();
         oauthRouter(request, response);
@@ -253,6 +261,10 @@ export async function startLocalServer({
         result = null;
       } else {
         if (!userId) fail(401, "Sign in to use the local workspace.");
+        // Snapshot configuration includes real repository paths and Codex uses
+        // the user's machine-wide integrations. Never execute it from previews.
+        if ((previewContext || sessionDatabasePath) && previewWorkspaceMutation(method, path))
+          fail(403, 'Agent and workspace actions are disabled in previews. Use the main workspace.');
         if (path === '/api/preview-context' && method === 'GET') result = previewContext;
         else if (path === '/api/preview-status' && method === 'GET') {
           // Read the live workspace, never the preview snapshot. Do not create a
