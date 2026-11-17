@@ -647,8 +647,33 @@ export class ItemPanel implements OnInit, OnChanges {
       this.stopAutoScroll();
     }
   }
+  private lockForScrollDelta(delta: number, target: EventTarget | null): void {
+    const root = this.scrollArea()?.nativeElement;
+    if (!root || !delta || root.scrollHeight <= root.clientHeight + 2) return;
+    // A nested scroller gets first use of the gesture until it reaches its edge.
+    let element = target instanceof HTMLElement ? target : null;
+    while (element && element !== root) {
+      if (element.scrollHeight > element.clientHeight + 2
+        && /^(auto|scroll)$/.test(getComputedStyle(element).overflowY)) {
+        const canConsume = delta < 0 ? element.scrollTop > 1
+          : element.scrollTop + element.clientHeight < element.scrollHeight - 1;
+        if (canConsume) return;
+      }
+      element = element.parentElement;
+    }
+    const direction = delta < 0 && root.scrollTop <= 1 ? 'top'
+      : delta > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 1 ? 'bottom' : null;
+    if (direction && this.autoScroll() !== direction) {
+      this.cancelScrollAnimation();
+      this.autoScroll.set(direction);
+      this.followScrollEdge();
+    }
+  }
   onScrollWheel(event: WheelEvent): void {
+    if (event.ctrlKey || event.defaultPrevented || !event.deltaY
+      || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
     this.unlockForScrollDelta(event.deltaY);
+    this.lockForScrollDelta(event.deltaY, event.target);
     const target = event.target;
     const root = this.scrollArea()?.nativeElement;
     if (!root || !(target instanceof HTMLTextAreaElement)
@@ -664,7 +689,6 @@ export class ItemPanel implements OnInit, OnChanges {
     // Native wheel gestures can stay latched to the textarea at its boundary.
     // Apply this event to the panel directly, cancelling native chaining to avoid double scrolling.
     event.preventDefault();
-    this.stopAutoScroll();
     const lineHeight = Number.parseFloat(getComputedStyle(target).lineHeight) || 20;
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? lineHeight
       : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? root.clientHeight : 1;
@@ -675,7 +699,11 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   onScrollTouchMove(event: TouchEvent): void {
     const y = event.touches[0]?.clientY ?? null;
-    if (y !== null && this.scrollTouchY !== null) this.unlockForScrollDelta(this.scrollTouchY - y);
+    if (y !== null && this.scrollTouchY !== null && !event.defaultPrevented) {
+      const delta = this.scrollTouchY - y;
+      this.unlockForScrollDelta(delta);
+      this.lockForScrollDelta(delta, event.target);
+    }
     this.scrollTouchY = y;
   }
   onScrollPointerDown(event: PointerEvent): void {
@@ -694,11 +722,13 @@ export class ItemPanel implements OnInit, OnChanges {
     if (inScrollbar) this.stopAutoScroll();
   }
   onScrollKeyDown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     if (!['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return;
     const target = event.target;
     if (target instanceof HTMLElement && target.closest('input, textarea, select, button, [contenteditable]')) return;
     const upward = ['ArrowUp', 'PageUp', 'Home'].includes(event.key) || (event.key === ' ' && event.shiftKey);
     this.unlockForScrollDelta(upward ? -1 : 1);
+    this.lockForScrollDelta(upward ? -1 : 1, event.target);
   }
   private followScrollEdge(): void {
     const root = this.scrollArea()?.nativeElement;
