@@ -131,11 +131,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
                   }}
                   ·
                   {{
-                    connection.revoked_at
-                      ? "Revoked"
-                      : connection.last_used_at
-                        ? "Used"
-                        : "Not used yet"
+                    connection.last_used_at ? "Used" : "Not used yet"
                   }}</span
                 >
                 @if (connection.last_used_at) {
@@ -145,7 +141,6 @@ import { CodexConnectionSetup } from './codex-connection-setup';
                   >
                 }
               </div>
-              @if (!connection.revoked_at) {
                 <button
                   class="text-button revoke-button"
                   type="button"
@@ -154,11 +149,10 @@ import { CodexConnectionSetup } from './codex-connection-setup';
                 >
                   Revoke
                 </button>
-              }
             </article>
           }
           @if (!loading() && connections().length === 0) {
-            <p class="muted">No connections have been authorized for this project yet. Follow the setup steps above to give Codex read-only or edit access.</p>
+            <p class="muted">No active connections</p>
           }
         </section>
       </div>

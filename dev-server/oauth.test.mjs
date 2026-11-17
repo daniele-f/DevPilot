@@ -188,8 +188,7 @@ test("OAuth browser consent, PKCE, resource binding, refresh rotation and projec
     assert.equal((await post("/token", refresh)).status, 400);
     assert.equal((await mcp(next.access_token, "tools/list")).status, 401, "Refresh replay revokes the surviving token family");
     const grants = await api(`/projects/${project.id}/connections`);
-    assert.equal(grants.length, 1);
-    await api(`/projects/${project.id}/connections/${grants[0].id}`, "DELETE");
+    assert.equal(grants.length, 0, "Refresh replay permanently removes the connection");
     assert.equal((await mcp(next.access_token, "tools/list")).status, 401);
     assert.equal((await post("/token", { ...refresh, refresh_token: next.refresh_token })).status, 400);
   } finally { await server.close(); }

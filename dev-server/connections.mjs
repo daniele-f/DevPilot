@@ -51,11 +51,7 @@ export class Connections {
       .prepare("select id from ai_connections where id=? and project_id=?")
       .get(id, projectId);
     if (!connection) fail(404, "Connection not found.");
-    this.db
-      .prepare(
-        "update ai_connections set revoked_at=coalesce(revoked_at,?) where id=?",
-      )
-      .run(new Date().toISOString(), id);
+    this.db.prepare("delete from ai_connections where id=?").run(id);
     return null;
   }
   authorize(header) {
