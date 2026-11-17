@@ -5,6 +5,7 @@ import type { ActivityGroup } from './ui/activity-drawer';
 import { QuickAccept } from "./ui/quick-accept";
 import { ConfirmationOptions } from './ui/confirmation-options';
 import { NoteDrafts } from './core/note-drafts';
+import { readPanelState, writePanelState } from './core/panel-state';
 import { BoardKeyboard } from './ui/board-keyboard';
 import { Component, HostListener, Injector, afterNextRender, computed, effect, inject, signal, viewChild } from "@angular/core";
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
@@ -202,7 +203,8 @@ export class App {
   readonly settingsOpen = signal(false);
   readonly settingsSection = signal<SettingsSection>('appearance');
   readonly settingsInitialSection = signal<SettingsSection>('appearance');
-  private handledSettingsLink = false;
+  private readonly panelsReadyFor = signal<string | null>(null);
+  private workspaceLoadVersion = 0;
   private projectScroll = { x: 0, y: 0, content: 0 };
   private wasSidebarCollapsed = false;
   private projectScrollElements: { element: HTMLElement; top: number; left: number }[] = [];
@@ -240,13 +242,13 @@ export class App {
     this.closeAccountMenu();
     this.shortcutsOpen.set(true);
   }
-  async openToolPermissionsSettings(projectId: string): Promise<void> {
+  async openToolPermissionsSettings(projectId: string, current: () => boolean = () => true): Promise<void> {
     if (!this.store.projects().some(project => project.id === projectId)) return;
     const userId = this.accountId();
     this.panel.set(null);
     this.activityOpen.set(false);
     if (this.store.projectId() !== projectId) await this.selectProject(projectId);
-    if (userId !== this.accountId() || this.store.projectId() !== projectId) return;
+    if (!current() || userId !== this.accountId() || this.store.projectId() !== projectId) return;
     this.openSettings('tool-permissions');
   }
   openSettings(section: SettingsSection = 'appearance'): void {
@@ -326,13 +328,17 @@ export class App {
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
     effect(() => {
-      if (!this.accountId() || this.store.loading() || this.handledSettingsLink) return;
-      const location = new URL(window.location.href);
-      if (location.hash !== '#settings-tool-permissions') return;
-      const projectId = location.searchParams.get('settings-project');
-      if (!projectId || !this.store.projects().some(project => project.id === projectId)) return;
-      this.handledSettingsLink = true;
-      void this.openToolPermissionsSettings(projectId);
+      const userId = this.accountId();
+      if (!userId || this.panelsReadyFor() !== userId || this.store.loading() || this.store.error()) return;
+      writePanelState(userId, {
+        version: 1,
+        projectId: this.store.projectId(),
+        storyId: this.openPanelRemoved() ? null : this.panel()?.item?.id ?? null,
+        settingsSection: this.settingsOpen() ? this.settingsSection() : null,
+        connectionProjectId: this.liveConnectionProject()?.id ?? null,
+        activityOpen: this.activityOpen(),
+        shortcutsOpen: this.shortcutsOpen(),
+      });
     });
     effect(() => {
       const project = this.store.project();
@@ -393,7 +399,10 @@ export class App {
     });
     effect(onCleanup => {
       const id = this.accountId();
+      this.panelsReadyFor.set(null);
       this.accountMenuOpen.set(false);
+      this.activityOpen.set(false);
+      this.shortcutsOpen.set(false);
       this.settingsOpen.set(false);
       this.panel.set(null);
       this.projectForm.set(null);
@@ -401,9 +410,8 @@ export class App {
       this.search.set("");
       this.error.set("");
       if (id) {
-        let current = true;
-        onCleanup(() => { current = false; });
-        void this.store.load(id).then(() => this.openLinkedStory(() => current && this.accountId() === id));
+        onCleanup(() => { this.workspaceLoadVersion++; });
+        void this.loadWorkspace();
       }
       else this.store.reset();
     });
@@ -459,6 +467,46 @@ export class App {
     this.search.set("");
     this.error.set("");
     await this.store.selectProject(id);
+  }
+  async loadWorkspace(): Promise<void> {
+    const userId = this.accountId();
+    const version = ++this.workspaceLoadVersion;
+    this.panelsReadyFor.set(null);
+    if (!userId) return;
+    await this.store.load(userId);
+    await this.restorePanels(userId, () => this.accountId() === userId && version === this.workspaceLoadVersion);
+  }
+  private async restorePanels(userId: string, current: () => boolean): Promise<void> {
+    if (!current() || this.store.error()) return;
+    try {
+      const location = new URL(window.location.href);
+      // Explicit destinations always win over saved device-local navigation.
+      if (location.hash === '#settings-tool-permissions') {
+        const projectId = location.searchParams.get('settings-project');
+        if (projectId) await this.openToolPermissionsSettings(projectId, current);
+        return;
+      }
+      if (location.searchParams.has('story')) {
+        await this.openLinkedStory(current);
+        return;
+      }
+      const saved = readPanelState(userId);
+      if (!saved) return;
+      if (saved.projectId && !this.store.projects().some(project => project.id === saved.projectId)) return;
+      if (saved.projectId && saved.projectId !== this.store.projectId()) await this.selectProject(saved.projectId);
+      if (!current() || this.store.error()) return;
+      const story = saved.storyId ? this.store.items().find(item => item.id === saved.storyId) : null;
+      if (saved.storyId && !story) return;
+      if (story) this.openItem(story);
+      if (saved.settingsSection) this.openSettings(saved.settingsSection);
+      const connection = this.store.projects().find(project => project.id === saved.connectionProjectId);
+      if (connection) this.connectionProject.set(connection);
+      this.activityOpen.set(saved.activityOpen);
+      this.shortcutsOpen.set(saved.shortcutsOpen);
+    } finally {
+      // Keep startup resets and stale account loads from overwriting saved state.
+      if (current() && !this.store.error()) this.panelsReadyFor.set(userId);
+    }
   }
   private async openLinkedStory(current: () => boolean): Promise<void> {
     const number = new URL(document.location.href).searchParams.get('story');

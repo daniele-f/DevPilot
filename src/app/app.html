@@ -162,7 +162,7 @@
       </div>
       } @if(store.error()){
       <div class="error-banner">
-        <dp-error-notice [error]="store.error()" /><button class="secondary" (click)="store.load(auth.user()!.id)">
+        <dp-error-notice [error]="store.error()" /><button class="secondary" (click)="loadWorkspace()">
           Retry
         </button>
       </div>

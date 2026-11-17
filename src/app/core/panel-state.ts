@@ -1,0 +1,36 @@
+/** Device-local navigation only. Draft values and confirmation dialogs are never saved. */
+export interface PanelState {
+  version: 1;
+  projectId: string | null;
+  storyId: string | null;
+  settingsSection: 'appearance' | 'ai' | 'tool-permissions' | null;
+  connectionProjectId: string | null;
+  activityOpen: boolean;
+  shortcutsOpen: boolean;
+}
+
+function identifier(value: unknown): value is string | null {
+  return value === null || (typeof value === 'string' && value.length > 0);
+}
+
+export function readPanelState(userId: string): PanelState | null {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(`devpilot-panels:${encodeURIComponent(userId)}`) ?? 'null');
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
+    const state = saved as Record<string, unknown>;
+    const section = state['settingsSection'];
+    if (state['version'] !== 1 || !identifier(state['projectId']) || !identifier(state['storyId'])
+      || !identifier(state['connectionProjectId']) || typeof state['activityOpen'] !== 'boolean'
+      || typeof state['shortcutsOpen'] !== 'boolean'
+      || (section !== null && section !== 'appearance' && section !== 'ai' && section !== 'tool-permissions')) return null;
+    return {
+      version: 1, projectId: state['projectId'], storyId: state['storyId'], settingsSection: section,
+      connectionProjectId: state['connectionProjectId'], activityOpen: state['activityOpen'], shortcutsOpen: state['shortcutsOpen'],
+    };
+  } catch { return null; }
+}
+
+export function writePanelState(userId: string, state: PanelState): void {
+  try { localStorage.setItem(`devpilot-panels:${encodeURIComponent(userId)}`, JSON.stringify(state)); }
+  catch { /* Storage may be disabled or full; navigation must still work. */ }
+}
