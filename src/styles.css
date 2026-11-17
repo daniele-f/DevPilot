@@ -1573,6 +1573,12 @@
     min-height: 32px;
     padding: 6px 12px;
   }
+  .notes .note-add:disabled {
+    background: var(--panel);
+    color: var(--muted);
+    border-color: var(--border);
+    opacity: 1;
+  }
   .note {
     margin-bottom: 19px;
     border-left: 2px solid var(--border);
