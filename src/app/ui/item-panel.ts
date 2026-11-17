@@ -23,7 +23,7 @@ import {
   ElementRef,
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
-import { DatePipe, TitleCasePipe } from "@angular/common";
+import { DatePipe, TitleCasePipe, NgTemplateOutlet } from "@angular/common";
 import { A11yModule } from "@angular/cdk/a11y";
 import { TextareaFit } from "./textarea-fit";
 import { CardScrollState } from './card-scroll-state';
@@ -48,7 +48,7 @@ import { storyTimeline, activityAuthor, activityAction } from "../core/activity"
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
+  imports: [ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
   template: `
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -237,10 +237,23 @@ import { CodexRunPanel } from './codex-run-panel';
           }
           <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (toolPermissionsSettings)="requestClose('tool-permissions')" />
           <section class="notes">
+            <div class="notes-heading">
             <h3>
               <dp-icon name="note" /> Notes & activity
               <span class="count">{{ notes().length }}</span>
             </h3>
+            <div class="notes-controls">
+              <button type="button" class="icon-button" (click)="newestFirst.set(!newestFirst())"
+                [attr.title]="newestFirst() ? 'Newest first · Switch to oldest first' : 'Oldest first · Switch to newest first'"
+                [attr.aria-label]="newestFirst() ? 'Order: newest first. Switch to oldest first' : 'Order: oldest first. Switch to newest first'">
+                <dp-icon [name]="newestFirst() ? 'sort-descending' : 'sort-ascending'" />
+              </button>
+              <label class="notes-activity-toggle">
+                <input type="checkbox" [checked]="showActivities()" (change)="showActivities.set($any($event.target).checked)" />
+                Show activities
+              </label>
+            </div>
+            </div>
             @if (notesLoading()) {
               <p class="muted" role="status">Loading notes…</p>
             }
@@ -253,6 +266,9 @@ import { CodexRunPanel } from './codex-run-panel';
             @if (activityError()) {
               <dp-error-notice context="Story action failed." [error]="activityError()" />
               <button type="button" class="text-button" (click)="loadActivity()">Retry loading activity</button>
+            }
+            @if (newestFirst()) {
+              <ng-container [ngTemplateOutlet]="noteComposer" />
             }
             @for (entry of timeline(); track entry.id) {
               @if (entry.kind === 'activity') {
@@ -323,7 +339,11 @@ import { CodexRunPanel } from './codex-run-panel';
                 No notes yet. Record decisions, discoveries, and open questions here so you and Codex have the context for the next step.
               </p>
             }
-            <form dpQuickAccept (ngSubmit)="addNote()">
+            @if (!newestFirst()) {
+              <ng-container [ngTemplateOutlet]="noteComposer" />
+            }
+            <ng-template #noteComposer>
+            <form class="note-composer-form" [class.note-composer-top]="newestFirst()" dpQuickAccept (ngSubmit)="addNote()">
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
               }
@@ -368,6 +388,7 @@ import { CodexRunPanel } from './codex-run-panel';
                 }
               }
             </form>
+            </ng-template>
           </section>
         }
         </div>
@@ -508,7 +529,12 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly activity = signal<Activity[]>([]);
   readonly activityError = signal("");
   readonly activityRemoving = signal<string | null>(null);
-  readonly timeline = computed(() => storyTimeline(this.notes(), this.activity()));
+  readonly newestFirst = signal(false);
+  readonly showActivities = signal(true);
+  readonly timeline = computed(() => {
+    const entries = storyTimeline(this.notes(), this.showActivities() ? this.activity() : []);
+    return this.newestFirst() ? entries.reverse() : entries;
+  });
   readonly activityAuthor = activityAuthor;
   readonly activityAction = activityAction;
   private activityRequest = 0;
