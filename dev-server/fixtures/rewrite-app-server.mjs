@@ -1,5 +1,6 @@
 // Test-only peer: validates rewrite protocol over real stdio, never calls a model.
 import { createInterface } from 'node:readline';
+import { writeFile } from 'node:fs/promises';
 const send = value => process.stdout.write(JSON.stringify(value) + '\n');
 for await (const line of createInterface({ input: process.stdin })) {
   const message = JSON.parse(line);
@@ -15,7 +16,11 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (method === 'turn/start') {
     const source = JSON.parse(params.input[0].text).text;
     send({ id, result: { turn: { id: 'rewrite-turn' } } });
+    if (source.startsWith('WAIT:')) { await writeFile(source.slice(5), String(process.pid)); continue; }
     send({ method: 'item/completed', params: { item: { type: 'agentMessage', text: JSON.stringify({ text: source + ' rewritten' }) } } });
     send({ method: 'turn/completed', params: { turn: { status: 'completed' } } });
+  } else if (method === 'turn/interrupt') {
+    send({ id, result: {} });
+    send({ method: 'turn/completed', params: { turn: { status: 'interrupted' } } });
   }
 }

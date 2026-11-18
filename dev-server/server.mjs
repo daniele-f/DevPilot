@@ -283,8 +283,16 @@ export async function startLocalServer({
         else if (path === "/api/connections/server" && method === "GET")
           result = { url: `http://127.0.0.1:${server.address().port}/mcp` };
         else if (path === '/api/codex/runs' && method === 'GET') result = codex.overview(userId);
-        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/rewrite$/)) && method === 'POST')
-          result = await rewrites.rewrite(userId, match[1], await body(request));
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/rewrite\/cancel$/)) && method === 'POST')
+          result = await rewrites.cancel(userId, match[1], await body(request));
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/rewrite$/)) && method === 'POST') {
+          const controller = new AbortController();
+          const disconnected = () => { if (!response.writableEnded) controller.abort(); };
+          response.once('close', disconnected);
+          if (request.aborted || response.destroyed) controller.abort();
+          try { result = await rewrites.rewrite(userId, match[1], await body(request), { signal: controller.signal }); }
+          finally { response.off('close', disconnected); }
+        }
         else if ((match = path.match(/^\/api\/(projects|items)\/([^/]+)\/codex\/permissions$/))) {
           if (!['GET', 'PUT'].includes(method)) fail(404, 'Route not found.');
           const value = method === 'PUT' ? await body(request) : undefined;
@@ -395,13 +403,14 @@ export async function startLocalServer({
       }
       response.end(JSON.stringify(result));
     } catch (error) {
+      if (response.destroyed) return;
       if (response.headersSent) {
         response.end();
         return;
       }
       response.statusCode =
         error.status ??
-        (error.code?.startsWith("ERR_SQLITE_CONSTRAINT") ? 400 : 500);
+        (typeof error.code === 'string' && error.code.startsWith("ERR_SQLITE_CONSTRAINT") ? 400 : 500);
       if (response.statusCode === 401)
         response.setHeader("WWW-Authenticate", `Bearer resource_metadata="http://127.0.0.1:${server.address().port}/.well-known/oauth-protected-resource/mcp"`);
       response.end(

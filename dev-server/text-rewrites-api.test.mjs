@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { startLocalServer } from './server.mjs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('rewrite HTTP API requires access and leaves card data, notes and run state unchanged', async () => {
   const server = await startLocalServer({ databasePath: ':memory:', port: 0,
@@ -42,4 +45,42 @@ test('rewrite is blocked by the snapshot API preview guard', async () => {
     const response = await fetch(`${server.url}/api/projects/project/codex/rewrite`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-DevPilot-Local': '1', Cookie: cookie }, body: JSON.stringify({ field: 'title', text: 'Draft' }) });
     assert.equal(response.status, 403);
   } finally { await server.close(); }
+});
+
+test('cancelling an HTTP rewrite confirms its Codex child has stopped before immediate retry', { timeout: 10000 }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'dp-rewrite-cancel-'));
+  const ready = join(directory, 'ready');
+  const server = await startLocalServer({ databasePath: ':memory:', port: 0,
+    codexCommand: [process.execPath, fileURLToPath(new URL('./fixtures/rewrite-app-server.mjs', import.meta.url))] });
+  const controller = new AbortController();
+  try {
+    const login = await fetch(`${server.url}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-DevPilot-Local': '1' }, body: JSON.stringify({ username: 'dev', password: 'dev' }) });
+    const headers = { 'Content-Type': 'application/json', 'X-DevPilot-Local': '1', Cookie: login.headers.get('set-cookie').split(';')[0] };
+    const project = await (await fetch(`${server.url}/api/projects`, { method: 'POST', headers, body: JSON.stringify({ name: 'Cancellation test' }) })).json();
+    const configured = await fetch(`${server.url}/api/projects/${project.id}/codex`, { method: 'PUT', headers, body: JSON.stringify({ cwd: process.cwd() }) });
+    assert.equal(configured.status, 200);
+    const url = `${server.url}/api/projects/${project.id}/codex/rewrite`;
+    const request_id = '00000000-0000-0000-0000-000000000001';
+    const pending = fetch(url, { method: 'POST', headers, signal: controller.signal, body: JSON.stringify({ field: 'note', text: `WAIT:${ready}`, request_id }) });
+    const cancelled = assert.rejects(pending, error => error.name === 'AbortError');
+    let pid;
+    for (let count = 0; count < 200; count++) {
+      try { pid = Number(await readFile(ready, 'utf8')); break; } catch { await new Promise(resolve => setTimeout(resolve, 10)); }
+    }
+    assert.ok(pid, 'The fixture must reach an active generation before cancellation.');
+    const stop = fetch(`${url}/cancel`, { method: 'POST', headers, body: JSON.stringify({ request_id }) });
+    controller.abort();
+    await cancelled;
+    assert.equal((await stop).status, 200);
+    assert.throws(() => process.kill(pid, 0), 'Cancellation acknowledgement must wait for the Codex child to exit.');
+    const retry = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ field: 'title', text: 'Retry' }) });
+    assert.equal(retry.status, 200);
+    assert.deepEqual(await retry.json(), { text: 'Retry rewritten' });
+    assert.throws(() => process.kill(pid, 0), 'Cancelled Codex child must have exited before retry completes.');
+  } finally {
+    controller.abort();
+    await server.close();
+    assert.ok(directory.startsWith(join(tmpdir(), 'dp-rewrite-cancel-')));
+    await rm(directory, { recursive: true, force: true });
+  }
 });

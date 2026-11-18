@@ -22,7 +22,7 @@ export class LocalApi {
     private readonly request: typeof fetch = (input, options) =>
       fetch(input, options),
   ) {}
-  async call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  async call<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
     let response: Response;
     try {
       response = await this.request(`/api${path}`, {
@@ -30,8 +30,10 @@ export class LocalApi {
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-DevPilot-Local": "1" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(signal ? { signal } : {}),
       });
     } catch (error) {
+      if (signal?.aborted) throw error;
       throw new LocalApiError(0, requestFailure(path, method, 0, errorText(error)));
     }
     let data: unknown;

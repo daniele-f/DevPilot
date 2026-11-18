@@ -19,9 +19,9 @@ function setup(output = 'Clearer text', status = 'completed', options = {}) {
         this.event({ method: 'item/completed', params: { item: { type: 'agentMessage', text: options.raw ?? JSON.stringify({ text: output }) } } });
         this.event({ method: 'turn/completed', params: { turn: { status } } });
       });
-      return {};
+      return method === 'turn/start' ? { turn: { id: 'rewrite-turn' } } : {};
     }
-    async close() { closed++; }
+    async close() { closed++; if (closed === 1 && options.closeGate) await options.closeGate; }
   }
   const service = new TextRewrites({ config(user, project) {
     assert.equal(user, 'owner'); assert.equal(project, 'project'); return { cwd: process.cwd() };
@@ -97,4 +97,90 @@ test('RPC errors, malformed JSON and tool requests fail without returning a sugg
     await assert.rejects(fixture.service.rewrite('owner', 'project', { field: 'title', text: 'draft' }));
     assert.equal(fixture.closed(), 1);
   }
+});
+
+test('aborting generation closes Codex and lets the same user rewrite again', async () => {
+  const options = { hang: true, timeout: 100 };
+  const fixture = setup('Retried text', 'completed', options);
+  const controller = new AbortController();
+  const pending = fixture.service.rewrite('owner', 'project', { field: 'title', text: 'draft' }, { signal: controller.signal });
+  const cancelled = assert.rejects(pending, error => error.name === 'AbortError');
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await cancelled;
+  assert.equal(fixture.closed(), 1);
+  assert.ok(fixture.calls.some(call => call.method === 'turn/interrupt'));
+  assert.equal(fixture.service.active.size, 0);
+  options.hang = false;
+  assert.deepEqual(await fixture.service.rewrite('owner', 'project', { field: 'title', text: 'retry' }), { text: 'Retried text' });
+});
+
+test('an already-aborted request never launches Codex', async () => {
+  const fixture = setup();
+  await assert.rejects(fixture.service.rewrite('owner', 'project', { field: 'title', text: 'draft' }, { signal: AbortSignal.abort() }), error => error.name === 'AbortError');
+  assert.equal(fixture.calls.length, 0);
+});
+
+test('immediate retry waits for aborted process cleanup instead of failing with a busy error', async () => {
+  let finishClose;
+  const options = { hang: true, timeout: 100, closeGate: new Promise(resolve => { finishClose = resolve; }) };
+  const fixture = setup('Retried text', 'completed', options);
+  const controller = new AbortController();
+  const first = fixture.service.rewrite('owner', 'project', { field: 'title', text: 'draft' }, { signal: controller.signal });
+  const cancelled = assert.rejects(first, error => error.name === 'AbortError');
+  controller.abort();
+  options.hang = false;
+  const retry = fixture.service.rewrite('owner', 'project', { field: 'title', text: 'retry' });
+  retry.catch(() => {});
+  finishClose();
+  await cancelled;
+  assert.deepEqual(await retry, { text: 'Retried text' });
+  assert.equal(fixture.closed(), 2);
+});
+
+test('cancellation acknowledgement waits for process cleanup and cannot stop a different request', async () => {
+  let finishClose;
+  const options = { hang: true, closeGate: new Promise(resolve => { finishClose = resolve; }) };
+  const fixture = setup('Text', 'completed', options);
+  const id = '00000000-0000-0000-0000-000000000001';
+  const other = '00000000-0000-0000-0000-000000000002';
+  const pending = fixture.service.rewrite('owner', 'project', { field: 'title', text: 'draft', request_id: id });
+  const cancelled = assert.rejects(pending, error => error.name === 'AbortError');
+  await fixture.service.cancel('owner', 'project', { request_id: other });
+  assert.equal(fixture.service.active.get('owner').cancelled, false);
+  let acknowledged = false;
+  const stop = fixture.service.cancel('owner', 'project', { request_id: id }).then(() => { acknowledged = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(acknowledged, false);
+  finishClose();
+  await stop; await cancelled;
+  assert.equal(fixture.service.active.size, 0);
+});
+
+test('cancel arriving before generation prevents it from starting and still checks ownership', async () => {
+  const fixture = setup();
+  const id = '00000000-0000-0000-0000-000000000001';
+  await fixture.service.cancel('owner', 'project', { request_id: id });
+  await assert.rejects(fixture.service.rewrite('owner', 'project', { field: 'title', text: 'draft', request_id: id }), error => error.name === 'AbortError');
+  assert.equal(fixture.calls.length, 0);
+  await assert.rejects(fixture.service.cancel('other', 'project', { request_id: id }));
+  await assert.rejects(fixture.service.cancel('owner', 'project', { request_id: 'invalid' }));
+});
+
+test('queued cancellation is rechecked after waiting for an earlier process to close', async () => {
+  let finishClose;
+  const options = { hang: true, closeGate: new Promise(resolve => { finishClose = resolve; }) };
+  const fixture = setup('Text', 'completed', options);
+  const firstId = '00000000-0000-0000-0000-000000000001';
+  const secondId = '00000000-0000-0000-0000-000000000002';
+  const first = fixture.service.rewrite('owner', 'project', { field: 'title', text: 'first', request_id: firstId });
+  const firstCancelled = assert.rejects(first, error => error.name === 'AbortError');
+  const stopFirst = fixture.service.cancel('owner', 'project', { request_id: firstId });
+  const second = fixture.service.rewrite('owner', 'project', { field: 'title', text: 'second', request_id: secondId });
+  const secondCancelled = assert.rejects(second, error => error.name === 'AbortError');
+  await fixture.service.cancel('owner', 'project', { request_id: secondId });
+  options.hang = false;
+  finishClose();
+  await Promise.all([firstCancelled, secondCancelled, stopFirst]);
+  assert.equal(fixture.closed(), 1);
 });

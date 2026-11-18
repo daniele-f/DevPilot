@@ -69,7 +69,8 @@ export interface CardToolPermissions {
   effective_auto_approve: boolean;
 }
 export interface CodexClient {
-  rewrite?(projectId: string, field: 'title' | 'description' | 'criterion' | 'note', text: string): Promise<{ text: string }>;
+  rewrite?(projectId: string, field: 'title' | 'description' | 'criterion' | 'note', text: string, signal?: AbortSignal, requestId?: string): Promise<{ text: string }>;
+  cancelRewrite?(projectId: string, requestId: string): Promise<void>;
   projectPermissions?(projectId: string, autoApprove?: boolean): Promise<{ auto_approve: boolean }>;
   cardPermissions?(itemId: string, autoApprove?: boolean): Promise<CardToolPermissions>;
   workspaceAction?(itemId: string, action: CardWorkspaceAction, approval?: { approved: boolean; head: string; base: string }): Promise<CodexRun>;
@@ -86,8 +87,11 @@ export interface CodexClient {
 export const CODEX_RUNS = new InjectionToken<CodexClient>('Local Codex runs');
 export class LocalCodexRuns implements CodexClient {
   constructor(private readonly api: LocalApi) {}
-  rewrite(projectId: string, field: 'title' | 'description' | 'criterion' | 'note', text: string): Promise<{ text: string }> {
-    return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex/rewrite`, 'POST', { field, text });
+  rewrite(projectId: string, field: 'title' | 'description' | 'criterion' | 'note', text: string, signal?: AbortSignal, requestId?: string): Promise<{ text: string }> {
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex/rewrite`, 'POST', { field, text, request_id: requestId }, signal);
+  }
+  cancelRewrite(projectId: string, requestId: string): Promise<void> {
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex/rewrite/cancel`, 'POST', { request_id: requestId });
   }
   projectPermissions(projectId: string, autoApprove?: boolean): Promise<{ auto_approve: boolean }> {
     return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex/permissions`, autoApprove === undefined ? 'GET' : 'PUT', autoApprove === undefined ? undefined : { auto_approve: autoApprove });
