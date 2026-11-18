@@ -144,7 +144,7 @@ import { CodexRunPanel } from './codex-run-panel';
             (keydown.enter)="onTitleEnter($event)"
             dpQuickAccept (quickAccept)="item() ? finishTitleEditing() : save()"
             (keydown.escape)="cancelTitleEditing($event)"
-            cdkFocusInitial
+            [attr.cdkFocusInitial]="item() ? '' : null"
           ></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></dp-rewrite-text></div>
           @if (item()) {
             <button type="button" class="icon-button" aria-label="Finish editing title" title="Finish editing title" (click)="finishTitleEditing()" [disabled]="busy() || saving() || !!codexPanel()?.working()"><dp-icon name="check" /></button>
@@ -190,10 +190,12 @@ import { CodexRunPanel } from './codex-run-panel';
           <div class="description-editor">
           <label class="description-label" for="item-description">Description <span class="muted">optional</span></label>
           <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description"
+            [generateTitle]="!draft.title.trim()" (acceptedTitle)="acceptGeneratedTitle($event)"
             [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="draft.description = $event"><span class="quick-accept-field"><textarea dpTextareaFit
               #descriptionFit="textareaFit" [collapseAfter]="8" [collapseKey]="item()?.id ?? null"
               [class.description-with-toggle]="descriptionFit.collapsible()"
               [class.description-collapsed]="descriptionFit.collapsible() && !descriptionFit.expanded()"
+              [attr.cdkFocusInitial]="!item() ? '' : null"
               id="item-description"
               name="description" dpQuickAccept (quickAccept)="item() ? saveFields(['description']) : save()"
               rows="7"
@@ -501,6 +503,9 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly projectId = input('');
   rewriteBlocked(): boolean {
     return this.busy() || this.saving() || this.removed() || !!this.codexPanel()?.working();
+  }
+  acceptGeneratedTitle(title: string): void {
+    if (!this.draft.title.trim()) this.acceptTitleRewrite(title);
   }
   acceptTitleRewrite(text: string): void {
     if (this.item() && !this.editingTitle()) this.beginTitleEditing();

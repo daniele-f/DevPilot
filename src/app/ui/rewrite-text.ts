@@ -52,6 +52,7 @@ function generationId(): string {
               <p class="error" role="alert">{{error()}}</p>
               @if (previewContext(); as preview) { <a [href]="preview.mainUrl">Open main workspace</a> }
             } @else if (suggestion(); as preview) {
+              @if (preview.title) { <strong>Suggested title</strong><p class="rewrite-content">{{preview.title}}</p> }
               <p class="rewrite-content">{{preview.text}}</p>
               @if (stale()) { <p class="muted" role="status">The original text changed. Cancel and rewrite your latest draft.</p> }
             }
@@ -94,12 +95,14 @@ export class RewriteText {
   readonly label = input.required<string>();
   readonly text = input.required<string>();
   readonly disabled = input(false);
+  readonly generateTitle = input(false);
+  readonly acceptedTitle = output<string>();
   readonly accepted = output<string>();
   readonly panelWheel = output<WheelEvent>();
   readonly open = signal(false);
   readonly working = signal(false);
   readonly error = signal('');
-  readonly suggestion = signal<{ text: string; original: string; context: string; project: string } | null>(null);
+  readonly suggestion = signal<{ text: string; title?: string; original: string; context: string; project: string } | null>(null);
   readonly bubbleId = `rewrite-bubble-${++nextBubbleId}`;
   readonly side = signal(false);
   readonly bubbleWidth = signal(420);
@@ -179,8 +182,8 @@ export class RewriteText {
     const controller = this.controller = new AbortController();
     const generation = this.generation = { project, id: generationId() };
     try {
-      const result = await this.client.rewrite(project, this.field(), original, controller.signal, generation.id);
-      if (!this.destroyed && requestId === this.requestId) this.suggestion.set({ text: result.text, original, context, project });
+      const result = await this.client.rewrite(project, this.field(), original, controller.signal, generation.id, this.generateTitle());
+      if (!this.destroyed && requestId === this.requestId) this.suggestion.set({ text: result.text, title: result.title, original, context, project });
     } catch (error) { if (!this.destroyed && requestId === this.requestId) this.error.set(message(error)); }
     finally {
       if (!this.destroyed && requestId === this.requestId) { this.working.set(false); this.controller = null; this.generation = null; }
@@ -218,5 +221,6 @@ export class RewriteText {
     if (!preview || this.disabled() || this.stale() || this.working()) return;
     this.cancel();
     this.accepted.emit(preview.text);
+    if (preview.title) this.acceptedTitle.emit(preview.title);
   }
 }

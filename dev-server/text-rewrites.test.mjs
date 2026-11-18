@@ -2,6 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TextRewrites } from './text-rewrites.mjs';
 
+test('description rewrite can generate a bounded title in the same suggestion', async () => {
+  const fixture = setup('', 'completed', { raw: JSON.stringify({ text: 'Clear description', title: '  Generated title  ' }) });
+  assert.deepEqual(await fixture.service.rewrite('owner', 'project', { field: 'description', text: 'draft', generate_title: true }),
+    { text: 'Clear description', title: 'Generated title' });
+  const schema = fixture.calls.find(call => call.method === 'turn/start').params.outputSchema;
+  assert.ok(schema.required.includes('title'));
+});
+
+test('generated title rejects missing, empty and oversized output', async () => {
+  for (const title of [undefined, '', '   ', 'x'.repeat(201), 42]) {
+    const fixture = setup('', 'completed', { raw: JSON.stringify({ text: 'Description', title }) });
+    await assert.rejects(fixture.service.rewrite('owner', 'project', { field: 'description', text: 'draft', generate_title: true }), /title/i);
+  }
+});
+
 function setup(output = 'Clearer text', status = 'completed', options = {}) {
   const calls = [];
   let closed = 0;
