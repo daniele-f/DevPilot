@@ -270,8 +270,48 @@
         </button>
       </div>
       @if(store.loading()){
-      <div class="board-loading" role="status">
-        <span class="spinner"></span>Loading your stories…
+      <p class="sr-only" role="status">Loading your stories…</p>
+      <div class="stories-loading" aria-busy="true">
+        @if(view()==='board' && !archived()){
+        <div class="board" [style.grid-template-columns]="boardColumns()" aria-hidden="true">
+          @for(status of statuses;track status.id){
+          <section class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)">
+            <header>
+              <h2><i class="status-dot" [style.background]="status.color"></i>{{status.label}}</h2>
+            </header>
+            @if(!laneCollapsed(status.id)){
+            <div class="column-items">
+              @for(placeholder of [1,2,3];track placeholder){
+              <div class="item-card skeleton-card">
+                <div class="card-open">
+                  <div class="card-meta"><span class="skeleton skeleton-short"></span><span class="skeleton skeleton-short"></span></div>
+                  <span class="skeleton skeleton-title"></span>
+                  <span class="skeleton"></span>
+                  <span class="skeleton skeleton-description"></span>
+                  <footer><span class="skeleton skeleton-short"></span><span class="skeleton skeleton-short"></span></footer>
+                </div>
+              </div>
+              }
+            </div>
+            }
+          </section>
+          }
+        </div>
+        }@else{
+        <div class="list-view" aria-hidden="true">
+          <div class="list-header">
+            <span>{{archived()?'ARCHIVED STORIES':'STORY'}}</span><span>STATUS</span><span>PRIORITY</span><span>CREATED</span>
+          </div>
+          @for(placeholder of [1,2,3,4,5,6];track placeholder){
+          <div class="list-row skeleton-row">
+            <div class="list-title skeleton-list-title"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-short"></span></div>
+            <span class="skeleton"></span>
+            <span class="skeleton list-priority"></span>
+            <span class="skeleton list-date"></span>
+          </div>
+          }
+        </div>
+        }
       </div>
       } @else if(view()==='board' && !archived()){
       <div class="board" dpBoardKeyboard cdkDropListGroup [style.grid-template-columns]="boardColumns()">
