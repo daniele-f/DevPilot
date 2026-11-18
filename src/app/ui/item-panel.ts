@@ -58,7 +58,7 @@ import { CodexRunPanel } from './codex-run-panel';
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
         (cancelled)="cancelConfirmation($event)" (discarded)="discardConfirmed()" />
     }
-    <div class="sheet-backdrop" [inert]="!!confirmation()" (click)="requestClose()"></div>
+    <div class="sheet-backdrop" [inert]="!!confirmation()" (click)="requestClose()" (wheel)="onScrollWheel($event)"></div>
     <section
       class="item-sheet"
       [class.item-sheet-fullscreen]="fullscreen()"
@@ -69,6 +69,7 @@ import { CodexRunPanel } from './codex-run-panel';
       [cdkTrapFocus]="!confirmation()"
       [cdkTrapFocusAutoCapture]="true"
       (keydown.escape)="onEscape($event)"
+      (wheel)="onScrollWheel($event)"
     >
       <header class="sheet-header">
         <div class="card-header-content"><div class="card-heading">
@@ -108,7 +109,7 @@ import { CodexRunPanel } from './codex-run-panel';
         </div>
       </header>
       <div class="sheet-scroll" #scrollArea (scroll)="updateScrollPosition()"
-        (wheel)="onScrollWheel($event)" (touchstart)="onScrollTouchStart($event)"
+        (touchstart)="onScrollTouchStart($event)"
         (touchmove)="onScrollTouchMove($event)" (touchend)="scrollTouchY = null" (touchcancel)="scrollTouchY = null"
         (pointerdown)="onScrollPointerDown($event)" (keydown)="onScrollKeyDown($event)">
         <div #scrollContent>
@@ -756,26 +757,31 @@ export class ItemPanel implements OnInit, OnChanges {
     }
   }
   onScrollWheel(event: WheelEvent): void {
-    if (event.ctrlKey || event.defaultPrevented || !event.deltaY
+    if (this.confirmation() || event.ctrlKey || event.defaultPrevented || !event.deltaY
       || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-    this.unlockForScrollDelta(event.deltaY);
-    this.lockForScrollDelta(event.deltaY, event.target);
-    const target = event.target;
     const root = this.scrollArea()?.nativeElement;
-    if (!root || !(target instanceof HTMLTextAreaElement)
-      || !target.matches('textarea.description-collapsed')
-      || event.ctrlKey || event.defaultPrevented || !event.cancelable
-      || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    if (!root) return;
+    const target = event.target;
+    const outsideContent = !(target instanceof Node) || !root.contains(target);
+    this.unlockForScrollDelta(event.deltaY);
+    this.lockForScrollDelta(event.deltaY, outsideContent ? root : target);
+    if (!event.cancelable) return;
 
-    const atBoundary = event.deltaY > 0
-      ? target.scrollTop + target.clientHeight >= target.scrollHeight - 1
-      : target.scrollTop <= 1;
-    if (!atBoundary) return;
+    if (!outsideContent) {
+      if (!(target instanceof HTMLTextAreaElement)
+        || !target.matches('textarea.description-collapsed')) return;
+      const atBoundary = event.deltaY > 0
+        ? target.scrollTop + target.clientHeight >= target.scrollHeight - 1
+        : target.scrollTop <= 1;
+      if (!atBoundary) return;
+    }
 
-    // Native wheel gestures can stay latched to the textarea at its boundary.
-    // Apply this event to the panel directly, cancelling native chaining to avoid double scrolling.
+    // Header, footer and backdrop gestures have no native path to the story.
+    // Also release gestures latched to a collapsed textarea at its boundary.
     event.preventDefault();
-    const lineHeight = Number.parseFloat(getComputedStyle(target).lineHeight) || 20;
+    const lineHeight = Number.parseFloat(getComputedStyle(
+      target instanceof Element ? target : root,
+    ).lineHeight) || 20;
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? lineHeight
       : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? root.clientHeight : 1;
     root.scrollTop += event.deltaY * unit;
