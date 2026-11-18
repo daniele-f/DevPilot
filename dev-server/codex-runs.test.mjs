@@ -51,6 +51,11 @@ test('run overview spans owned projects, isolates accounts and excludes archived
     assert.equal(entries.find(entry => entry.item.id === preview.id).preview.url, 'http://127.0.0.1:4321');
     assert.equal(entries.find(entry => entry.item.id === review.id).status, null);
     assert.equal(entries.find(entry => entry.item.id === active.id).project_name, 'Project');
+    for (const status of ['starting', 'stopping', 'stopped', 'failed', 'running']) {
+      runs.previews.entries.set(preview.id, { status, url: '' });
+      assert.equal(runs.overview('owner').some(entry => entry.item.id === preview.id),
+        ['starting', 'running'].includes(status), `inactive agent with ${status} preview`);
+    }
     workspace.saveItem('owner', preview.project_id, { ...preview, status: 'done' }, preview.id);
     assert.ok(runs.overview('owner').some(entry => entry.item.id === preview.id), 'running preview remains accessible after completion');
     workspace.archiveItem('owner', preview.id, true);
