@@ -234,6 +234,35 @@ test('idea starts and follow-ups stay in Brainstorm until the user promotes to T
   assert.equal((await saved()).status, 'testing');
 });
 
+test('approving a brainstorm proposal starts implementation with discussion and approval context', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const story = await item('brainstormapproval');
+  await request(`/projects/${project.id}/items/${story.id}`, 'PATCH', { status: 'brainstorm' });
+  const base = `/items/${story.id}`;
+  const saved = async () => (await request(`/projects/${project.id}/items`)).body.find(i => i.id === story.id);
+  await request(`${base}/codex`, 'POST', { message: 'Keep the checklist.' });
+  await wait(story.id, r => r?.status === 'needs_input');
+  // A normal reply is discussion, even when a proposal is waiting.
+  await request(`${base}/codex`, 'POST', { message: 'Please clarify the proposal.' });
+  await wait(story.id, r => r?.status === 'needs_input');
+  assert.equal((await saved()).status, 'brainstorm');
+  const started = await request(`${base}/codex`, 'POST', { action: 'approve_proposal', message: 'Use compact spacing.' });
+  assert.equal(started.status, 200);
+  assert.equal(started.body.mode, 'implementation');
+  assert.ok(started.body.worktree);
+  assert.equal((await saved()).status, 'in_progress');
+  assert.equal((await saved()).next_actor, 'codex');
+  const waiting = await wait(story.id, r => r?.pending.length === 1 || r?.status === 'failed');
+  assert.equal(waiting.status, 'waiting', waiting.summary);
+  assert.equal(waiting.pending[0].kind, 'approval');
+  const notes = (await request(`${base}/notes`)).body;
+  assert.ok(notes.some(n => n.author === 'user' && n.body === 'I approve the proposal.\n\nUse compact spacing.'));
+  await request(`${base}/codex/reply`, 'POST', { request_id: waiting.pending[0].id, decision: 'accept' });
+  await wait(story.id, r => r?.status === 'review');
+  assert.equal((await saved()).status, 'testing');
+});
+
 test('Ready for Review can explicitly return to a read-only Brainstorm and retain saved threads', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });

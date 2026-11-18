@@ -73,6 +73,16 @@ for await (const line of createInterface({ input: process.stdin })) {
         send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'bad-final', type: 'agentMessage', phase: 'final_answer', text: 'Invalid summary response' } } });
         send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
       } else finish('needs_input');
+    } else if (mode === 'brainstormapproval') {
+      if (brainstorming) finish('needs_input', { kind: 'proposal', answer_type: null, options: [] });
+      else {
+        const context = JSON.parse(text.split('Story context (JSON):\n')[1].split('\n\n')[0]);
+        if (resumed || !context.brainstorm_threads?.[0]?.messages.some(m => m.author === 'user' && m.body === 'Keep the checklist.')
+          || !context.brainstorm_threads[0].messages.some(m => m.author === 'codex' && m.body.includes('Which color'))
+          || !text.includes('Use compact spacing.')) process.exit(32);
+        send({ id: 800, method: 'item/commandExecution/requestApproval', params: { threadId, turnId, itemId: 'command', command: 'npm run build', cwd: message.params.cwd } });
+        mode = 'approval';
+      }
     } else if (mode === 'brainstorm') {
       if (!brainstorming) process.exit(23);
       if (text.includes('A new discussion') && resumed) process.exit(27);
