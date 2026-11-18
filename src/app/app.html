@@ -466,6 +466,7 @@
 }
 @defer (when panel()) {
 @if(panel();as current){<dp-item-panel #itemPanel
+  [projectId]="store.project()?.id || ''"
   [item]="openPanelItem()"
   [removed]="openPanelRemoved()"
   [refreshVersion]="store.noteSyncVersion()"
