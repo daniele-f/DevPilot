@@ -35,6 +35,7 @@ import { PreviewBadge } from './ui/preview-badge';
 import { PreviewStatus } from './ui/preview-status';
 import { CodexStatusPill } from './ui/codex-status-pill';
 import { PREVIEW_CONTEXT } from './core/preview-context';
+import { DETAILS_SEPARATOR, errorInfo } from './core/error-info';
 import { Title } from '@angular/platform-browser';
 
 @Component({
@@ -68,6 +69,13 @@ export class App {
 
   private readonly title = inject(Title);
   readonly previewContext = inject(PREVIEW_CONTEXT);
+  readonly previewSourceStoryUrl = computed(() => {
+    const preview = this.previewContext();
+    if (!preview) return null;
+    const url = new URL(preview.mainUrl);
+    url.searchParams.set('story', String(preview.cardNumber));
+    return url.href;
+  });
   readonly noteDrafts = inject(NoteDrafts);
   readonly shortcutsOpen = signal(false);
   private readonly injector = inject(Injector);
@@ -397,6 +405,7 @@ export class App {
     } catch {}
     effect(onCleanup => {
       const userId = this.accountId();
+      const preview = this.previewContext();
       this.activityOpen.set(false);
       this.codexRuns.set([]);
       this.codexSyncError.set('');
@@ -407,8 +416,11 @@ export class App {
         try {
           const runs = await this.codex!.overview!();
           if (!stopped) { this.codexRuns.set(runs); this.codexSyncError.set(''); }
-        } catch {
-          if (!stopped) this.codexSyncError.set('Codex status could not be refreshed. Check the local API connection; restart DevPilot after active work finishes if needed.');
+        } catch (error) {
+          if (!stopped) this.codexSyncError.set((preview
+            ? 'This preview is no longer available. It may have been stopped or closed after approval. Open the source story in the main workspace to check the result or start a new preview.'
+            : 'Codex status could not be refreshed. Check the local API connection; restart DevPilot after active work finishes if needed.')
+            + DETAILS_SEPARATOR + errorInfo(message(error)).details);
         }
         finally { if (!stopped) timer = setTimeout(() => void refresh(), 2000); }
       };
