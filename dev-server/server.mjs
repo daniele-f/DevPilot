@@ -13,6 +13,7 @@ import { LocalSessions, REMEMBERED_SESSION_SECONDS } from "./sessions.mjs";
 import { CodexRuns } from "./codex-runs.mjs";
 import { TextRewrites } from './text-rewrites.mjs';
 import { previewWorkspaceMutation, previewIntegrationRequest } from './preview-guard.mjs';
+import { previewChecklist } from './preview-checklist.mjs';
 
 async function body(request, limit = 256000) {
   if (!request.headers["content-type"]?.startsWith("application/json"))
@@ -268,6 +269,9 @@ export async function startLocalServer({
         if ((previewContext || sessionDatabasePath) && previewWorkspaceMutation(method, path))
           fail(403, 'Agent and workspace actions are disabled in previews. Use the main workspace.');
         if (path === '/api/preview-context' && method === 'GET') result = previewContext;
+        else if (path === '/api/preview-checklist' && ['GET', 'PATCH'].includes(method))
+          result = previewChecklist(sessionDatabasePath, previewContext, userId,
+            method === 'PATCH' ? await body(request) : undefined);
         else if (path === '/api/preview-status' && method === 'GET') {
           // Read the live workspace, never the preview snapshot. Do not create a
           // CodexRuns here: its startup recovery would interrupt live writers.

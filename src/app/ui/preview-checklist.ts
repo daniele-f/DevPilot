@@ -1,0 +1,140 @@
+import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { PREVIEW_CHECKLIST, PREVIEW_CONTEXT, PreviewChecklistValue } from '../core/preview-context';
+
+@Component({
+  selector: 'dp-preview-checklist',
+  template: `
+    @if (context(); as preview) {
+      <section #panel popover="manual" class="checklist" [class.on-left]="left()"
+        [attr.aria-label]="'Acceptance checklist for preview #' + preview.cardNumber">
+        <header>
+          <button type="button" class="heading" (click)="minimized.set(!minimized())"
+            [attr.aria-expanded]="!minimized()" aria-controls="preview-checklist-body"
+            [attr.title]="minimized() ? 'Restore checklist' : 'Minimize checklist'">
+            Acceptance <span>{{completed()}}/{{value()?.criteria?.length ?? 0}}</span>
+          </button>
+          <button type="button" (click)="left.set(!left())"
+            [attr.aria-label]="left() ? 'Move checklist to bottom-right' : 'Move checklist to bottom-left'"
+            [attr.title]="left() ? 'Move to bottom-right' : 'Move to bottom-left'">{{left() ? '→' : '←'}}</button>
+          <button type="button" (click)="minimized.set(!minimized())"
+            [attr.aria-label]="minimized() ? 'Restore checklist' : 'Minimize checklist'"
+            [attr.title]="minimized() ? 'Restore checklist' : 'Minimize checklist'">{{minimized() ? '+' : '−'}}</button>
+        </header>
+        <div id="preview-checklist-body" [hidden]="minimized()" class="body">
+          <p class="source">Source story #{{preview.cardNumber}}</p>
+          @if (loadError()) {
+            <p role="alert">{{loadError()}} <button type="button" (click)="refresh()">Retry</button></p>
+          } @else if (!value()) {
+            <p role="status">Loading checklist…</p>
+          }
+          @if (value(); as checklist) {
+            @for (entry of checklist.criteria; track $index; let index = $index) {
+              <label [class.completed]="entry.completed">
+                <input type="checkbox" [checked]="entry.completed" [disabled]="saving() || !!loadError()"
+                  (change)="toggle(index, $event)" />
+                <span>{{entry.text}}</span>
+              </label>
+            } @empty {
+              <p>No acceptance criteria on this story yet.</p>
+            }
+          }
+          @if (saving()) { <p role="status">Saving to main project…</p> }
+          @if (saveError()) { <p role="alert">{{saveError()}}</p> }
+        </div>
+      </section>
+    }
+  `,
+  styles: `
+    .checklist { position: fixed; inset: auto; right: max(16px, env(safe-area-inset-right));
+      bottom: max(16px, env(safe-area-inset-bottom)); margin: 0; padding: 0;
+      width: 340px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px);
+      border: 1px solid var(--border); border-radius: 10px; background: var(--panel);
+      color: var(--text); box-shadow: var(--shadow-compact); overflow: auto; }
+    .checklist.on-left { right: auto; left: max(16px, env(safe-area-inset-left)); }
+    .checklist::backdrop { display: none; }
+    header { display: flex; align-items: center; gap: 6px; padding: 8px; }
+    button { cursor: pointer; color: var(--text); background: transparent; border: 1px solid var(--border);
+      border-radius: 5px; min-width: 32px; min-height: 32px; font: inherit; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .heading { flex: 1; border: 0; text-align: left; font-size: 14px; font-weight: 650; }
+    .heading span { font-weight: 400; margin-left: 6px; }
+    .body { padding: 0 12px 12px; max-height: min(50dvh, 420px); overflow: auto; font-size: 13px; }
+    .source { opacity: .7; margin-top: 0; }
+    label { display: flex; align-items: flex-start; gap: 9px; padding: 8px 0; cursor: pointer; line-height: 1.5; }
+    label span { overflow-wrap: anywhere; min-width: 0; }
+    input { flex-shrink: 0; margin-top: 3px; accent-color: var(--accent); }
+    .completed span { text-decoration: line-through; opacity: .7; }
+    p { line-height: 1.5; overflow-wrap: anywhere; }
+  `,
+})
+export class PreviewChecklist {
+  readonly context = inject(PREVIEW_CONTEXT);
+  private readonly api = inject(PREVIEW_CHECKLIST);
+  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  readonly left = signal(false);
+  readonly minimized = signal(false);
+  readonly saving = signal(false);
+  readonly value = signal<PreviewChecklistValue | null>(null);
+  readonly loadError = signal('');
+  readonly saveError = signal('');
+  readonly completed = computed(() => this.value()?.criteria.filter(entry => entry.completed).length ?? 0);
+  private version = 0;
+
+  constructor() {
+    effect(onCleanup => {
+      const preview = this.context();
+      this.version++;
+      this.value.set(null);
+      this.loadError.set('');
+      this.saveError.set('');
+      if (!preview) return;
+      let active = true;
+      let timer: ReturnType<typeof setTimeout>;
+      const poll = async () => {
+        await this.refresh();
+        if (active) timer = setTimeout(() => void poll(), 3000);
+      };
+      // Only preview identity should restart this effect, not refresh/save state.
+      untracked(() => void poll());
+      onCleanup(() => { active = false; this.version++; clearTimeout(timer); });
+    });
+    effect(() => {
+      const element = this.panel()?.nativeElement;
+      if (element && !element.matches(':popover-open')) element.showPopover();
+    });
+  }
+
+  async refresh(): Promise<void> {
+    if (this.saving() || !this.context()) return;
+    const version = ++this.version;
+    try {
+      const value = await this.api.read();
+      if (version !== this.version) return;
+      this.value.set(value);
+      this.loadError.set('');
+    } catch {
+      if (version === this.version) this.loadError.set('Could not load the source checklist.');
+    }
+  }
+
+  async toggle(index: number, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const completed = input.checked;
+    const value = this.value();
+    // Keep the checkbox at its saved state until the main project confirms it.
+    input.checked = value?.criteria[index]?.completed ?? false;
+    if (!value || this.saving()) return;
+    const version = ++this.version;
+    this.saving.set(true);
+    this.saveError.set('');
+    try {
+      const saved = await this.api.update({ index, completed, revision: value.revision });
+      if (version === this.version) this.value.set(saved);
+    } catch {
+      if (version === this.version) this.saveError.set('Could not confirm the save. The checklist may have changed or the connection failed. Review the refreshed list and try again.');
+    } finally {
+      this.saving.set(false);
+    }
+    await this.refresh();
+  }
+}

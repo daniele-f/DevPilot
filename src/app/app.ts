@@ -33,6 +33,7 @@ import { SettingsPage, type SettingsSection } from "./ui/settings-page";
 import { WorkflowSummary } from "./ui/workflow-summary";
 import { PreviewBadge } from './ui/preview-badge';
 import { PreviewStatus } from './ui/preview-status';
+import { PreviewChecklist } from './ui/preview-checklist';
 import { CodexStatusPill } from './ui/codex-status-pill';
 import { PREVIEW_CONTEXT } from './core/preview-context';
 import { Title } from '@angular/platform-browser';
@@ -53,6 +54,7 @@ import { Title } from '@angular/platform-browser';
     WorkflowSummary,
     PreviewBadge,
     PreviewStatus,
+    PreviewChecklist,
     CodexStatusPill,
   ],
   templateUrl: "./app.html",
