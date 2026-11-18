@@ -141,6 +141,7 @@ export class App {
   codexWorking(id: string): boolean { return ['starting', 'running'].includes(this.codexByItem().get(id)?.status ?? ''); }
   codexWaiting(id: string): boolean { return ['waiting', 'needs_input'].includes(this.codexByItem().get(id)?.status ?? ''); }
   previewReady(id: string): boolean { return this.codexByItem().get(id)?.preview?.status === 'running'; }
+  previewStarting(id: string): boolean { return this.codexByItem().get(id)?.preview?.status === 'starting'; }
   async openCodexAttention(run: CodexOverview): Promise<void> {
     if (this.attentionOpening() || this.store.busy()) return;
     this.attentionOpening.set(true);
