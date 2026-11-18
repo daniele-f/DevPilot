@@ -14,13 +14,12 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
   template: `
     <div class="settings-options">
     <div id="settings-project-selector" class="settings-project-selector" [class.is-stuck]="projectSelectorStuck()">
-      <label for="settings-project">Project</label>
+      <h2 id="settings-project-title">Project</h2>
       <select id="settings-project" [ngModel]="project()?.id || ''" [disabled]="busy() || !projects().length"
-        (ngModelChange)="chooseProject($event)" aria-describedby="settings-project-help">
+        (ngModelChange)="chooseProject($event)" aria-labelledby="settings-project-title">
         @if (!project()) { <option value="" disabled>{{projects().length ? 'Select a project' : 'No active projects'}}</option> }
         @for (entry of projects(); track entry.id) { <option [value]="entry.id">{{entry.name}}</option> }
       </select>
-      <p id="settings-project-help" class="muted">Applies to AI connections, text editing and tool permissions. Appearance is saved on this device.</p>
     </div>
     <section #appearance id="settings-appearance" class="settings-section" aria-labelledby="appearance-title">
       <h2 id="appearance-title">Appearance</h2>
@@ -75,10 +74,9 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
     /* Keep the initial gap in the content, so the sticky edge is the scrollport's top. */
     .settings-options { min-width: 0; width: 100%; max-width: 1902px; padding: calc(var(--settings-top-spacing, 37px) + 2px) 8px 2px 2px; }
     .settings-project-selector { position: sticky; top: var(--settings-sticky-top, 0px); z-index: 5; display: grid; grid-template-columns: auto minmax(0, 360px); align-items: center; gap: 8px 16px; padding: 16px; margin-bottom: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); }
-    .settings-project-selector label { display: block; margin: 0; }
+    .settings-project-selector { box-sizing: border-box; width: 50%; margin-left: 0; margin-right: auto; grid-template-columns: auto minmax(0, 1fr); gap: 16px; }
     .settings-project-selector.is-stuck { border-top-left-radius: 0; border-top-right-radius: 0; }
-    .settings-project-selector select { min-width: 0; width: 100%; }
-    .settings-project-selector p { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.5; }
+    .settings-project-selector select { min-width: 0; width: min(calc(100% - 16px), 240px); justify-self: end; margin-right: 16px; }
     .settings-section { padding: 24px; margin-bottom: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
     p { line-height: 1.7; margin-bottom: 18px; overflow-wrap: anywhere; }
     fieldset { display: flex; flex-wrap: wrap; gap: 24px; border: 0; padding: 0; margin: 20px 0 0; }
@@ -88,11 +86,14 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
     .settings-notice { padding: 16px; border-radius: 8px; background: var(--raised); }
     .settings-subsection { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); }
     .settings-subsection h3 { margin: 0 0 16px; font-size: 16px; font-weight: 500; }
+    .settings-project-selector h2 { margin: 0; padding-left: 8px; }
     .settings-subsection summary { cursor: pointer; }
     .settings-subsection summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
     .settings-subsection-content { padding-top: 20px; }
     @media (max-width: 600px) {
       .settings-section { padding: 12px; }
+      .settings-project-selector h2 { padding-left: 0; }
+      .settings-project-selector { padding-left: 12px; }
     }
   `],
 })
