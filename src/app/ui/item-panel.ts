@@ -192,7 +192,7 @@ import { CodexRunPanel } from './codex-run-panel';
           <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description"
             [generateTitle]="!draft.title.trim()" (acceptedTitle)="acceptGeneratedTitle($event)"
             [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="draft.description = $event"><span class="quick-accept-field"><textarea dpTextareaFit
-              #descriptionFit="textareaFit" [collapseAfter]="8" [collapseKey]="item()?.id ?? null"
+              #descriptionFit="textareaFit" [collapseAfter]="item() ? 8 : 0" [collapseKey]="item()?.id ?? null"
               [class.description-with-toggle]="descriptionFit.collapsible()"
               [class.description-collapsed]="descriptionFit.collapsible() && !descriptionFit.expanded()"
               [attr.cdkFocusInitial]="!item() ? '' : null"
