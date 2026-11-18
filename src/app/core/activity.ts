@@ -46,3 +46,35 @@ export function activityAction(event: Activity): string {
   const field = event.field === 'acceptance_criteria' ? 'acceptance checklist' : (event.field ?? 'story').replaceAll('_', ' ');
   return `changed the ${field}`;
 }
+
+/** Plain text only: activity values can contain user-authored Markdown or HTML. */
+export function activityDetails(event: Activity): string {
+  const summary = `${activityAuthor(event)} ${activityAction(event)}`;
+  if (event.kind === 'created') return summary;
+  if (event.kind === 'note_deleted') {
+    return `${summary}\n\nRemoved note:\n${activityValue(event.old_value, null)}`;
+  }
+  return `${summary}\n\nBefore:\n${activityValue(event.old_value, event.field)}\n\nAfter:\n${activityValue(event.new_value, event.field)}`;
+}
+
+function activityValue(value: unknown, field: string | null): string {
+  if (field === 'next_actor') {
+    if (value === 'user') return 'Me';
+    if (value === 'codex') return 'Codex';
+    if (value == null || value === '') return 'Unassigned';
+  }
+  if (value == null || value === '') return '(empty)';
+  if (field === 'status') {
+    return STATUSES.find(status => status.id === value)?.label ?? String(value);
+  }
+  if (field === 'acceptance_criteria' && Array.isArray(value)) {
+    if (!value.length) return '(empty checklist)';
+    return value.map(entry => {
+      if (entry && typeof entry === 'object' && typeof entry.text === 'string') {
+        return `${entry.completed ? '[x]' : '[ ]'} ${entry.text}`;
+      }
+      return JSON.stringify(entry);
+    }).join('\n');
+  }
+  return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+}
