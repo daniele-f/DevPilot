@@ -691,10 +691,13 @@ test('remembered approvals isolate exact command, folder, project and user and r
         assert.deepEqual(messages, [{ id: 1, result: { decision: 'accept' } }], example.label);
         assert.equal(run.pending.length, 0);
         assert.match(workspace.notes(userId, story.id).at(-1).body, /remembered approval/);
+        assert.ok(db.prepare('select body from notes where item_id=? order by rowid desc limit 1').get(story.id).body.endsWith('\n\n```text\nnpm run build\n```'));
       } else {
         assert.deepEqual(messages, [], example.label);
         assert.equal(run.pending.length, 1, example.label);
         assert.equal(run.pending[0].canRemember, !example.ineligible, example.label);
+        const requestedCommand = { ...params, ...example.params }.command;
+        if (requestedCommand) assert.ok(db.prepare('select body from notes where item_id=? order by rowid desc limit 1').get(story.id).body.endsWith(`\n\n\`\`\`text\n${requestedCommand}\n\`\`\``));
         if (example.ineligible) {
           assert.throws(() => runs.reply(userId, story.id, { request_id: 1, decision: 'acceptRemembered' }), /cannot use remembered/, example.label);
           assert.equal(run.pending.length, 1);

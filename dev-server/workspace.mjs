@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { prepareNoteImages } from "./note-images.mjs";
+import { formatLegacyCommandNote } from './command-notes.mjs';
 
 export function fail(status, message) {
   const error = new Error(message);
@@ -231,7 +232,7 @@ export class Workspace {
     this.item(itemId, userId);
     return this.db
       .prepare("select notes.*, (select id from brainstorm_threads where note_id=notes.id) as brainstorm_thread_id from notes where item_id=? order by created_at,rowid")
-      .all(itemId);
+      .all(itemId).map(formatLegacyCommandNote);
   }
   addNote(userId, itemId, body, author = "user", images = []) {
     this.item(itemId, userId);

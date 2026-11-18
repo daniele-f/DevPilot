@@ -7,6 +7,7 @@ import { resolveCodexCommand } from './codex-command.mjs';
 import { fail, text } from './workspace.mjs';
 import { CardWorktrees } from './card-worktrees.mjs';
 import { CardPreviews } from './card-previews.mjs';
+import { commandBlock } from './command-notes.mjs';
 
 // Only plain command requests can reuse a grant. Unknown permission context
 // fails closed, including new fields introduced by future App Server versions.
@@ -235,7 +236,7 @@ export class CodexRuns {
     const permissions = this.cardPermissions(run.userId, run.itemId);
     if (!permissions.effective_auto_approve) return false;
     const details = request.params.command || request.params.grantRoot || request.params.reason || request.method;
-    this.cardNote(run.userId, run.itemId, `Codex tool permission automatically approved using the ${permissions.project_auto_approve ? 'project' : 'card'} setting.\n${details}`);
+    this.cardNote(run.userId, run.itemId, `Codex tool permission automatically approved using the ${permissions.project_auto_approve ? 'project' : 'card'} setting.\n\n${request.params.command ? commandBlock(request.params.command) : details}`);
     run.rpc.send({ id: request.id, result: { decision: 'accept' } });
     return true;
   }
@@ -420,14 +421,14 @@ export class CodexRuns {
         if (kind === 'approval' && this.autoApprove(run, { id: event.id, method: event.method, params: p })) return;
         if (canRemember && this.db.prepare('select 1 from codex_command_approvals where user_id=? and project_id=? and cwd=? and command=?')
           .get(run.userId, run.projectId, p.cwd, p.command)) {
-          this.note(run.userId, run.itemId, `Codex command approved using remembered approval for this project and folder.\nFolder: ${p.cwd}\n${p.command}`);
+          this.note(run.userId, run.itemId, `Codex command approved using remembered approval for this project and folder.\nFolder: ${p.cwd}\n\n${commandBlock(p.command)}`);
           run.rpc.send({ id: event.id, result: { decision: 'accept' } });
           return;
         }
         const pending = { id: event.id, kind, method: event.method, params: p, canRemember, ...(run.items.has(p.itemId) ? { item: run.items.get(p.itemId) } : {}) };
         run.pending.push(pending);
         this.update(run.id, { status: 'waiting', pending: run.pending });
-        const summary = kind === 'approval' ? `Codex needs approval: ${p.reason || 'Review the proposed action.'}\n${p.command || p.grantRoot || ''}` : `Codex needs your input:\n${p.questions.map(q => q.question + possibleAnswers(q.options)).join('\n\n')}`;
+        const summary = kind === 'approval' ? `Codex needs approval: ${p.reason || 'Review the proposed action.'}\n\n${p.command ? commandBlock(p.command) : p.grantRoot || ''}` : `Codex needs your input:\n${p.questions.map(q => q.question + possibleAnswers(q.options)).join('\n\n')}`;
         this.note(run.userId, run.itemId, summary);
         this.handoff(run.userId, run.itemId, 'user');
       } else if (event.method === 'serverRequest/resolved') {
@@ -562,7 +563,7 @@ export class CodexRuns {
       result = { answers };
     }
     const replyNote = pending.kind === 'approval' ? value.decision === 'acceptRemembered'
-      ? `Codex command approved and remembered for this project and folder across runs and restarts.\nFolder: ${pending.params.cwd}\n${pending.params.command}`
+      ? `Codex command approved and remembered for this project and folder across runs and restarts.\nFolder: ${pending.params.cwd}\n\n${commandBlock(pending.params.command)}`
       : `Codex action ${value.decision === 'accept' ? 'approved once' : 'declined'}.` : pending.params.questions.map(question => pending.params.questions.length === 1
         ? result.answers[question.id].answers[0] : `${question.question}\n${result.answers[question.id].answers[0]}`).join('\n\n');
     // Record the complete decision before consuming a live approval/input request.
