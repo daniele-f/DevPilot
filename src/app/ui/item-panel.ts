@@ -5,6 +5,7 @@ import { ConfirmationDialog } from './confirmation-dialog';
 import { ConfirmationOptions } from './confirmation-options';
 import { NoteDrafts } from '../core/note-drafts';
 import { TimelinePreferences } from '../core/timeline-preferences';
+import { TimelineFilter } from './timeline-filter';
 import {
   Component,
   ChangeDetectorRef,
@@ -50,7 +51,7 @@ import { storyTimeline, activityAuthor, activityAction } from "../core/activity"
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
+  imports: [TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
   template: `
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -241,7 +242,7 @@ import { CodexRunPanel } from './codex-run-panel';
           <section class="notes">
             <div class="notes-heading">
             <h3>
-              <dp-icon name="note" /> Notes & activity
+              <dp-icon name="note" /> Notes & activities
               <span class="count">{{ notes().length }}</span>
             </h3>
             <div class="notes-controls">
@@ -250,10 +251,7 @@ import { CodexRunPanel } from './codex-run-panel';
                 [attr.aria-label]="newestFirst() ? 'Order: newest first. Switch to oldest first' : 'Order: oldest first. Switch to newest first'">
                 <dp-icon [name]="newestFirst() ? 'sort-descending' : 'sort-ascending'" />
               </button>
-              <label class="notes-activity-toggle">
-                <input type="checkbox" [checked]="showActivities()" (change)="timelinePreferences.setShowActivities($any($event.target).checked)" />
-                Show activities
-              </label>
+              <dp-timeline-filter />
             </div>
             </div>
             @if (notesLoading()) {
@@ -338,7 +336,11 @@ import { CodexRunPanel } from './codex-run-panel';
             }
             @if (!notesLoading() && !notesError() && timeline().length === 0) {
               <p class="muted">
-                No notes yet. Record decisions, discoveries, and open questions here so you and Codex have the context for the next step.
+                @if (!showNotes() || !showActivities()) {
+                  No entries match the current filters. Use Filter to show notes or activities.
+                } @else {
+                  No notes yet. Record decisions, discoveries, and open questions here so you and Codex have the context for the next step.
+                }
               </p>
             }
             @if (!newestFirst()) {
@@ -567,8 +569,9 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly timelinePreferences = inject(TimelinePreferences);
   readonly newestFirst = this.timelinePreferences.newestFirst;
   readonly showActivities = this.timelinePreferences.showActivities;
+  readonly showNotes = this.timelinePreferences.showNotes;
   readonly timeline = computed(() => {
-    const entries = storyTimeline(this.notes(), this.showActivities() ? this.activity() : []);
+    const entries = storyTimeline(this.showNotes() ? this.notes() : [], this.showActivities() ? this.activity() : []);
     return this.newestFirst() ? entries.reverse() : entries;
   });
   readonly activityAuthor = activityAuthor;

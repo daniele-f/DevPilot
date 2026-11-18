@@ -7,8 +7,10 @@ const STORAGE_KEY = 'devpilot-timeline-preferences';
 export class TimelinePreferences {
   private readonly order = signal(false);
   private readonly activities = signal(true);
+  private readonly notes = signal(true);
   readonly newestFirst = this.order.asReadonly();
   readonly showActivities = this.activities.asReadonly();
+  readonly showNotes = this.notes.asReadonly();
 
   constructor() {
     try {
@@ -17,6 +19,7 @@ export class TimelinePreferences {
       const preferences = saved as Record<string, unknown>;
       if (typeof preferences['newestFirst'] === 'boolean') this.order.set(preferences['newestFirst']);
       if (typeof preferences['showActivities'] === 'boolean') this.activities.set(preferences['showActivities']);
+      if (typeof preferences['showNotes'] === 'boolean') this.notes.set(preferences['showNotes']);
     } catch { /* Keep defaults when storage is unavailable or malformed. */ }
   }
 
@@ -30,10 +33,15 @@ export class TimelinePreferences {
     this.save();
   }
 
+  setShowNotes(value: boolean): void {
+    this.notes.set(value);
+    this.save();
+  }
+
   private save(): void {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        newestFirst: this.newestFirst(), showActivities: this.showActivities(),
+        newestFirst: this.newestFirst(), showActivities: this.showActivities(), showNotes: this.showNotes(),
       }));
     } catch { /* The shared in-memory choices still work without storage. */ }
   }
