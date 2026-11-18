@@ -1,6 +1,7 @@
 import { ErrorNotice } from './error-notice';
-import { A11yModule } from '@angular/cdk/a11y';
-import { Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
+import { A11yModule, CdkTrapFocus } from '@angular/cdk/a11y';
+import { DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, afterNextRender, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { CODEX_RUNS, CodexOverview, CodexRun } from '../core/codex-runs';
 import { Project, STATUSES } from '../core/models';
 import { Icon } from './icon';
@@ -20,6 +21,8 @@ export interface ActivityGroup {
   host: { '(keydown.escape)': 'escape($event)' },
 })
 export class ActivityDrawer {
+  private readonly document = inject(DOCUMENT);
+  private readonly focusTrap = viewChild(CdkTrapFocus);
   private readonly client = inject(CODEX_RUNS, { optional: true });
   readonly groups = input.required<ActivityGroup[]>();
   readonly projects = input<Project[]>([]);
@@ -43,7 +46,13 @@ export class ActivityDrawer {
   private hideTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.hideTimer));
+    const opener = this.document.activeElement;
+    // CDK auto-capture restores focus without preventScroll, pulling the page to the header.
+    afterNextRender(() => this.focusTrap()?.focusTrap.focusInitialElement({ preventScroll: true }));
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.hideTimer);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    });
     effect(onCleanup => {
       const entry = this.selectedEntry();
       if (!entry || !this.client) { this.detail.set(null); this.loading.set(false); return; }
