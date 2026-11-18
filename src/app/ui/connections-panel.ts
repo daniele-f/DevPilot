@@ -55,8 +55,10 @@ import { CodexConnectionSetup } from './codex-connection-setup';
       }
       <div [class.sheet-scroll]="!inline()">
         <div class="connection-intro">
+          @if (!inline()) {
           <span class="connection-logo"><dp-icon name="link" /></span>
           <h2>Bring Codex into the loop.</h2>
+          }
           <p>
             Give Codex access to <strong>{{ project().name }}</strong
             >. Choose this project when you authorize the connection.
@@ -68,9 +70,10 @@ import { CodexConnectionSetup } from './codex-connection-setup';
         @if (error()) {
           <dp-error-notice context="Connection action failed." [error]="error()" />
         }
-        <dp-codex-connection-setup [project]="project()" />
+        <dp-codex-connection-setup [project]="project()"
+          [heading]="inline() ? 'Step 1: Run Codex from DevPilot' : 'Run Codex from DevPilot'" />
           <section class="connection-setup">
-            <h3>Connect with browser authentication</h3>
+            <h3>{{inline() ? 'Step 2: Connect with browser authentication' : 'Connect with browser authentication'}}</h3>
             <p>Add DevPilot once in Codex, then sign in and authorize access.</p>
             <ol>
               <li>Keep DevPilot running with <code>start-dev.bat</code>.</li>
@@ -105,7 +108,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
           </section>
         <section class="connection-list">
           <header>
-            <h3>Project connections</h3>
+            <h3>{{inline() ? 'Step 3: Verify project connections' : 'Project connections'}}</h3>
             <button
               type="button"
               class="icon-button"

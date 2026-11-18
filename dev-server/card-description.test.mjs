@@ -5,7 +5,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { Workspace } from './workspace.mjs';
 import { CodexRuns } from './codex-runs.mjs';
 
-async function setup(t) {
+async function setup(t, automaticRewriting = true) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   for (const name of (await readdir(new URL('./migrations/', import.meta.url))).filter(n => n.endsWith('.sql')).sort())
@@ -13,6 +13,7 @@ async function setup(t) {
   db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
   const workspace = new Workspace(db), runs = new CodexRuns(db, workspace);
   const project = workspace.createProject('owner', 'Project');
+  if (automaticRewriting) runs.textSettings('owner', project.id, { automatic_rewriting: true });
   const item = workspace.saveItem('owner', project.id, { title: 'Description', description: 'Keep CSV export.', type: 'task', priority: 'medium', status: 'in_progress' });
   const run = { userId: 'owner', itemId: item.id, cardSnapshot: { title: item.title, description: item.description, type: item.type } };
   return { workspace, runs, run, project, saved: () => workspace.item(item.id, 'owner') };
@@ -78,9 +79,27 @@ test('card updates preserve concurrent edits and reject invalid or empty replace
   assert.equal(saved().title, 'Clear title');
 });
 
-test('automatic rewriting defaults on, can be disabled during a run, and can be restored', async t => {
-  const { runs, run, project, saved } = await setup(t);
-  assert.deepEqual(runs.textSettings('owner', project.id), { automatic_rewriting: true });
+test('default-off migration preserves existing choices and defaults new rows to off', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec("pragma foreign_keys=on; create table projects(id text primary key); insert into projects values('on'),('off'),('new');");
+  db.exec(await readFile(new URL('./migrations/032_automatic_text_rewriting.sql', import.meta.url), 'utf8'));
+  db.exec("insert into codex_text_settings values('on',1),('off',0);");
+  db.exec(await readFile(new URL('./migrations/033_text_rewriting_default_off.sql', import.meta.url), 'utf8'));
+  db.exec("insert into codex_text_settings(project_id) values('new');");
+  assert.equal(db.prepare("select automatic_rewriting from codex_text_settings where project_id='on'").get().automatic_rewriting, 1);
+  assert.equal(db.prepare("select automatic_rewriting from codex_text_settings where project_id='off'").get().automatic_rewriting, 0);
+  assert.equal(db.prepare("select automatic_rewriting from codex_text_settings where project_id='new'").get().automatic_rewriting, 0);
+  db.exec("delete from projects where id='on';");
+  assert.equal(db.prepare("select count(*) as count from codex_text_settings where project_id='on'").get().count, 0);
+});
+
+test('automatic rewriting defaults off, can be disabled during a run, and can be restored', async t => {
+  const { runs, run, project, saved } = await setup(t, false);
+  assert.deepEqual(runs.textSettings('owner', project.id), { automatic_rewriting: false });
+  runs.applyCardUpdate(run, { title: 'Unwanted default', description: 'Unwanted default', type: 'bug' });
+  assert.equal(saved().title, 'Description');
+  runs.textSettings('owner', project.id, { automatic_rewriting: true });
   runs.textSettings('owner', project.id, { automatic_rewriting: false });
   runs.applyCardUpdate(run, { title: 'Unwanted title', description: 'Unwanted description', type: 'bug' });
   assert.equal(saved().title, 'Description');

@@ -1,16 +1,27 @@
-import { afterNextRender, Component, DestroyRef, inject, input, output } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { Project } from '../core/models';
 import { ConnectionsPanel } from './connections-panel';
 import { ProjectToolPermissions } from './project-tool-permissions';
 import { ProjectTextSettings } from './project-text-settings';
+import { SettingsPreferences } from '../core/settings-preferences';
+import { FormsModule } from '@angular/forms';
 
 export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
 
 @Component({
   selector: 'dp-settings-page',
-  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings],
+  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, FormsModule],
   template: `
     <div class="settings-options">
+    <div id="settings-project-selector" class="settings-project-selector" [class.is-stuck]="projectSelectorStuck()">
+      <label for="settings-project">Project</label>
+      <select id="settings-project" [ngModel]="project()?.id || ''" [disabled]="busy() || !projects().length"
+        (ngModelChange)="chooseProject($event)" aria-describedby="settings-project-help">
+        @if (!project()) { <option value="" disabled>{{projects().length ? 'Select a project' : 'No active projects'}}</option> }
+        @for (entry of projects(); track entry.id) { <option [value]="entry.id">{{entry.name}}</option> }
+      </select>
+      <p id="settings-project-help" class="muted">Applies to AI connections, text editing and tool permissions. Appearance is saved on this device.</p>
+    </div>
     <section #appearance id="settings-appearance" class="settings-section" aria-labelledby="appearance-title">
       <h2 id="appearance-title">Appearance</h2>
       <p class="muted">Choose how DevPilot looks. Your preference is saved on this device.</p>
@@ -24,31 +35,36 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
     </section>
     <section #ai id="settings-ai" class="settings-section" aria-labelledby="ai-title">
       <h2 id="ai-title">AI connections</h2>
-      @if (project(); as selected) {
-        <p class="settings-project">Selected project: <strong>{{selected.name}}</strong></p>
-      }
-      <p class="muted">Connections belong to a project. Use Go back to select a different project, then return to Settings to manage its connections.</p>
+      <p class="muted">Manage connections and text editing for the project selected above.</p>
       @if (!local()) {
         <p class="settings-notice">AI connection setup and access management are available in local development.</p>
       } @else if (project(); as selected) {
-        <dp-project-text-settings [projectId]="selected.id" />
-        <dp-connections [inline]="true" [project]="selected" [refreshVersion]="refreshVersion()" />
+        <section class="settings-subsection" aria-labelledby="ai-general-title">
+          <h3 id="ai-general-title">General</h3>
+          <dp-project-text-settings [projectId]="selected.id" />
+        </section>
+        <section class="settings-subsection" aria-labelledby="ai-initialization-title">
+          <h3 id="ai-initialization-title">Initialization</h3>
+          <details [open]="preferences.initializationExpanded()" (toggle)="rememberInitialization($event)">
+            <summary>Setup guide</summary>
+            <div class="settings-subsection-content">
+              <dp-connections [inline]="true" [project]="selected" [refreshVersion]="refreshVersion()" />
+            </div>
+          </details>
+        </section>
       } @else {
-        <p class="settings-notice">Use Go back to create or select a project, then return to Settings to connect AI.</p>
+        <p class="settings-notice">Select a project above to connect AI. If no projects are available, use Go back to create one.</p>
       }
     </section>
     <section id="settings-tool-permissions" class="settings-section" aria-labelledby="tool-permissions-title">
       <h2 id="tool-permissions-title" tabindex="-1">Tool permissions</h2>
-      @if (project(); as selected) {
-        <p class="settings-project">Selected project: <strong>{{selected.name}}</strong></p>
-      }
-      <p class="muted">This setting applies to the selected project. Use Go back to select a different project, then return to Settings to manage its tool permissions.</p>
+      <p class="muted">These permissions apply to the project selected above.</p>
       @if (!local()) {
         <p class="settings-notice">Tool permission settings are available in local development.</p>
       } @else if (project(); as selected) {
         <dp-project-tool-permissions [projectId]="selected.id" />
       } @else {
-        <p class="settings-notice">Use Go back to create or select a project, then return to Settings to manage its tool permissions.</p>
+        <p class="settings-notice">Select a project above to manage tool permissions. If no projects are available, use Go back to create one.</p>
       }
     </section>
     </div>
@@ -56,7 +72,13 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
   styles: [`
     :host { display: block; min-height: 100%; }
     h2 { margin: 0 0 16px; font-size: 20px; }
-    .settings-options { min-width: 0; width: 100%; max-width: 1902px; padding: 2px 8px 2px 2px; }
+    /* Keep the initial gap in the content, so the sticky edge is the scrollport's top. */
+    .settings-options { min-width: 0; width: 100%; max-width: 1902px; padding: calc(var(--settings-top-spacing, 37px) + 2px) 8px 2px 2px; }
+    .settings-project-selector { position: sticky; top: var(--settings-sticky-top, 0px); z-index: 5; display: grid; grid-template-columns: auto minmax(0, 360px); align-items: center; gap: 8px 16px; padding: 16px; margin-bottom: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); }
+    .settings-project-selector label { display: block; margin: 0; }
+    .settings-project-selector.is-stuck { border-top-left-radius: 0; border-top-right-radius: 0; }
+    .settings-project-selector select { min-width: 0; width: 100%; }
+    .settings-project-selector p { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.5; }
     .settings-section { padding: 24px; margin-bottom: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
     p { line-height: 1.7; margin-bottom: 18px; overflow-wrap: anywhere; }
     fieldset { display: flex; flex-wrap: wrap; gap: 24px; border: 0; padding: 0; margin: 20px 0 0; }
@@ -64,12 +86,32 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
     label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
     input { width: auto; margin: 0; accent-color: var(--accent); }
     .settings-notice { padding: 16px; border-radius: 8px; background: var(--raised); }
+    .settings-subsection { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); }
+    .settings-subsection h3 { margin: 0 0 16px; font-size: 16px; font-weight: 500; }
+    .settings-subsection summary { cursor: pointer; }
+    .settings-subsection summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
+    .settings-subsection-content { padding-top: 20px; }
     @media (max-width: 600px) {
       .settings-section { padding: 12px; }
     }
   `],
 })
 export class SettingsPage {
+  readonly projectSelectorStuck = signal(false);
+  readonly projects = input<Project[]>([]);
+  readonly busy = input(false);
+  readonly projectChanged = output<string>();
+
+  chooseProject(id: string): void {
+    if (!this.busy() && id !== this.project()?.id && this.projects().some(project => project.id === id)) this.projectChanged.emit(id);
+  }
+
+  readonly preferences = inject(SettingsPreferences);
+
+  rememberInitialization(event: Event): void {
+    this.preferences.setInitializationExpanded((event.target as HTMLDetailsElement).open);
+  }
+
   readonly sectionChanged = output<SettingsSection>();
   private readonly destroyRef = inject(DestroyRef);
   private container: HTMLElement | null = null;
@@ -79,8 +121,8 @@ export class SettingsPage {
     const container = this.container;
     const target = document.getElementById('settings-' + section);
     if (!container || !target) return;
-    const top = Math.max(0, Math.min(container.scrollHeight - container.clientHeight,
-      container.scrollTop + target.getBoundingClientRect().top - container.getBoundingClientRect().top - 24));
+    const top = section === 'appearance' ? 0 : Math.max(0, Math.min(container.scrollHeight - container.clientHeight,
+      container.scrollTop + target.getBoundingClientRect().top - container.getBoundingClientRect().top - this.projectSelectorHeight() - 24));
     this.navigation = { section, top, scrolling: behavior === 'smooth' };
     this.sectionChanged.emit(section);
     container.scrollTo({ top, behavior });
@@ -97,12 +139,16 @@ export class SettingsPage {
         sections.find(section => section.id === this.initialSection())?.heading?.focus({ preventScroll: true });
       }
       const updateSection = () => {
+        const selector = document.getElementById('settings-project-selector');
+        const stickyTop = selector ? parseFloat(getComputedStyle(selector).top) || 0 : 0;
+        this.projectSelectorStuck.set(!!selector && container.scrollTop > 0
+          && selector.getBoundingClientRect().top <= container.getBoundingClientRect().top + container.clientTop + stickyTop + 0.5);
         // Keep explicit navigation selected through animation and at clamped destinations.
         if (this.navigation) {
           if (this.navigation.scrolling || Math.abs(container.scrollTop - this.navigation.top) <= 2) return;
           this.navigation = null;
         }
-        const threshold = container.getBoundingClientRect().top + 48;
+        const threshold = container.getBoundingClientRect().top + this.projectSelectorHeight() + 48;
         const scrollable = container.scrollHeight > container.clientHeight + 1;
         const atBottom = scrollable && container.scrollTop + container.clientHeight >= container.scrollHeight - 2;
         const current = atBottom ? sections.at(-1)! : sections.filter(section => section.heading!.getBoundingClientRect().top <= threshold).at(-1) ?? sections[0];
@@ -124,6 +170,8 @@ export class SettingsPage {
       container.addEventListener('keydown', scrollKey);
       const observer = new ResizeObserver(updateSection);
       observer.observe(container);
+      const selector = document.getElementById('settings-project-selector');
+      if (selector) observer.observe(selector);
       container.querySelectorAll('.settings-section').forEach(section => observer.observe(section));
       updateSection();
       this.destroyRef.onDestroy(() => {
@@ -140,6 +188,10 @@ export class SettingsPage {
   }
 
   readonly theme = input.required<'light' | 'dark'>();
+  private projectSelectorHeight(): number {
+    const selector = document.getElementById('settings-project-selector');
+    return selector ? selector.offsetHeight + (parseFloat(getComputedStyle(selector).top) || 0) : 0;
+  }
   readonly initialSection = input<SettingsSection>('appearance');
   readonly themeChanged = output<'light' | 'dark'>();
   readonly project = input<Project | null>(null);

@@ -654,6 +654,7 @@
     position: relative;
   }
   .workspace-frame.preview-active {
+    --settings-sticky-top: 2px;
     height: calc(100dvh - 73px);
   }
   .workspace-frame.preview-active > .workspace-scroll {
@@ -666,9 +667,10 @@
     inset: 0;
     border: 2px solid var(--preview-border);
     pointer-events: none;
-    z-index: 1;
+      z-index: 6;
   }
   .workspace-content {
+    --settings-top-spacing: 37px;
     padding: 37px 34px 30px;
     max-width: 2200px;
     margin: auto;
@@ -692,6 +694,7 @@
     overflow: hidden;
   }
   .settings-workspace > .workspace-frame > .workspace-scroll > .workspace-content {
+      padding-top: 0;
     flex: 1;
     min-height: 0;
     width: 100%;
@@ -1992,6 +1995,7 @@
   }
   @media (min-width: 1600px) {
     .workspace-content {
+      --settings-top-spacing: 44px;
       padding: 44px 45px;
     }
     .board {
@@ -2016,6 +2020,7 @@
       width: calc(100% - 210px);
     }
     .workspace-content {
+      --settings-top-spacing: 30px;
       padding: 30px 24px;
     }
     .topbar {
@@ -2186,6 +2191,7 @@
       background: var(--accent);
     }
     .workspace-content {
+      --settings-top-spacing: 28px;
       padding: 28px 18px 25px;
     }
     .page-heading {

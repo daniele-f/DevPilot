@@ -258,12 +258,31 @@ export class App {
     const userId = this.accountId();
     this.panel.set(null);
     this.activityOpen.set(false);
-    if (this.store.projectId() !== projectId) await this.selectProject(projectId);
-    if (!current() || userId !== this.accountId() || this.store.projectId() !== projectId) return;
-    this.openSettings('tool-permissions');
+    if (!current() || userId !== this.accountId()) return;
+    this.openSettings('tool-permissions', projectId);
   }
-  openSettings(section: SettingsSection = 'appearance'): void {
+  readonly settingsProjectId = signal<string | null>(null);
+  readonly settingsProject = computed(() => this.store.projects().find(project => project.id === this.settingsProjectId()) ?? this.store.project());
+
+  selectSettingsProject(id: string): void {
+    if (!this.store.projects().some(project => project.id === id)) return;
+    this.settingsProjectId.set(id);
+    const location = new URL(window.location.href);
+    location.searchParams.delete('story');
+    if (location.searchParams.has('settings-project')) location.searchParams.set('settings-project', id);
+    window.history.replaceState(window.history.state, '', location);
+    const userId = this.accountId();
+    if (userId && this.panelsReadyFor() === userId) this.savePanelState(userId);
+  }
+
+  openSettings(section: SettingsSection = 'appearance', projectId?: string | null): void {
     this.closeAccountMenu(false);
+    if (projectId !== undefined || !this.settingsOpen()) this.settingsProjectId.set(projectId ?? this.store.projectId());
+    const location = new URL(window.location.href);
+    if (location.searchParams.has('story')) {
+      location.searchParams.delete('story');
+      window.history.replaceState(window.history.state, '', location);
+    }
     if (this.settingsOpen()) { this.scrollSettings(section); return; }
     this.projectScroll = { x: window.scrollX, y: window.scrollY, content: document.querySelector('.workspace-content')?.scrollTop ?? 0 };
     this.projectScrollElements = Array.from(document.querySelectorAll<HTMLElement>('.project-view, .project-view *'))
@@ -353,17 +372,7 @@ export class App {
     effect(() => {
       const userId = this.accountId();
       if (!userId || this.panelsReadyFor() !== userId || this.store.loading() || this.store.error()) return;
-      writePanelState(userId, {
-        version: 1,
-        projectId: this.store.projectId(),
-        storyId: this.openPanelRemoved() ? null : this.panel()?.item?.id ?? null,
-        settingsSection: this.settingsOpen() ? this.settingsSection() : null,
-        connectionProjectId: this.liveConnectionProject()?.id ?? null,
-        activityOpen: this.activityOpen(),
-        shortcutsOpen: this.shortcutsOpen(),
-        view: this.view(),
-        archived: this.archived(),
-      });
+      this.savePanelState(userId);
     });
     effect(() => {
       const project = this.store.project();
@@ -485,7 +494,20 @@ export class App {
   statusColor(status: Status): string {
     return STATUSES.find((s) => s.id === status)?.color ?? "";
   }
+  private savePanelState(userId: string): void {
+    writePanelState(userId, {
+      version: 1, projectId: this.store.projectId(),
+      settingsProjectId: this.settingsProject()?.id ?? null,
+      storyId: this.openPanelRemoved() ? null : this.panel()?.item?.id ?? null,
+      settingsSection: this.settingsOpen() ? this.settingsSection() : null,
+      connectionProjectId: this.liveConnectionProject()?.id ?? null,
+      activityOpen: this.activityOpen(), shortcutsOpen: this.shortcutsOpen(),
+      view: this.view(), archived: this.archived(),
+    });
+  }
+
   async selectProject(id: string): Promise<void> {
+    if (!this.store.projects().some(project => project.id === id)) return;
     this.settingsOpen.set(false);
     this.connectionProject.set(null);
     this.mobileNav.set(false);
@@ -493,6 +515,16 @@ export class App {
     this.archived.set(false);
     this.search.set("");
     this.error.set("");
+    // Save the user's choice before loading cards, including an immediate reload.
+    const userId = this.accountId();
+    if (userId && this.panelsReadyFor() === userId) {
+      writePanelState(userId, {
+        version: 1, projectId: id, storyId: null,
+        settingsSection: this.settingsOpen() ? this.settingsSection() : null,
+        connectionProjectId: null, activityOpen: this.activityOpen(), shortcutsOpen: this.shortcutsOpen(),
+        view: this.view(), archived: false,
+      });
+    }
     await this.store.selectProject(id);
   }
   async loadWorkspace(): Promise<void> {
@@ -509,6 +541,11 @@ export class App {
       const location = new URL(window.location.href);
       // Explicit destinations always win over saved device-local navigation.
       if (location.hash === '#settings-tool-permissions') {
+        const saved = readPanelState(userId);
+        if (saved?.projectId && this.store.projects().some(project => project.id === saved.projectId)) {
+          await this.selectProject(saved.projectId);
+          if (!current() || this.store.error()) return;
+        }
         const projectId = location.searchParams.get('settings-project');
         if (projectId) await this.openToolPermissionsSettings(projectId, current);
         return;
@@ -527,7 +564,7 @@ export class App {
       this.view.set(saved.view);
       this.archived.set(saved.archived);
       if (story) this.openItem(story);
-      if (saved.settingsSection) this.openSettings(saved.settingsSection);
+      if (saved.settingsSection) this.openSettings(saved.settingsSection, saved.settingsProjectId ?? saved.projectId);
       const connection = this.store.projects().find(project => project.id === saved.connectionProjectId);
       if (connection) this.connectionProject.set(connection);
       this.activityOpen.set(saved.activityOpen);

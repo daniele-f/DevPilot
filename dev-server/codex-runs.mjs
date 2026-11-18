@@ -215,7 +215,7 @@ export class CodexRuns {
       this.db.prepare('insert into codex_text_settings(project_id,automatic_rewriting) values(?,?) on conflict(project_id) do update set automatic_rewriting=excluded.automatic_rewriting')
         .run(projectId, Number(value.automatic_rewriting));
     }
-    return { automatic_rewriting: this.db.prepare('select automatic_rewriting from codex_text_settings where project_id=?').get(projectId)?.automatic_rewriting !== 0 };
+    return { automatic_rewriting: this.db.prepare('select automatic_rewriting from codex_text_settings where project_id=?').get(projectId)?.automatic_rewriting === 1 };
   }
   projectPermissions(userId, projectId, value) {
     this.workspace.project(projectId, userId);
