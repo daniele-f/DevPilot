@@ -489,6 +489,7 @@
   .show-settings .sidebar-normal { opacity: 0; pointer-events: none; transition-delay: 0ms; }
   .sidebar-settings { position: absolute; top: 96px; left: 18px; right: 18px; visibility: hidden; pointer-events: none; transition: visibility 0s 550ms; }
   .sidebar-settings h1 { margin: 22px 8px; font-size: 28px; opacity: 0; transform: translateY(calc(100dvh - 230px)); transition: transform 500ms cubic-bezier(.22,.7,.2,1), opacity 180ms 300ms; }
+  .sidebar-settings h1 { width: max-content; transform-origin: left center; }
   .sidebar-settings .settings-back { padding: 8px; color: var(--muted); }
   .sidebar-settings nav { display: grid; gap: 8px; padding-left: 12px; }
   .sidebar-settings nav button { padding: 12px; text-align: left; border-radius: 8px; color: var(--muted); }
@@ -2016,6 +2017,10 @@
     }
   }
   @media (min-width: 761px) {
+    /* Shrink the outgoing title into the narrow rail as it moves down. */
+    .sidebar-collapsed .sidebar-settings h1 {
+      transform: translateY(calc(100dvh - 230px)) scaleX(.3);
+    }
     .sidebar-collapsed .sidebar {
       width: 72px;
       min-width: 72px;
