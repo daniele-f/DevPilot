@@ -125,7 +125,9 @@ import { CodexRunPanel } from './codex-run-panel';
         <form dpQuickAccept id="item-form" (ngSubmit)="save()" class="item-form">
           <div class="item-title-row" #titleRow>
           @if (!item() || editingTitle()) {
-          <div class="quick-accept-title-editor"><label class="sr-only" for="item-title">Title</label><span class="quick-accept-field"><textarea dpTextareaFit
+          <div class="quick-accept-title-editor"><label class="sr-only" for="item-title">Title</label>
+          <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="title" label="title" [text]="draft.title"
+            [disabled]="rewriteBlocked()" (accepted)="acceptTitleRewrite($event)"><span class="quick-accept-field"><textarea dpTextareaFit
             id="item-title"
             name="title"
             class="title-input"
@@ -139,7 +141,7 @@ import { CodexRunPanel } from './codex-run-panel';
             dpQuickAccept (quickAccept)="item() ? finishTitleEditing() : save()"
             (keydown.escape)="cancelTitleEditing($event)"
             cdkFocusInitial
-          ></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></div>
+          ></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></dp-rewrite-text></div>
           @if (item()) {
             <button type="button" class="icon-button" aria-label="Finish editing title" title="Finish editing title" (click)="finishTitleEditing()" [disabled]="busy() || saving() || !!codexPanel()?.working()"><dp-icon name="check" /></button>
           }
@@ -148,8 +150,6 @@ import { CodexRunPanel } from './codex-run-panel';
             <button id="edit-item-title" type="button" class="icon-button" aria-label="Edit title" title="Edit title" (click)="beginTitleEditing()" [disabled]="busy() || saving() || !!codexPanel()?.working()" cdkFocusInitial><dp-icon name="pencil" /></button>
           }
           </div>
-          <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="title" label="title" [text]="draft.title"
-            [disabled]="rewriteBlocked()" (accepted)="acceptTitleRewrite($event)" />
           <div class="item-fields">
             <label
               >Status<select
@@ -184,9 +184,9 @@ import { CodexRunPanel } from './codex-run-panel';
             >
           </div>
           <div class="description-editor">
-          <label class="description-label"
-            >Description <span class="muted">optional</span
-            ><span class="quick-accept-field"><textarea dpTextareaFit
+          <label class="description-label" for="item-description">Description <span class="muted">optional</span></label>
+          <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description"
+            [disabled]="rewriteBlocked()" (accepted)="draft.description = $event"><span class="quick-accept-field"><textarea dpTextareaFit
               #descriptionFit="textareaFit" [collapseAfter]="8" [collapseKey]="item()?.id ?? null"
               [class.description-with-toggle]="descriptionFit.collapsible()"
               [class.description-collapsed]="descriptionFit.collapsible() && !descriptionFit.expanded()"
@@ -198,9 +198,7 @@ import { CodexRunPanel } from './codex-run-panel';
               [(ngModel)]="draft.description"
               [disabled]="busy() || saving() || !!codexPanel()?.working()"
             ></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
-          </label>
-          <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description"
-            [disabled]="rewriteBlocked()" (accepted)="draft.description = $event" />
+          </dp-rewrite-text>
           @if (descriptionFit.collapsible()) {
             <button type="button" class="description-toggle" (click)="descriptionFit.toggle()"
               aria-controls="item-description" [attr.aria-expanded]="descriptionFit.expanded()"
@@ -232,9 +230,11 @@ import { CodexRunPanel } from './codex-run-panel';
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
               <div class="acceptance-row">
                 <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="busy() || saving() || !!codexPanel()?.working()" />
-                <div class="criterion-editor" (focusout)="onCriterionFocusOut($event)"><span class="quick-accept-field"><textarea dpTextareaFit="0" dpQuickAccept (quickAccept)="item() ? saveFields(['acceptance_criteria']) : save()" [name]="'criterionText'+i" [(ngModel)]="entry.text" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
+                <div class="criterion-editor" (focusout)="onCriterionFocusOut($event)">
                   <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="(item()?.id || 'new') + ':' + i" field="criterion" [label]="'acceptance criterion ' + (i+1)" [text]="entry.text"
-                    [disabled]="rewriteBlocked()" (accepted)="acceptCriterionRewrite(i, $event)" />
+                    [disabled]="rewriteBlocked()" (accepted)="acceptCriterionRewrite(i, $event)">
+                    <span class="quick-accept-field"><textarea dpTextareaFit="0" dpQuickAccept (quickAccept)="item() ? saveFields(['acceptance_criteria']) : save()" [name]="'criterionText'+i" [(ngModel)]="entry.text" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
+                  </dp-rewrite-text>
                 </div>
                 <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="busy() || saving() || !!codexPanel()?.working()"><dp-icon name="close" /></button>
               </div>
@@ -317,9 +317,10 @@ import { CodexRunPanel } from './codex-run-panel';
                 @if (editingNote() === note.id) {
                   <form class="note-edit-form" dpQuickAccept (ngSubmit)="saveNote(note)">
                     <label class="sr-only" [for]="'edit-note-' + note.id">Edit your note</label>
-                    <span class="quick-accept-field"><textarea  dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
                     <dp-rewrite-text [projectId]="current.project_id" [context]="note.id" field="note" label="note" [text]="editNoteBody"
-                      [disabled]="rewriteBlocked() || noteBusy() || editedNoteRemoved()" (accepted)="editNoteBody = $event" />
+                      [disabled]="rewriteBlocked() || noteBusy() || editedNoteRemoved()" (accepted)="editNoteBody = $event">
+                      <span class="quick-accept-field"><textarea  dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
+                    </dp-rewrite-text>
                     <div class="editor-actions">
                       <button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || !editNoteBody.trim()">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
                       <button class="text-button" type="button" (click)="cancelNoteEdit()" [disabled]="noteBusy() || !!codexPanel()?.working()">Cancel</button>
@@ -361,8 +362,9 @@ import { CodexRunPanel } from './codex-run-panel';
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
               }
-              <label class="sr-only" for="note-body">Add a note</label
-              ><div class="note-composer"><textarea dpTextareaFit
+              <label class="sr-only" for="note-body">Add a note</label>
+              <dp-rewrite-text [projectId]="current.project_id" [context]="current.id" field="note" label="new note" [text]="noteBody"
+                [disabled]="rewriteBlocked() || noteBusy() || notesLoading()" (accepted)="noteBody = $event"><div class="note-composer"><textarea dpTextareaFit
 
                 aria-describedby="note-shortcut"
                 id="note-body"
@@ -373,8 +375,7 @@ import { CodexRunPanel } from './codex-run-panel';
                 [(ngModel)]="noteBody"
                 [disabled]="noteBusy() || !!codexPanel()?.working()"
               ></textarea><span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span></div>
-              <dp-rewrite-text [projectId]="current.project_id" [context]="current.id" field="note" label="new note" [text]="noteBody"
-                [disabled]="rewriteBlocked() || noteBusy() || notesLoading()" (accepted)="noteBody = $event" />
+              </dp-rewrite-text>
               <button
                 class="primary note-add"
                 [disabled]="
@@ -509,6 +510,7 @@ export class ItemPanel implements OnInit, OnChanges {
     // that disables the target button before its click can be delivered.
     const editor = event.currentTarget as HTMLElement;
     if (event.relatedTarget instanceof Node && editor.contains(event.relatedTarget)) return;
+    if (event.relatedTarget instanceof Element && event.relatedTarget.closest('.rewrite-bubble')) return;
     void this.saveFields(['acceptance_criteria']);
   }
   readonly removed = input(false);

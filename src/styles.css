@@ -1481,16 +1481,16 @@
   .description-label > .quick-accept-field {
     margin-left: 0;
   }
-  .description-label textarea.description-with-toggle {
+  .description-editor textarea.description-with-toggle {
     transition: height 220ms ease-in-out;
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
   }
-  .description-label textarea.description-collapsed {
+  .description-editor textarea.description-collapsed {
     overscroll-behavior-y: auto;
     scrollbar-color: var(--muted) var(--input);
   }
-  .description-label > .quick-accept-field:has(> textarea.description-collapsed)::after {
+  .description-editor .quick-accept-field:has(> textarea.description-collapsed)::after {
     content: "";
     position: absolute;
     left: 1px;
@@ -1504,10 +1504,10 @@
     pointer-events: none;
     z-index: 1;
   }
-  .description-label .quick-accept-hint {
+  .description-editor .quick-accept-hint {
     z-index: 2;
   }
-  .description-label textarea {
+  .description-editor textarea {
     scrollbar-width: thin;
     scrollbar-gutter: stable;
     display: block;
@@ -1649,6 +1649,10 @@
   .quick-accept-field { display: block; position: relative; width: 100%; min-width: 0; }
   .quick-accept-field > input,
   .quick-accept-field > textarea { display: block; width: 100%; padding-bottom: 30px; }
+  dp-rewrite-text .quick-accept-field > textarea,
+  dp-rewrite-text .note-composer > textarea { padding-bottom: 42px; }
+  dp-rewrite-text .quick-accept-hint,
+  dp-rewrite-text .note-shortcut { max-width: calc(100% - 58px); text-align: right; }
   .quick-accept-hint {
     position: absolute;
     right: 12px;
