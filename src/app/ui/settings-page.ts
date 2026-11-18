@@ -2,12 +2,13 @@ import { afterNextRender, Component, DestroyRef, inject, input, output } from '@
 import { Project } from '../core/models';
 import { ConnectionsPanel } from './connections-panel';
 import { ProjectToolPermissions } from './project-tool-permissions';
+import { ProjectTextSettings } from './project-text-settings';
 
 export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
 
 @Component({
   selector: 'dp-settings-page',
-  imports: [ConnectionsPanel, ProjectToolPermissions],
+  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings],
   template: `
     <div class="settings-options">
     <section #appearance id="settings-appearance" class="settings-section" aria-labelledby="appearance-title">
@@ -30,6 +31,7 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
       @if (!local()) {
         <p class="settings-notice">AI connection setup and access management are available in local development.</p>
       } @else if (project(); as selected) {
+        <dp-project-text-settings [projectId]="selected.id" />
         <dp-connections [inline]="true" [project]="selected" [refreshVersion]="refreshVersion()" />
       } @else {
         <p class="settings-notice">Use Go back to create or select a project, then return to Settings to connect AI.</p>
