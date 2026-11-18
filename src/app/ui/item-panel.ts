@@ -6,6 +6,7 @@ import { ConfirmationOptions } from './confirmation-options';
 import { NoteDrafts } from '../core/note-drafts';
 import { TimelinePreferences } from '../core/timeline-preferences';
 import { TimelineFilter } from './timeline-filter';
+import { ActivityTooltip } from './activity-tooltip';
 import {
   Component,
   ChangeDetectorRef,
@@ -47,11 +48,11 @@ import { REPOSITORY } from "../core/repository";
 import { NoteEvent, applyNoteEvent } from "../core/note-events";
 import { message } from "../core/store";
 import { Icon } from "./icon";
-import { storyTimeline, activityAuthor, activityAction, activityDetails } from "../core/activity";
+import { storyTimeline, activityAuthor, activityAction } from "../core/activity";
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
+  imports: [ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
   template: `
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -274,13 +275,14 @@ import { CodexRunPanel } from './codex-run-panel';
               @if (entry.kind === 'activity') {
                 <div class="story-activity">
                   <dp-icon name="activity" />
-                  <div class="story-activity-content" [attr.title]="activityDetails(entry.activity)">
+                  <dp-activity-tooltip class="story-activity-content" [activity]="entry.activity"
+                    [tooltipId]="'activity-tooltip-' + entry.activity.id">
                     <span><span [class.note-author-me]="entry.activity.actor === 'user'" [class.note-author-codex]="entry.activity.actor === 'codex'">{{ activityAuthor(entry.activity) }}</span> {{ activityAction(entry.activity) }}</span>
                     <time [attr.datetime]="entry.created_at">{{ entry.created_at | date: "MMM d, y · HH:mm" }}</time>
                     @if (entry.activity.kind === 'note_deleted') {
                       <span class="story-activity-private">Only visible to me</span>
                     }
-                  </div>
+                  </dp-activity-tooltip>
                   @if (entry.activity.kind === 'note_deleted' && entry.activity.actor === 'user') {
                     <button class="icon-button story-activity-remove" type="button"
                       aria-label="Remove history entry" title="Remove history entry"
@@ -572,7 +574,6 @@ export class ItemPanel implements OnInit, OnChanges {
   });
   readonly activityAuthor = activityAuthor;
   readonly activityAction = activityAction;
-  readonly activityDetails = activityDetails;
   private activityRequest = 0;
   readonly notesLoading = signal(false);
   readonly notesError = signal("");

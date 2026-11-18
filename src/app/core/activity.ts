@@ -1,4 +1,4 @@
-import { Activity, Note, STATUSES } from './models';
+import { AcceptanceCriterion, Activity, Note, STATUSES } from './models';
 
 export type TimelineEntry =
   | { id: string; kind: 'note'; created_at: string; note: Note }
@@ -43,18 +43,109 @@ export function activityAction(event: Activity): string {
     const destination = event.new_value === 'user' ? 'Me' : event.new_value === 'codex' ? 'Codex' : 'Unassigned';
     return `assigned this story to ${destination}`;
   }
+  if (event.field === 'type') {
+    const value = activityValue(event.new_value, 'type');
+    return `changed the type to ${value.charAt(0).toUpperCase()}${value.slice(1)}`;
+  }
+  if (event.field === 'acceptance_criteria') return checklistAction(event.old_value, event.new_value);
   const field = event.field === 'acceptance_criteria' ? 'acceptance checklist' : (event.field ?? 'story').replaceAll('_', ' ');
   return `changed the ${field}`;
 }
 
-/** Plain text only: activity values can contain user-authored Markdown or HTML. */
-export function activityDetails(event: Activity): string {
-  const summary = `${activityAuthor(event)} ${activityAction(event)}`;
-  if (event.kind === 'created') return summary;
-  if (event.kind === 'note_deleted') {
-    return `${summary}\n\nRemoved note:\n${activityValue(event.old_value, null)}`;
+function checklistAction(before: unknown, after: unknown): string {
+  const fallback = 'changed the acceptance checklist';
+  const isChecklist = (value: unknown): value is AcceptanceCriterion[] => Array.isArray(value) &&
+    value.every(entry => entry && typeof entry.text === 'string' && typeof entry.completed === 'boolean');
+  // Older activities may represent an empty checklist as null.
+  before ??= [];
+  after ??= [];
+  if (!isChecklist(before) || !isChecklist(after)) return fallback;
+  const unmatched = [...before];
+  const added: AcceptanceCriterion[] = [];
+  let labels = 0, checked = 0, unchecked = 0;
+  const compareState = (oldEntry: AcceptanceCriterion, newEntry: AcceptanceCriterion) => {
+    if (oldEntry.completed !== newEntry.completed) {
+      if (newEntry.completed) checked++;
+      else unchecked++;
+    }
+  };
+  for (const entry of after) {
+    // Prefer an exact match so reordering duplicate labels does not imply state changes.
+    let index = unmatched.findIndex(old => old.text === entry.text && old.completed === entry.completed);
+    if (index < 0) index = unmatched.findIndex(old => old.text === entry.text);
+    if (index < 0) added.push(entry);
+    else compareState(unmatched.splice(index, 1)[0], entry);
   }
-  return `${summary}\n\nBefore:\n${activityValue(event.old_value, event.field)}\n\nAfter:\n${activityValue(event.new_value, event.field)}`;
+  const paired = Math.min(unmatched.length, added.length);
+  for (let index = 0; index < paired; index++) {
+    labels++;
+    compareState(unmatched[index], added[index]);
+  }
+  const clauses: string[] = [];
+  const append = (verb: string, count: number, noun = 'item') => {
+    if (count) clauses.push(`${verb} ${count} acceptance checklist ${noun}${count === 1 ? '' : 's'}`);
+  };
+  append('added', added.length - paired);
+  append('removed', unmatched.length - paired);
+  append('changed', labels, 'label');
+  append('checked', checked);
+  append('unchecked', unchecked);
+  if (!clauses.length) return fallback;
+  return clauses.length === 1 ? clauses[0] : `${clauses.slice(0, -1).join(', ')} and ${clauses.at(-1)}`;
+}
+
+export interface ActivityDiffLine {
+  kind: 'context' | 'removed' | 'added';
+  text: string;
+}
+
+/** Plain text only: activity values can contain user-authored Markdown or HTML. */
+export function activityDetails(event: Activity): { summary: string; lines: ActivityDiffLine[] } {
+  const summary = `${activityAuthor(event)} ${activityAction(event)}`;
+  if (event.kind === 'created') return { summary, lines: [] };
+  if (event.kind === 'note_deleted') {
+    return { summary, lines: activityValue(event.old_value, null).split(/\r?\n/).map(text => ({ kind: 'removed', text })) };
+  }
+  return { summary, lines: diffLines(activityValue(event.old_value, event.field), activityValue(event.new_value, event.field)) };
+}
+
+function diffLines(before: string, after: string): ActivityDiffLine[] {
+  const oldLines = before.split(/\r?\n/), newLines = after.split(/\r?\n/);
+  const lines: ActivityDiffLine[] = [];
+  let start = 0;
+  while (start < oldLines.length && start < newLines.length && oldLines[start] === newLines[start]) {
+    lines.push({ kind: 'context', text: oldLines[start++] });
+  }
+  let oldEnd = oldLines.length, newEnd = newLines.length;
+  while (oldEnd > start && newEnd > start && oldLines[oldEnd - 1] === newLines[newEnd - 1]) {
+    oldEnd--; newEnd--;
+  }
+  const oldCount = oldEnd - start, newCount = newEnd - start;
+  // Bound the comparison work for very long descriptions; preserve all text in the fallback.
+  if (oldCount * newCount > 250_000) {
+    lines.push(...oldLines.slice(start, oldEnd).map(text => ({ kind: 'removed' as const, text })),
+      ...newLines.slice(start, newEnd).map(text => ({ kind: 'added' as const, text })));
+  } else {
+    const lengths = Array.from({ length: oldCount + 1 }, () => new Uint32Array(newCount + 1));
+    for (let i = oldCount - 1; i >= 0; i--) {
+      for (let j = newCount - 1; j >= 0; j--) {
+        lengths[i][j] = oldLines[start + i] === newLines[start + j]
+          ? lengths[i + 1][j + 1] + 1 : Math.max(lengths[i + 1][j], lengths[i][j + 1]);
+      }
+    }
+    let i = 0, j = 0;
+    while (i < oldCount || j < newCount) {
+      if (i < oldCount && j < newCount && oldLines[start + i] === newLines[start + j]) {
+        lines.push({ kind: 'context', text: oldLines[start + i++] }); j++;
+      } else if (i < oldCount && (j === newCount || lengths[i + 1][j] >= lengths[i][j + 1])) {
+        lines.push({ kind: 'removed', text: oldLines[start + i++] });
+      } else {
+        lines.push({ kind: 'added', text: newLines[start + j++] });
+      }
+    }
+  }
+  lines.push(...oldLines.slice(oldEnd).map(text => ({ kind: 'context' as const, text })));
+  return lines;
 }
 
 function activityValue(value: unknown, field: string | null): string {
