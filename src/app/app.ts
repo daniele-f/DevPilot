@@ -106,6 +106,7 @@ export class App {
   }
   private readonly codex = inject(CODEX_RUNS, { optional: true });
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
+  private readonly settingsPage = viewChild(SettingsPage);
   readonly codexRuns = signal<CodexOverview[]>([]);
   readonly codexSyncError = signal('');
   readonly activityOpen = signal(false);
@@ -141,6 +142,7 @@ export class App {
   codexWorking(id: string): boolean { return ['starting', 'running'].includes(this.codexByItem().get(id)?.status ?? ''); }
   codexWaiting(id: string): boolean { return ['waiting', 'needs_input'].includes(this.codexByItem().get(id)?.status ?? ''); }
   previewReady(id: string): boolean { return this.codexByItem().get(id)?.preview?.status === 'running'; }
+  previewStarting(id: string): boolean { return this.codexByItem().get(id)?.preview?.status === 'starting'; }
   async openCodexAttention(run: CodexOverview): Promise<void> {
     if (this.attentionOpening() || this.store.busy()) return;
     this.attentionOpening.set(true);
@@ -273,17 +275,12 @@ export class App {
     this.settingsOpen.set(true);
     // Keep the sidebar available on mobile so Go back and section links remain reachable.
     afterNextRender(() => {
-      document.querySelector('.workspace-content')?.scrollTo({ top: 0, behavior: 'instant' });
       document.getElementById('settings-back')?.focus({ preventScroll: true });
     }, { injector: this.injector });
   }
   scrollSettings(section: SettingsSection): void {
     this.settingsSection.set(section);
-    const target = document.getElementById('settings-' + section);
-    const container = document.querySelector<HTMLElement>('.workspace-content');
-    if (!target || !container) return;
-    const top = container.scrollTop + target.getBoundingClientRect().top - container.getBoundingClientRect().top - 24;
-    container.scrollTo({ top, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    this.settingsPage()?.scrollToSection(section);
   }
   closeSettings(): void {
     this.settingsOpen.set(false);
