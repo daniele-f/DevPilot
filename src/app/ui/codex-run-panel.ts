@@ -131,7 +131,7 @@ import { CodexMessageField } from './codex-message-field';
             }
             @if (run()?.attention?.kind === 'proposal') {
               <button type="button" class="primary codex-approve-proposal" (click)="continueAttention('proposal')"
-                [disabled]="!canStart()">Approve proposal</button>
+                [disabled]="!canStart()">{{run()?.attention?.proposal_action === 'start_brainstorm' ? 'Start brainstorming' : 'Approve proposal'}}</button>
             } @else if (run()?.attention?.kind === 'action_required' && run()?.attention?.external_action?.trim()) {
               <button type="button" class="primary" (click)="continueAttention('action_required')"
                 [disabled]="!canStart()">I've done this. Retry</button>

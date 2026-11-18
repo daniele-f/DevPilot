@@ -257,6 +257,53 @@ test('idea starts and follow-ups stay in Brainstorm until the user promotes to T
   assert.equal((await saved()).status, 'testing');
 });
 
+test('Codex requests brainstorming without moving the card; explicit approval survives restart and preserves context', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'dp-propose-brainstorm-'));
+  const { request, project, item, wait, restart } = await setup(t, join(directory, 'state.sqlite'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const story = await item('requestbrainstorm');
+  const base = `/items/${story.id}`;
+  const saved = async () => (await request(`/projects/${project.id}/items`)).body.find(i => i.id === story.id);
+  await request(`${base}/codex`, 'POST');
+  const proposed = await wait(story.id, r => r?.status === 'needs_input');
+  assert.equal(proposed.attention.proposal_action, 'start_brainstorm');
+  assert.equal((await saved()).status, 'in_progress');
+  assert.deepEqual((await request(`${base}/brainstorms`)).body, []);
+  await request(`${base}/codex`, 'POST', { message: 'Explain the alternatives first.' });
+  const replied = await wait(story.id, r => r?.status === 'needs_input');
+  assert.equal(replied.mode, 'implementation');
+  assert.equal((await saved()).status, 'in_progress');
+  assert.deepEqual((await request(`${base}/brainstorms`)).body, []);
+  await restart();
+  assert.equal((await request(`${base}/codex`)).body.attention.proposal_action, 'start_brainstorm');
+  const started = await request(`${base}/codex`, 'POST', { action: 'approve_proposal', message: 'Keep the existing API.' });
+  assert.equal(started.status, 200);
+  assert.equal(started.body.mode, 'brainstorm');
+  assert.equal((await saved()).status, 'brainstorm');
+  const discussion = await wait(story.id, r => ['needs_input', 'failed'].includes(r?.status));
+  assert.equal(discussion.status, 'needs_input', discussion.summary);
+  assert.equal(discussion.attention.kind, 'question');
+  const threads = (await request(`${base}/brainstorms`)).body;
+  assert.equal(threads.length, 1);
+  const transcript = (await request(`${base}/brainstorms/${threads[0].id}`)).body;
+  assert.ok(transcript.messages.some(m => m.author === 'user' && m.body.includes('Keep the existing API.')));
+  assert.equal((await request(`${base}/codex`, 'POST', { action: 'approve_proposal' })).status, 409);
+});
+
+test('brainstorm proposal actions fail closed when unknown, misplaced or already brainstorming', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  for (const [kind, action, mode] of [['proposal', 'unknown', 'implementation'], ['question', 'start_brainstorm', 'implementation'], ['proposal', 'start_brainstorm', 'brainstorm']]) {
+    const story = await item('proposalmetadata');
+    await request(`/projects/${project.id}/items/${story.id}`, 'PATCH', { description: `MODE:proposalmetadata KIND:${kind} ACTION:${action}` });
+    await request(`/items/${story.id}/codex`, 'POST', { mode });
+    const proposed = await wait(story.id, r => r?.status === 'needs_input');
+    assert.equal(proposed.attention, null);
+    assert.equal((await request(`/items/${story.id}/codex`, 'POST', { action: 'approve_proposal' })).status, 409);
+  }
+});
+
 test('approving a brainstorm proposal starts implementation with discussion and approval context', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
