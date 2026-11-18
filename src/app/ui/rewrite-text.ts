@@ -22,9 +22,10 @@ function generationId(): string {
     <div class="rewrite-field"><ng-content />
     @if (client?.rewrite) {
       <button #trigger type="button" class="rewrite-trigger" cdkOverlayOrigin #origin="cdkOverlayOrigin"
-        [attr.aria-label]="'Rewrite ' + label() + ' using AI'" title="Rewrite with AI"
+        [attr.aria-label]="'Rewrite ' + label() + ' using AI'"
+        [title]="unchangedSinceConfirmation() ? 'Edit this text to use AI again.' : 'Rewrite with AI'"
         aria-haspopup="dialog" [attr.aria-expanded]="open()" [attr.aria-controls]="open() ? bubbleId : null"
-        [disabled]="disabled() || working() || !projectId() || !text().trim()"
+        [disabled]="disabled() || working() || !projectId() || !text().trim() || unchangedSinceConfirmation()"
         (click)="rewrite()"><dp-icon name="sparkles" /></button>
       <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin"
         [cdkConnectedOverlayOpen]="open() && side()" [cdkConnectedOverlayPositions]="positions()"
@@ -94,6 +95,8 @@ export class RewriteText {
   readonly field = input.required<'title' | 'description' | 'criterion' | 'note'>();
   readonly label = input.required<string>();
   readonly text = input.required<string>();
+  readonly confirmedText = input<string | null>(null);
+  private readonly lastConfirmation = signal<{ text: string; context: string; project: string; field: string } | null>(null);
   readonly disabled = input(false);
   readonly generateTitle = input(false);
   readonly acceptedTitle = output<string>();
@@ -163,13 +166,20 @@ export class RewriteText {
     const preview = this.suggestion();
     return !!preview && (preview.original !== this.text() || preview.context !== this.context() || preview.project !== this.projectId());
   }
+  unchangedSinceConfirmation(): boolean {
+    const local = this.lastConfirmation();
+    const confirmed = this.confirmedText() ?? (local?.context === this.context()
+      && local.project === this.projectId() && local.field === this.field() ? local.text : null);
+    const normalize = (text: string) => text.trim().replace(/\s+/gu, ' ');
+    return confirmed !== null && normalize(this.text()) === normalize(confirmed);
+  }
   onPanelWheel(event: WheelEvent): void {
     this.panelWheel.emit(event);
     // Inline bubbles also have a native path to the sheet; do not scroll twice.
     if (event.defaultPrevented) event.stopPropagation();
   }
   async rewrite(): Promise<void> {
-    if (!this.client?.rewrite || this.disabled() || this.working() || !this.text().trim() || !this.projectId()) return;
+    if (!this.client?.rewrite || this.disabled() || this.working() || !this.text().trim() || !this.projectId() || this.unchangedSinceConfirmation()) return;
     const original = this.text(), context = this.context(), project = this.projectId();
     const requestId = ++this.requestId;
     this.error.set(''); this.suggestion.set(null); this.open.set(true);
@@ -215,6 +225,7 @@ export class RewriteText {
   accept(): void {
     const preview = this.suggestion();
     if (!preview || this.disabled() || this.stale() || this.working()) return;
+    this.lastConfirmation.set({ text: preview.text, context: this.context(), project: this.projectId(), field: this.field() });
     this.cancel();
     this.accepted.emit(preview.text);
     if (preview.title) this.acceptedTitle.emit(preview.title);
