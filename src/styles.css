@@ -1533,6 +1533,10 @@
   .sheet-footer .text-button {
     font-size: 14px;
   }
+  .sheet-footer .text-button.danger:hover {
+    color: #fff;
+    background: #9c2836;
+  }
   .card-scroll-controls { display: flex; gap: 8px; }
   @media (min-width: 761px) {
     .item-sheet:not(.item-sheet-fullscreen) .card-scroll-controls {

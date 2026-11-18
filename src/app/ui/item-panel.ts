@@ -427,7 +427,7 @@ import { CodexRunPanel } from './codex-run-panel';
             {{ current.archived_at ? "Restore story" : "Archive story" }}
           </button>
           @if (current.archived_at && !removed()) {
-            <button type="button" class="text-button danger" (click)="requestDelete()"
+            <button type="button" class="text-button danger" style="padding: 0 15px;" (click)="requestDelete()"
               [disabled]="confirmationBusy()">
               Permanently delete story
             </button>
