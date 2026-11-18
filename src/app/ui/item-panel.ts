@@ -246,12 +246,12 @@ import { CodexRunPanel } from './codex-run-panel';
               <span class="count">{{ notes().length }}</span>
             </h3>
             <div class="notes-controls">
-              <button type="button" class="icon-button" (click)="timelinePreferences.toggleOrder()"
-                [attr.title]="newestFirst() ? 'Newest first · Switch to oldest first' : 'Oldest first · Switch to newest first'"
+              <button type="button" class="icon-button" (click)="toggleTimelineOrder()"
+                [attr.title]="newestFirst() ? 'Newest first' : 'Oldest first'"
                 [attr.aria-label]="newestFirst() ? 'Order: newest first. Switch to oldest first' : 'Order: oldest first. Switch to newest first'">
                 <dp-icon [name]="newestFirst() ? 'sort-descending' : 'sort-ascending'" />
               </button>
-              <dp-timeline-filter />
+              <dp-timeline-filter (interacted)="stopAutoScroll()" />
             </div>
             </div>
             @if (notesLoading()) {
@@ -334,20 +334,16 @@ import { CodexRunPanel } from './codex-run-panel';
               </article>
               }
             }
-            @if (!notesLoading() && !notesError() && timeline().length === 0) {
-              <p class="muted">
-                @if (!showNotes() || !showActivities()) {
-                  No entries match the current filters. Use Filter to show notes or activities.
-                } @else {
-                  No notes yet. Record decisions, discoveries, and open questions here so you and Codex have the context for the next step.
-                }
-              </p>
-            }
             @if (!newestFirst()) {
               <ng-container [ngTemplateOutlet]="noteComposer" />
             }
             <ng-template #noteComposer>
-            <form class="note-composer-form" [class.note-composer-top]="newestFirst()" dpQuickAccept (ngSubmit)="addNote()">
+            @if (!notesLoading() && !notesError() && timeline().length === 0) {
+              <p class="muted timeline-empty" role="status">
+                No entries match the current filters. Use Filter to show notes or activities.
+              </p>
+            }
+            <form class="note-composer-form" [class.note-composer-top]="newestFirst() && timeline().length > 0" dpQuickAccept (ngSubmit)="addNote()">
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
               }
@@ -711,6 +707,19 @@ export class ItemPanel implements OnInit, OnChanges {
   stopAutoScroll(): void {
     this.cancelScrollAnimation();
     this.autoScroll.set(null);
+  }
+  toggleTimelineOrder(): void {
+    const root = this.scrollArea()?.nativeElement;
+    const top = root?.scrollTop ?? 0;
+    this.stopAutoScroll();
+    this.timelinePreferences.toggleOrder();
+    // Reordering moves tracked entries and recreates the composer. Restore after
+    // render writes (including textarea fitting) rather than following an entry.
+    afterNextRender({ read: () => {
+      if (this.destroyed || !root || this.scrollArea()?.nativeElement !== root) return;
+      root.scrollTop = top;
+      this.updateScrollPosition();
+    } }, { injector: this.injector });
   }
   private cancelScrollAnimation(): void {
     if (this.scrollAnimation !== null) cancelAnimationFrame(this.scrollAnimation);

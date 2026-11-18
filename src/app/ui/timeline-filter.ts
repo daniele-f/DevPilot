@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
 import { TimelinePreferences } from '../core/timeline-preferences';
 import { Icon } from './icon';
 
@@ -6,6 +6,7 @@ import { Icon } from './icon';
   selector: 'dp-timeline-filter',
   imports: [Icon],
   host: {
+    '(click)': 'interacted.emit()',
     '(document:click)': 'closeOutside($event)',
     '(keydown.escape)': 'closeOnEscape($event)',
     '(focusout)': 'closeOnFocusOut($event)',
@@ -37,6 +38,7 @@ import { Icon } from './icon';
   `],
 })
 export class TimelineFilter {
+  readonly interacted = output<void>();
   readonly preferences = inject(TimelinePreferences);
   readonly open = signal(false);
   private readonly host = inject(ElementRef<HTMLElement>);
@@ -47,7 +49,10 @@ export class TimelineFilter {
   }
 
   closeOnFocusOut(event: FocusEvent): void {
-    if (!this.host.nativeElement.contains(event.relatedTarget as Node | null)) this.open.set(false);
+    // Clicking label text can briefly move focus to the document before the
+    // label's default action focuses and toggles its checkbox. Keep it mounted
+    // for that action; the document click handler handles clicks outside.
+    if (event.relatedTarget && !this.host.nativeElement.contains(event.relatedTarget as Node)) this.open.set(false);
   }
 
   closeOnEscape(event: Event): void {
