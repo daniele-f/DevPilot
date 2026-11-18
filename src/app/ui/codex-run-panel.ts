@@ -9,11 +9,13 @@ import { message } from '../core/store';
 import { TextareaFit } from './textarea-fit';
 import { DatePipe } from '@angular/common';
 import { NoteContent } from './note-content';
+import { MarkdownField } from './markdown-field';
+import { RichMarkdownEditor } from './rich-markdown-editor';
 import { BrainstormThread } from '../core/codex-runs';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [ErrorNotice, QuickAccept, FormsModule, TextareaFit, DatePipe, NoteContent],
+  imports: [ErrorNotice, QuickAccept, FormsModule, TextareaFit, DatePipe, NoteContent, MarkdownField, RichMarkdownEditor],
   template: `
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -145,8 +147,10 @@ import { BrainstormThread } from '../core/codex-runs';
                 </div>
               }
             </div>
-              <span class="quick-accept-field"><textarea dpQuickAccept (quickAccept)="followup.trim() && start()" id="codex-followup" dpTextareaFit rows="3" maxlength="10000" [(ngModel)]="followup"
+            <dp-markdown-field label="Reply to Codex">
+              <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="item().id" dpQuickAccept (quickAccept)="followup.trim() && start()" id="codex-followup" dpTextareaFit rows="3" maxlength="10000" [(ngModel)]="followup"
                 [disabled]="working()" [placeholder]="replyPlaceholder()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
+            </dp-markdown-field>
             @if (item().status === 'done' && followup.length > 0) {
               <p class="error done-story-warning" role="status">This story is Done. Move it to <a href="#item-status" (click)="$event.preventDefault(); statusRequested.emit()">another Status</a> to continue.</p>
             }
@@ -184,7 +188,10 @@ import { BrainstormThread } from '../core/codex-runs';
             } @else {
               <h4>Codex needs your input</h4>
               @for (question of request.params.questions || []; track question.id) {
-                <label>{{question.question}}<span class="quick-accept-field"><textarea dpQuickAccept (quickAccept)="!working() && canAnswer(request) && respond(request)" dpTextareaFit rows="2" maxlength="10000" [(ngModel)]="answers[answerKey(request, question.id)]" [disabled]="working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label>
+                <label [for]="'codex-answer-' + answerKey(request, question.id)">{{question.question}}</label>
+                <dp-markdown-field [label]="question.question">
+                  <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="answerKey(request, question.id)" [id]="'codex-answer-' + answerKey(request, question.id)" dpQuickAccept (quickAccept)="!working() && canAnswer(request) && respond(request)" dpTextareaFit rows="2" maxlength="10000" [(ngModel)]="answers[answerKey(request, question.id)]" [disabled]="working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
+                </dp-markdown-field>
                 @for (option of question.options || []; track option.label) {
                   <button type="button" class="text-button" [title]="option.description" (click)="answers[answerKey(request, question.id)] = option.label" [disabled]="working()">{{option.label}}</button>
                 }
@@ -197,7 +204,10 @@ import { BrainstormThread } from '../core/codex-runs';
           <button type="button" class="secondary" (click)="stop()" [disabled]="working()">Stop Codex work</button>
         } @else if (!composer() && (run()?.status !== 'needs_input' || run()?.brainstorm_finished)) {
           @if (run() && run()?.status !== 'needs_input') {
-            <label>Follow-up for Codex <span class="muted">optional</span><span class="quick-accept-field"><textarea dpQuickAccept (quickAccept)="start()" dpTextareaFit rows="2" maxlength="10000" [(ngModel)]="followup" [disabled]="working()" placeholder="Answer its question or describe the next change"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label>
+            <label for="codex-general-followup">Follow-up for Codex <span class="muted">optional</span></label>
+            <dp-markdown-field label="Follow-up for Codex">
+              <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="item().id" id="codex-general-followup" dpQuickAccept (quickAccept)="start()" dpTextareaFit rows="2" maxlength="10000" [(ngModel)]="followup" [disabled]="working()" placeholder="Answer its question or describe the next change"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
+            </dp-markdown-field>
           }
           @if (item().status === 'done' && followup.length > 0) {
             <p class="error done-story-warning" role="status">This story is Done. Move it to <a href="#item-status" (click)="$event.preventDefault(); statusRequested.emit()">another Status</a> to continue.</p>

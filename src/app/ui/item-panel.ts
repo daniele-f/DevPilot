@@ -34,6 +34,8 @@ import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TextareaFit } from "./textarea-fit";
 import { CardScrollState } from './card-scroll-state';
 import { NoteContent } from "./note-content";
+import { MarkdownField } from './markdown-field';
+import { RichMarkdownEditor } from './rich-markdown-editor';
 import {
   Item,
   Activity,
@@ -54,7 +56,7 @@ import { storyTimeline, activityAuthor, activityAction } from "../core/activity"
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
+  imports: [CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, MarkdownField, RichMarkdownEditor, CodexRunPanel],
   template: `
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -189,10 +191,12 @@ import { CodexRunPanel } from './codex-run-panel';
           </div>
           <div class="description-editor">
           <label class="description-label" for="item-description">Description <span class="muted">optional</span></label>
+          <dp-markdown-field label="Description">
           <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description"
             [generateTitle]="!draft.title.trim()" (acceptedTitle)="acceptGeneratedTitle($event)"
             [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="draft.description = $event"><span class="quick-accept-field"><textarea dpTextareaFit
               #descriptionFit="textareaFit" [collapseAfter]="8" [collapseKey]="item()?.id ?? null"
+              dpRichMarkdown [richMarkdownKey]="item()?.id ?? 'new'"
               [class.description-with-toggle]="descriptionFit.collapsible()"
               [class.description-collapsed]="descriptionFit.collapsible() && !descriptionFit.expanded()"
               [attr.cdkFocusInitial]="!item() ? '' : null"
@@ -212,6 +216,7 @@ import { CodexRunPanel } from './codex-run-panel';
               <dp-icon [name]="descriptionFit.expanded() ? 'chevron-up' : 'chevron-down'" />
             </button>
           }
+          </dp-markdown-field>
           @if (item()) {
             @if (draft.description !== item()?.description) {
               <div class="editor-actions description-actions">
@@ -237,7 +242,9 @@ import { CodexRunPanel } from './codex-run-panel';
               <div class="acceptance-row">
                 <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="busy() || saving() || !!codexPanel()?.working()" />
                 <div class="criterion-editor">
-                  <textarea dpTextareaFit="0" dpQuickAccept (quickAccept)="item() ? saveFields(['acceptance_criteria']) : save()" [name]="'criterionText'+i" [(ngModel)]="entry.text" (blur)="saveFields(['acceptance_criteria'])" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
+                  <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
+                  <textarea dpRichMarkdown [richMarkdownKey]="entry" dpTextareaFit="0" dpQuickAccept (quickAccept)="item() ? saveFields(['acceptance_criteria']) : save()" [name]="'criterionText'+i" [(ngModel)]="entry.text" (blur)="saveFields(['acceptance_criteria'])" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
+                  </dp-markdown-field>
                 </div>
                 <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="busy() || saving() || !!codexPanel()?.working()"><dp-icon name="close" /></button>
               </div>
@@ -320,10 +327,12 @@ import { CodexRunPanel } from './codex-run-panel';
                 @if (editingNote() === note.id) {
                   <form class="note-edit-form" dpQuickAccept (ngSubmit)="saveNote(note)">
                     <label class="sr-only" [for]="'edit-note-' + note.id">Edit your note</label>
+                    <dp-markdown-field label="Edit note">
                     <dp-rewrite-text [projectId]="current.project_id" [context]="note.id" field="note" label="note" [text]="editNoteBody"
                       [disabled]="rewriteBlocked() || noteBusy() || editedNoteRemoved()" (panelWheel)="onScrollWheel($event, true)" (accepted)="editNoteBody = $event">
-                      <span class="quick-accept-field"><textarea  dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
+                      <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="note.id" dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
                     </dp-rewrite-text>
+                    </dp-markdown-field>
                     <div class="editor-actions">
                       <button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || !editNoteBody.trim()">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
                       <button class="text-button" type="button" (click)="cancelNoteEdit()" [disabled]="noteBusy() || !!codexPanel()?.working()">Cancel</button>
@@ -366,11 +375,13 @@ import { CodexRunPanel } from './codex-run-panel';
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
               }
               <label class="sr-only" for="note-body">Add a note</label>
+              <dp-markdown-field label="New note">
               <dp-rewrite-text [projectId]="current.project_id" [context]="current.id" field="note" label="new note" [text]="noteBody"
                 [disabled]="rewriteBlocked() || noteBusy() || notesLoading()" (panelWheel)="onScrollWheel($event, true)" (accepted)="noteBody = $event"><div class="note-composer"><textarea dpTextareaFit
 
                 aria-describedby="note-shortcut"
                 id="note-body"
+                dpRichMarkdown [richMarkdownKey]="current.id"
                 name="note"
                 rows="3"
                 placeholder="Add a note…"
@@ -379,6 +390,7 @@ import { CodexRunPanel } from './codex-run-panel';
                 [disabled]="noteBusy() || !!codexPanel()?.working()"
               ></textarea><span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span></div>
               </dp-rewrite-text>
+              </dp-markdown-field>
               <button
                 class="primary note-add"
                 [disabled]="
