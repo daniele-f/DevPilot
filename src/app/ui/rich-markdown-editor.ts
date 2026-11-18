@@ -10,6 +10,7 @@ let nextEditorId = 0;
 @Directive({ selector: 'textarea[dpRichMarkdown]' })
 export class RichMarkdownEditor {
   readonly contextKey = input<unknown>('', { alias: 'richMarkdownKey' });
+  readonly imageAttachments = input(false, { alias: 'richMarkdownImageAttachments' });
   private readonly source = inject<ElementRef<HTMLTextAreaElement>>(ElementRef).nativeElement;
   private readonly richMode = inject(MARKDOWN_RICH_MODE);
   private readonly zone = inject(NgZone);
@@ -146,6 +147,12 @@ export class RichMarkdownEditor {
           },
         },
         handlePaste: (_view, event) => {
+          // Let the surrounding note composer receive files without also pasting
+          // their text/HTML representation into the Markdown editor.
+          if (this.imageAttachments() && event.clipboardData?.files.length) {
+            event.preventDefault();
+            return true;
+          }
           const text = event.clipboardData?.getData('text/plain');
           if (text === undefined) return false;
           event.preventDefault();

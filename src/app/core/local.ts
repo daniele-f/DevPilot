@@ -3,6 +3,7 @@ import { errorText, requestFailure } from './error-info';
 import { Account, AccountAuth } from "./auth";
 import { Repository, StoryView } from "./repository";
 import { NoteEvent } from "./note-events";
+import { NoteImageUpload } from './note-images';
 import {
   Item,
   Activity,
@@ -166,5 +167,8 @@ export class LocalRepository implements Repository {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/notes`, "POST", {
       body: validateName(body, 10000),
     });
+  }
+  addNoteWithImages(itemId: string, body: string, images: NoteImageUpload[]): Promise<Note> {
+    return this.api.call(`/items/${encodeURIComponent(itemId)}/notes`, 'POST', { body, images });
   }
 }

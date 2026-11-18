@@ -237,7 +237,8 @@ export class Workspace {
   addNote(userId, itemId, body, author = "user", images = []) {
     this.item(itemId, userId);
     const attachments = prepareNoteImages(images);
-    const content = text(text(body, 10000) + attachments.map(image => `\n\n![${image.name}](/api/note-images/${image.id})`).join(''), 10000);
+    const noteText = attachments.length && typeof body === 'string' && !body.trim() ? '' : text(body, 10000);
+    const content = text(noteText + attachments.map(image => `\n\n![${image.name}](/api/note-images/${image.id})`).join(''), 10000);
     const write = () => {
       const id = randomUUID();
       this.db

@@ -35,6 +35,7 @@ import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TextareaFit } from "./textarea-fit";
 import { CardScrollState } from './card-scroll-state';
 import { NoteContent } from "./note-content";
+import { NoteAttachments, ImagePreview } from './note-attachments';
 import { MarkdownField } from './markdown-field';
 import { RichMarkdownEditor } from './rich-markdown-editor';
 import {
@@ -57,7 +58,7 @@ import { storyTimeline, activityAuthor, activityAction } from "../core/activity"
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, MarkdownField, RichMarkdownEditor, CodexRunPanel],
+  imports: [CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, MarkdownField, RichMarkdownEditor, CodexRunPanel],
   template: `
     @if (missingTitle()) {
       <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description" [creating]="!item()"
@@ -375,7 +376,7 @@ import { CodexRunPanel } from './codex-run-panel';
                 No entries match the current filters. Use Filter to show notes or activities.
               </p>
             }
-            <form class="note-composer-form" [class.note-composer-top]="newestFirst() && timeline().length > 0" dpQuickAccept (ngSubmit)="addNote()">
+            <form class="note-composer-form" [class.note-composer-top]="newestFirst() && timeline().length > 0" dpQuickAccept (ngSubmit)="addNote()" (paste)="noteImages()?.paste($event)">
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
               }
@@ -386,7 +387,7 @@ import { CodexRunPanel } from './codex-run-panel';
 
                 aria-describedby="note-shortcut"
                 id="note-body"
-                dpRichMarkdown [richMarkdownKey]="current.id"
+                dpRichMarkdown [richMarkdownKey]="current.id" [richMarkdownImageAttachments]="!!repo.addNoteWithImages"
                 name="note"
                 rows="3"
                 placeholder="Add a note…"
@@ -396,10 +397,15 @@ import { CodexRunPanel } from './codex-run-panel';
               ></textarea><span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span></div>
               </dp-rewrite-text>
               </dp-markdown-field>
+              @if (repo.addNoteWithImages) {
+                <dp-note-attachments [contextKey]="current.id"
+                  [(images)]="noteImagePreviews" [(reading)]="noteImageReading"
+                  [disabled]="noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || removed()" />
+              }
               <button
                 class="primary note-add"
                 [disabled]="
-                  noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || !noteBody.trim()
+                  noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || noteImageReading() || (!noteBody.trim() && !noteImagePreviews().length)
                 "
               >
                 {{ noteBusy() ? "Adding…" : "Add note" }}
@@ -537,6 +543,9 @@ export class ItemPanel implements OnInit, OnChanges {
   private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
   private focusedAttention = '';
   readonly codexPanel = viewChild(CodexRunPanel);
+  readonly noteImages = viewChild(NoteAttachments);
+  readonly noteImagePreviews = signal<ImagePreview[]>([]);
+  readonly noteImageReading = signal(false);
   readonly fullscreen = signal(false);
   readonly item = input<Item | null>(null);
   readonly projectId = input('');
@@ -618,6 +627,10 @@ export class ItemPanel implements OnInit, OnChanges {
     try { select.showPicker?.(); } catch { /* The browser may restrict native pickers. */ }
   }
   async requestWork(mode?: 'implementation' | 'brainstorm'): Promise<void> {
+    if (this.noteImageReading() || this.noteImagePreviews().length) {
+      this.notesError.set('Post your image attachments as a note, or remove them before starting Codex.');
+      return;
+    }
     const panel = this.codexPanel();
     if (!panel || this.codexBlocked()) return;
     if (await panel.start(this.noteBody, mode)) { this.noteBody = ''; void this.loadNotes(true); }
@@ -995,6 +1008,10 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   ngOnChanges(changes: SimpleChanges): void {
     const item = this.item();
+    if (changes['item'] && changes['item'].previousValue?.id !== item?.id) {
+      this.noteImagePreviews.set([]);
+      this.noteImageReading.set(false);
+    }
     if ((changes['item']?.previousValue && changes['item'].previousValue.id !== item?.id)
       || (changes['projectId'] && !changes['projectId'].firstChange)) {
       this.confirmedAiTitle.set(null);
@@ -1135,7 +1152,7 @@ export class ItemPanel implements OnInit, OnChanges {
   requestClose(action: 'close' | 'tool-permissions' = 'close'): void {
     if (this.confirmation()) return;
     if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
-    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null) {
+    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length) {
       this.confirmation.set({ message: 'Discard your unsaved changes?', action });
       return;
     }
@@ -1198,7 +1215,7 @@ export class ItemPanel implements OnInit, OnChanges {
       this.validationError.set("Save or cancel your note edit before saving, archiving or deleting this story.");
       return false;
     }
-    if (this.noteBody.trim()) {
+    if (this.noteBody.trim() || this.noteImageReading() || this.noteImagePreviews().length) {
       this.validationError.set(
         "Add your note or clear it before saving, archiving or deleting this story.",
       );
@@ -1273,7 +1290,8 @@ export class ItemPanel implements OnInit, OnChanges {
       this.noteBusy() || this.codexPanel()?.working() ||
       this.notesLoading() ||
       this.busy() ||
-      !this.noteBody.trim()
+      this.noteImageReading() ||
+      (!this.noteBody.trim() && !this.noteImagePreviews().length)
     )
       return;
     this.noteBusy.set(true);
@@ -1281,9 +1299,17 @@ export class ItemPanel implements OnInit, OnChanges {
     const startedAt = this.noteEventSerial;
     this.notesError.set("");
     try {
-      const note = await this.repo.addNote(item.id, this.noteBody);
+      const images = this.noteImagePreviews().map(image => image.upload);
+      const note = images.length && this.repo.addNoteWithImages
+        ? await this.repo.addNoteWithImages(item.id, this.noteBody, images)
+        : await this.repo.addNote(item.id, this.noteBody);
       this.acknowledgeNote(note, startedAt);
-      this.noteBody = "";
+      // A late response must not clear another story's composer.
+      this.noteDrafts.set(item, '');
+      if (this.item()?.id === item.id) {
+        this.noteImagePreviews.set([]);
+        this.noteImages()?.clear();
+      }
     } catch (e) {
       this.notesError.set(message(e));
     } finally {

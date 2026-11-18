@@ -28,6 +28,22 @@ test('note images persist, require card access, reject invalid content and casca
     assert.equal((await fetch(`${server.url}${imagePath}`)).status, 401);
     assert.equal((await api(`/items/${item.id}/notes`, 'POST', { body: 'Bad', images: [{ name: 'Bad', mime_type: 'image/png', data_base64: Buffer.from('<script>bad</script>').toString('base64') }] })).response.status, 400);
     assert.equal((await api(`/items/${item.id}/notes`)).value.length, 1);
+    const attachment = { name: 'Screenshot', mime_type: 'image/png', data_base64: png };
+    for (const images of [
+      Array(4).fill(attachment),
+      [{ ...attachment, mime_type: 'image/svg+xml' }],
+      [{ ...attachment, data_base64: Buffer.concat([Buffer.from(png, 'base64'), Buffer.alloc(5242880)]).toString('base64') }],
+    ]) {
+      assert.equal((await api(`/items/${item.id}/notes`, 'POST', { body: 'Invalid attachment', images })).response.status, 400);
+    }
+    assert.equal((await api(`/items/${item.id}/notes`, 'POST', { body: 'x'.repeat(10000), images: [attachment] })).response.status, 400);
+    assert.equal((await api(`/items/${item.id}/notes`, 'POST', { body: ' ', images: [] })).response.status, 400);
+    assert.equal((await api(`/items/${item.id}/notes`)).value.length, 1, 'invalid submissions must not create partial notes');
+    const imageOnly = await api(`/items/${item.id}/notes`, 'POST', { body: '', images: [attachment] });
+    assert.equal(imageOnly.response.status, 200, JSON.stringify(imageOnly.value));
+    assert.match(imageOnly.value.body, /^!\[Screenshot\]\(\/api\/note-images\/[a-f0-9-]+\)$/);
+    const imageOnlyPath = imageOnly.value.body.match(/\(([^)]*)\)/)[1];
+    assert.equal((await fetch(`${server.url}${imageOnlyPath}`, { headers: { Cookie: cookie } })).status, 200);
     await api(`/notes/${note.id}`, 'DELETE');
     assert.equal((await fetch(`${server.url}${imagePath}`, { headers: { Cookie: cookie } })).status, 404);
   } finally { await server.close(); }
