@@ -17,7 +17,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     const source = JSON.parse(params.input[0].text).text;
     send({ id, result: { turn: { id: 'rewrite-turn' } } });
     if (source.startsWith('WAIT:')) { await writeFile(source.slice(5), String(process.pid)); continue; }
-    send({ method: 'item/completed', params: { item: { type: 'agentMessage', text: JSON.stringify({ text: source + ' rewritten' }) } } });
+    send({ method: 'item/completed', params: { item: { type: 'agentMessage', text: JSON.stringify({ text: source + ' rewritten', ...(params.outputSchema.required.includes('title') ? { title: 'Generated story title' } : {}) }) } } });
     send({ method: 'turn/completed', params: { turn: { status: 'completed' } } });
   } else if (method === 'turn/interrupt') {
     send({ id, result: {} });

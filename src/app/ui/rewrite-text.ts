@@ -174,10 +174,6 @@ export class RewriteText {
     const requestId = ++this.requestId;
     this.error.set(''); this.suggestion.set(null); this.open.set(true);
     this.refreshPlacement();
-    if (this.previewContext()) {
-      this.error.set('Live AI rewriting is unavailable in card previews. Use the main workspace to generate a rewrite.');
-      return;
-    }
     this.working.set(true);
     const controller = this.controller = new AbortController();
     const generation = this.generation = { project, id: generationId() };

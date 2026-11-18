@@ -13,9 +13,14 @@ export function previewIntegrationRequest(path) {
 
 // This gateway belongs to the host launcher, not the selected (possibly older)
 // worktree. Snapshot APIs must not launch agents using live machine credentials.
-export async function startPreviewGuard(target) {
+export async function startPreviewGuard(target, { rewrites } = {}) {
   const server = createServer((request, response) => {
     const path = new URL(request.url, target).pathname;
+    const rewrite = path.match(/^\/api\/projects\/([^/]+)\/codex\/rewrite(\/cancel)?$/);
+    if (request.method === 'POST' && rewrite && rewrites) {
+      void rewrites.handle(request, response, rewrite[1], !!rewrite[2]);
+      return;
+    }
     if (previewWorkspaceMutation(request.method, path) || previewIntegrationRequest(path)
       || (request.method !== 'GET' && path.startsWith('/api/auth/'))) {
       response.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
