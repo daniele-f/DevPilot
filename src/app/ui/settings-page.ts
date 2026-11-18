@@ -70,31 +70,68 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
 export class SettingsPage {
   readonly sectionChanged = output<SettingsSection>();
   private readonly destroyRef = inject(DestroyRef);
+  private container: HTMLElement | null = null;
+  private navigation: { section: SettingsSection; top: number; scrolling: boolean } | null = null;
+
+  scrollToSection(section: SettingsSection, behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'): void {
+    const container = this.container;
+    const target = document.getElementById('settings-' + section);
+    if (!container || !target) return;
+    const top = Math.max(0, Math.min(container.scrollHeight - container.clientHeight,
+      container.scrollTop + target.getBoundingClientRect().top - container.getBoundingClientRect().top - 24));
+    this.navigation = { section, top, scrolling: behavior === 'smooth' };
+    this.sectionChanged.emit(section);
+    container.scrollTo({ top, behavior });
+  }
 
   constructor() {
     afterNextRender(() => {
       const container = document.querySelector<HTMLElement>('.workspace-content');
       const sections = (['appearance', 'ai', 'tool-permissions'] as const).map(id => ({ id, heading: document.getElementById(id + '-title') }));
       if (!container || sections.some(section => !section.heading)) return;
+      this.container = container;
+      this.scrollToSection(this.initialSection(), 'instant');
       if (this.initialSection() !== 'appearance') {
-        const target = document.getElementById('settings-' + this.initialSection())!;
-        container.scrollTo({ top: container.scrollTop + target.getBoundingClientRect().top - container.getBoundingClientRect().top - 24, behavior: 'instant' });
         sections.find(section => section.id === this.initialSection())?.heading?.focus({ preventScroll: true });
       }
       const updateSection = () => {
-        const threshold = container.getBoundingClientRect().top + container.clientHeight / 4;
+        // Keep explicit navigation selected through animation and at clamped destinations.
+        if (this.navigation) {
+          if (this.navigation.scrolling || Math.abs(container.scrollTop - this.navigation.top) <= 2) return;
+          this.navigation = null;
+        }
+        const threshold = container.getBoundingClientRect().top + 48;
         const scrollable = container.scrollHeight > container.clientHeight + 1;
         const atBottom = scrollable && container.scrollTop + container.clientHeight >= container.scrollHeight - 2;
         const current = atBottom ? sections.at(-1)! : sections.filter(section => section.heading!.getBoundingClientRect().top <= threshold).at(-1) ?? sections[0];
         this.sectionChanged.emit(current.id);
       };
+      const finishNavigation = () => {
+        if (this.navigation) this.navigation.scrolling = false;
+        updateSection();
+      };
+      const interruptNavigation = () => { this.navigation = null; };
+      const scrollKey = (event: KeyboardEvent) => {
+        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) interruptNavigation();
+      };
       container.addEventListener('scroll', updateSection, { passive: true });
+      container.addEventListener('scrollend', finishNavigation);
+      container.addEventListener('wheel', interruptNavigation, { passive: true });
+      container.addEventListener('touchstart', interruptNavigation, { passive: true });
+      container.addEventListener('pointerdown', interruptNavigation, { passive: true });
+      container.addEventListener('keydown', scrollKey);
       const observer = new ResizeObserver(updateSection);
       observer.observe(container);
       container.querySelectorAll('.settings-section').forEach(section => observer.observe(section));
       updateSection();
       this.destroyRef.onDestroy(() => {
         container.removeEventListener('scroll', updateSection);
+        container.removeEventListener('scrollend', finishNavigation);
+        container.removeEventListener('wheel', interruptNavigation);
+        container.removeEventListener('touchstart', interruptNavigation);
+        container.removeEventListener('pointerdown', interruptNavigation);
+        container.removeEventListener('keydown', scrollKey);
+        this.container = null;
         observer.disconnect();
       });
     });
