@@ -331,7 +331,9 @@
                 } @else if (codexWaiting(item.id)) {
                   <span class="codex-work-indicator codex-work-waiting">Needs your attention</span>
                 }
-                @if (previewReady(item.id)) {
+                @if (previewStarting(item.id)) {
+                  <span class="codex-work-indicator">Preview starting</span>
+                } @else if (previewReady(item.id)) {
                   <span class="codex-work-indicator">Preview ready</span>
                 }
                 @if(item.description){
