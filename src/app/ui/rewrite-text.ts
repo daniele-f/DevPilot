@@ -54,7 +54,7 @@ function generationId(): string {
               <p class="error" role="alert">{{error()}}</p>
               @if (previewContext(); as preview) { <a [href]="preview.mainUrl">Open main workspace</a> }
             } @else if (suggestion(); as preview) {
-              @if (preview.title) { <strong>Suggested title</strong><p class="rewrite-content">{{preview.title}}</p> }
+              @if (preview.title) { <strong>Suggested title</strong><p class="rewrite-content"><dp-rewrite-highlight original="" [text]="preview.title" [highlightAll]="true" /></p> }
               <p class="rewrite-content"><dp-rewrite-highlight [original]="preview.original" [text]="preview.text" /></p>
               @if (stale()) { <p class="muted" role="status">The original text changed. Cancel and rewrite your latest draft.</p> }
             }

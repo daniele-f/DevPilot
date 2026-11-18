@@ -47,7 +47,7 @@ import { RewriteHighlight } from './rewrite-highlight';
             <section class="suggestion-section" aria-label="Title suggestion">
             <p class="muted suggestion-label">Suggested title</p>
             <div class="suggestion-row">
-              <p class="suggested-text" tabindex="0" role="region" aria-label="Suggested title">{{ suggestion() }}</p>
+              <p class="suggested-text" tabindex="0" role="region" aria-label="Suggested title"><dp-rewrite-highlight original="" [text]="suggestion()" [highlightAll]="true" /></p>
               <button type="button" class="primary" (click)="confirmTitle()" [disabled]="working() || titleConfirmed()"
                 [attr.aria-label]="titleConfirmed() ? 'Title confirmed' : 'Confirm title'">Confirm</button>
             </div>

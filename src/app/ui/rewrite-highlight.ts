@@ -12,5 +12,8 @@ import { rewriteDiff } from './rewrite-diff';
 export class RewriteHighlight {
   readonly original = input.required<string>();
   readonly text = input.required<string>();
-  readonly segments = computed(() => rewriteDiff(this.original(), this.text()));
+  readonly highlightAll = input(false);
+  readonly segments = computed(() => this.highlightAll()
+    ? [{ text: this.text(), changed: true }]
+    : rewriteDiff(this.original(), this.text()));
 }
