@@ -148,6 +148,9 @@ export class LocalRepository implements Repository {
       archived,
     });
   }
+  deleteItem(id: string): Promise<void> {
+    return this.api.call(`/items/${encodeURIComponent(id)}`, 'DELETE');
+  }
   notes(itemId: string): Promise<Note[]> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/notes`);
   }

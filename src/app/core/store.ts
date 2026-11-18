@@ -209,6 +209,14 @@ export class WorkspaceStore {
         this.items.update((all) => all.map((i) => (i.id === id ? item : i)));
     });
   }
+  async deleteItem(id: string): Promise<void> {
+    const epoch = this.itemEpoch;
+    await this.mutate(async () => {
+      await this.repo.deleteItem(id);
+      if (epoch === this.itemEpoch)
+        this.items.update(all => all.filter(item => item.id !== id));
+    });
+  }
   private async mutate<T>(work: () => Promise<T>): Promise<T> {
     if (this.busy())
       throw new Error("Please wait for the current change to finish.");

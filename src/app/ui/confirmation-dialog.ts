@@ -14,11 +14,11 @@ import { ConfirmationOptions } from './confirmation-options';
       <section class="project-modal" role="alertdialog" aria-modal="true"
         aria-labelledby="discard-dialog-title" aria-describedby="discard-dialog-message"
         cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
-        <h2 id="discard-dialog-title">Discard changes?</h2>
+        <h2 id="discard-dialog-title">{{ title() }}</h2>
         <p id="discard-dialog-message">{{ message() }}</p>
         <footer [dpConfirmationOptions]="true">
-          <button type="button" class="secondary" cdkFocusInitial (click)="cancelled.emit(returnFocus)">Keep editing</button>
-          <button type="button" class="danger" [disabled]="busy()" (click)="discarded.emit()">Discard changes</button>
+          <button type="button" class="secondary" cdkFocusInitial (click)="cancelled.emit(returnFocus)">{{ cancelLabel() }}</button>
+          <button type="button" class="danger" [disabled]="busy()" (click)="discarded.emit()">{{ confirmLabel() }}</button>
         </footer>
       </section>
     </div>
@@ -27,6 +27,9 @@ import { ConfirmationOptions } from './confirmation-options';
 export class ConfirmationDialog {
   readonly returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   readonly message = input.required<string>();
+  readonly title = input('Discard changes?');
+  readonly cancelLabel = input('Keep editing');
+  readonly confirmLabel = input('Discard changes');
   readonly busy = input(false);
   readonly cancelled = output<HTMLElement | null>();
   readonly discarded = output<void>();

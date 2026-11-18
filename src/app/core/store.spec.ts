@@ -27,6 +27,7 @@ function repository(): Repository {
     createProject: async (name) => ({ ...project, name }),
     renameProject: async (id, name) => ({ ...project, id, name }),
     deleteProject: async () => {},
+    deleteItem: async id => { items = items.filter(item => item.id !== id); },
     items: async () => items.map((i) => ({ ...i })),
     saveItem: async (projectId, draft, id) => {
       const item = { ...idea, ...draft, id: id ?? "i1", project_id: projectId };

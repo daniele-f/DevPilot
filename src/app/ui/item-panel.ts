@@ -57,6 +57,9 @@ import { CodexRunPanel } from './codex-run-panel';
   template: `
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
+        [title]="pending.action === 'delete' ? 'Permanently delete story?' : 'Discard changes?'"
+        [cancelLabel]="pending.action === 'delete' ? 'Cancel' : 'Keep editing'"
+        [confirmLabel]="pending.action === 'delete' ? 'Permanently delete story' : 'Discard changes'"
         (cancelled)="cancelConfirmation($event)" (discarded)="discardConfirmed()" />
     }
     <div class="sheet-backdrop" [inert]="!!confirmation()" (click)="requestClose()" (wheel)="onScrollWheel($event)"></div>
@@ -436,6 +439,12 @@ import { CodexRunPanel } from './codex-run-panel';
             <dp-icon name="archive" />
             {{ current.archived_at ? "Restore story" : "Archive story" }}
           </button>
+          @if (current.archived_at && !removed()) {
+            <button type="button" class="text-button danger" style="padding: 0 15px;" (click)="requestDelete()"
+              [disabled]="confirmationBusy()">
+              Permanently delete story
+            </button>
+          }
         } @else {
           <button
             type="button"
@@ -459,7 +468,7 @@ import { CodexRunPanel } from './codex-run-panel';
   `,
 })
 export class ItemPanel implements OnInit, OnChanges {
-  readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'tool-permissions'; note?: Element | null } | null>(null);
+  readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'delete' | 'tool-permissions'; note?: Element | null } | null>(null);
   confirmationBusy(): boolean {
     return this.busy() || this.saving() || this.noteBusy() || !!this.codexPanel()?.working();
   }
@@ -474,10 +483,12 @@ export class ItemPanel implements OnInit, OnChanges {
     const pending = this.confirmation();
     if (!pending || this.confirmationBusy()) return;
     if (pending.action === 'archive' && !this.canFinish()) return;
+    if (pending.action === 'delete' && (!this.item()?.archived_at || !this.canFinish())) return;
     this.confirmation.set(null);
     if (pending.action === 'close') this.closed.emit();
     else if (pending.action === 'tool-permissions') this.toolPermissionsSettings.emit(this.item()!.project_id);
     else if (pending.action === 'archive') this.archived.emit();
+    else if (pending.action === 'delete') this.deleted.emit();
     else {
       this.cancelNoteEdit();
       afterNextRender(() => pending.note?.querySelector<HTMLElement>('.note-edit')?.focus(), { injector: this.injector });
@@ -581,6 +592,7 @@ export class ItemPanel implements OnInit, OnChanges {
     if (await panel.start(this.noteBody, mode)) { this.noteBody = ''; void this.loadNotes(true); }
   }
   readonly archived = output<void>();
+  readonly deleted = output<void>();
   readonly statuses = STATUSES;
   readonly types = TYPES;
   readonly priorities = PRIORITIES;
@@ -1131,16 +1143,25 @@ export class ItemPanel implements OnInit, OnChanges {
     }
     this.archived.emit();
   }
+  requestDelete(): void {
+    if (this.confirmation() || this.confirmationBusy() || !this.item()?.archived_at) return;
+    this.validationError.set("");
+    if (!this.canFinish()) return;
+    this.confirmation.set({
+      action: 'delete',
+      message: `Permanently delete “${this.item()!.title}”? This removes the story and its related notes, attachments, activity and Codex records. Unsaved story edits will be discarded. This cannot be undone.`,
+    });
+  }
   private canFinish(): boolean {
     if (this.removed()) return false;
     if (this.busy() || this.noteBusy()) return false;
     if (this.editingNote() !== null) {
-      this.validationError.set("Save or cancel your note edit before saving or archiving this story.");
+      this.validationError.set("Save or cancel your note edit before saving, archiving or deleting this story.");
       return false;
     }
     if (this.noteBody.trim()) {
       this.validationError.set(
-        "Add your note or clear it before saving or archiving this story.",
+        "Add your note or clear it before saving, archiving or deleting this story.",
       );
       return false;
     }

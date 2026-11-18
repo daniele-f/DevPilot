@@ -364,6 +364,9 @@ export async function startLocalServer({
             match[1],
             (await body(request)).archived,
           );
+        else if ((match = path.match(/^\/api\/items\/([^/]+)$/)) && method === "DELETE") {
+          result = workspace.deleteItem(userId, match[1]);
+        }
         else if ((match = path.match(/^\/api\/items\/([^/]+)\/activity\/([^/]+)$/)) && method === "DELETE") {
           result = workspace.deleteActivity(userId, match[1], match[2]);
         }
