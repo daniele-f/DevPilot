@@ -58,8 +58,8 @@ import { CodexRunPanel } from './codex-run-panel';
   imports: [CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
   template: `
     @if (missingTitle()) {
-      <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description"
-        (accepted)="useMissingTitle($event)" (cancelled)="closeMissingTitle()" />
+      <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description" [creating]="!item()"
+        (titleAccepted)="acceptGeneratedTitle($event)" (accepted)="useMissingTitle($event)" (descriptionAccepted)="acceptDescriptionRewrite($event)" (cancelled)="closeMissingTitle()" />
     }
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -135,7 +135,7 @@ import { CodexRunPanel } from './codex-run-panel';
           <div class="item-title-row" #titleRow>
           @if (!item() || editingTitle()) {
           <div class="quick-accept-title-editor"><label class="sr-only" for="item-title">Title</label>
-          <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="title" label="title" [text]="draft.title"
+          <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="title" label="title" [text]="draft.title" [confirmedText]="confirmedAiTitle()"
             [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="acceptTitleRewrite($event)"><span class="quick-accept-field"><textarea dpTextareaFit
             id="item-title"
             name="title"
@@ -194,9 +194,9 @@ import { CodexRunPanel } from './codex-run-panel';
           </div>
           <div class="description-editor">
           <label class="description-label" for="item-description">Description <span class="muted">optional</span></label>
-          <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description"
+          <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description" [confirmedText]="confirmedAiDescription()"
             [generateTitle]="!draft.title.trim()" (acceptedTitle)="acceptGeneratedTitle($event)"
-            [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="draft.description = $event"><span class="quick-accept-field"><textarea dpTextareaFit
+            [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="acceptDescriptionRewrite($event)"><span class="quick-accept-field"><textarea dpTextareaFit
               #descriptionFit="textareaFit" [collapseAfter]="8" [collapseKey]="item()?.id ?? null"
               [class.description-with-toggle]="descriptionFit.collapsible()"
               [class.description-collapsed]="descriptionFit.collapsible() && !descriptionFit.expanded()"
@@ -473,6 +473,8 @@ import { CodexRunPanel } from './codex-run-panel';
   `,
 })
 export class ItemPanel implements OnInit, OnChanges {
+  readonly confirmedAiTitle = signal<string | null>(null);
+  readonly confirmedAiDescription = signal<string | null>(null);
   readonly missingTitle = signal(false);
   private offerMissingTitle(): boolean {
     if (this.draft.title.trim()) return false;
@@ -483,11 +485,14 @@ export class ItemPanel implements OnInit, OnChanges {
   useMissingTitle(title: string): void {
     if (!this.removed()) this.acceptGeneratedTitle(title);
     this.closeMissingTitle();
+    if (!this.item() && !this.removed()) this.save();
   }
   closeMissingTitle(): void {
     this.missingTitle.set(false);
     afterNextRender(() => {
-      this.element.nativeElement.querySelector<HTMLElement>('#item-title')?.focus({ preventScroll: true });
+      const target = !this.draft.title.trim() && !this.draft.description.trim()
+        ? '#item-description' : '#item-title';
+      this.element.nativeElement.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
     }, { injector: this.injector });
   }
   readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'delete' | 'tool-permissions'; note?: Element | null } | null>(null);
@@ -532,6 +537,11 @@ export class ItemPanel implements OnInit, OnChanges {
   acceptTitleRewrite(text: string): void {
     if (this.item() && !this.editingTitle()) this.beginTitleEditing();
     this.draft.title = text;
+    this.confirmedAiTitle.set(text);
+  }
+  acceptDescriptionRewrite(text: string): void {
+    this.draft.description = text;
+    this.confirmedAiDescription.set(text);
   }
   readonly removed = input(false);
   readonly refreshVersion = input(0);
@@ -973,6 +983,11 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   ngOnChanges(changes: SimpleChanges): void {
     const item = this.item();
+    if ((changes['item']?.previousValue && changes['item'].previousValue.id !== item?.id)
+      || (changes['projectId'] && !changes['projectId'].firstChange)) {
+      this.confirmedAiTitle.set(null);
+      this.confirmedAiDescription.set(null);
+    }
     if (this.removed() || (changes['item'] && changes['item'].previousValue?.id !== item?.id)) this.missingTitle.set(false);
     if (!this.initialized || !item || this.removed()) return;
     // Creation turns this same panel into the persisted story editor.
