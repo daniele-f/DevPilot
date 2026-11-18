@@ -5,6 +5,7 @@ import { ConfirmationDialog } from './confirmation-dialog';
 import { ConfirmationOptions } from './confirmation-options';
 import { NoteDrafts } from '../core/note-drafts';
 import { TimelinePreferences } from '../core/timeline-preferences';
+import { TimelineFilter } from './timeline-filter';
 import {
   Component,
   ChangeDetectorRef,
@@ -50,7 +51,7 @@ import { storyTimeline, activityAuthor, activityAction, activityDetails } from "
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
+  imports: [TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
   template: `
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -241,19 +242,16 @@ import { CodexRunPanel } from './codex-run-panel';
           <section class="notes">
             <div class="notes-heading">
             <h3>
-              <dp-icon name="note" /> Notes & activity
+              <dp-icon name="note" /> Notes & activities
               <span class="count">{{ notes().length }}</span>
             </h3>
             <div class="notes-controls">
-              <button type="button" class="icon-button" (click)="timelinePreferences.toggleOrder()"
-                [attr.title]="newestFirst() ? 'Newest first · Switch to oldest first' : 'Oldest first · Switch to newest first'"
+              <button type="button" class="icon-button" (click)="toggleTimelineOrder()"
+                [attr.title]="newestFirst() ? 'Newest first' : 'Oldest first'"
                 [attr.aria-label]="newestFirst() ? 'Order: newest first. Switch to oldest first' : 'Order: oldest first. Switch to newest first'">
                 <dp-icon [name]="newestFirst() ? 'sort-descending' : 'sort-ascending'" />
               </button>
-              <label class="notes-activity-toggle">
-                <input type="checkbox" [checked]="showActivities()" (change)="timelinePreferences.setShowActivities($any($event.target).checked)" />
-                Show activities
-              </label>
+              <dp-timeline-filter (interacted)="stopAutoScroll()" />
             </div>
             </div>
             @if (notesLoading()) {
@@ -336,16 +334,16 @@ import { CodexRunPanel } from './codex-run-panel';
               </article>
               }
             }
-            @if (!notesLoading() && !notesError() && timeline().length === 0) {
-              <p class="muted">
-                No notes yet. Record decisions, discoveries, and open questions here so you and Codex have the context for the next step.
-              </p>
-            }
             @if (!newestFirst()) {
               <ng-container [ngTemplateOutlet]="noteComposer" />
             }
             <ng-template #noteComposer>
-            <form class="note-composer-form" [class.note-composer-top]="newestFirst()" dpQuickAccept (ngSubmit)="addNote()">
+            @if (!notesLoading() && !notesError() && timeline().length === 0) {
+              <p class="muted timeline-empty" role="status">
+                No entries match the current filters. Use Filter to show notes or activities.
+              </p>
+            }
+            <form class="note-composer-form" [class.note-composer-top]="newestFirst() && timeline().length > 0" dpQuickAccept (ngSubmit)="addNote()">
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
               }
@@ -567,8 +565,9 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly timelinePreferences = inject(TimelinePreferences);
   readonly newestFirst = this.timelinePreferences.newestFirst;
   readonly showActivities = this.timelinePreferences.showActivities;
+  readonly showNotes = this.timelinePreferences.showNotes;
   readonly timeline = computed(() => {
-    const entries = storyTimeline(this.notes(), this.showActivities() ? this.activity() : []);
+    const entries = storyTimeline(this.showNotes() ? this.notes() : [], this.showActivities() ? this.activity() : []);
     return this.newestFirst() ? entries.reverse() : entries;
   });
   readonly activityAuthor = activityAuthor;
@@ -709,6 +708,19 @@ export class ItemPanel implements OnInit, OnChanges {
   stopAutoScroll(): void {
     this.cancelScrollAnimation();
     this.autoScroll.set(null);
+  }
+  toggleTimelineOrder(): void {
+    const root = this.scrollArea()?.nativeElement;
+    const top = root?.scrollTop ?? 0;
+    this.stopAutoScroll();
+    this.timelinePreferences.toggleOrder();
+    // Reordering moves tracked entries and recreates the composer. Restore after
+    // render writes (including textarea fitting) rather than following an entry.
+    afterNextRender({ read: () => {
+      if (this.destroyed || !root || this.scrollArea()?.nativeElement !== root) return;
+      root.scrollTop = top;
+      this.updateScrollPosition();
+    } }, { injector: this.injector });
   }
   private cancelScrollAnimation(): void {
     if (this.scrollAnimation !== null) cancelAnimationFrame(this.scrollAnimation);
