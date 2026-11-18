@@ -2017,9 +2017,10 @@
     }
   }
   @media (min-width: 761px) {
-    /* Shrink the outgoing title into the narrow rail as it moves down. */
+    /* Fit the outgoing title inside the collapsed profile avatar. */
     .sidebar-collapsed .sidebar-settings h1 {
-      transform: translateY(calc(100dvh - 230px)) scaleX(.3);
+      transform-origin: left top;
+      transform: translate(var(--settings-exit-x, 0px), var(--settings-exit-y, calc(100dvh - 230px))) scale(var(--settings-exit-scale, .2));
     }
     .sidebar-collapsed .sidebar {
       width: 72px;

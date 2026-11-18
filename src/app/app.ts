@@ -290,6 +290,7 @@ export class App {
     this.mobileNav.set(false);
     this.sidebarCollapsed.set(this.wasSidebarCollapsed);
     afterNextRender(() => {
+      this.positionSettingsExit();
       for (const { element, top, left } of this.projectScrollElements) element.scrollTo({ top, left, behavior: 'instant' });
       this.projectScrollElements = [];
       document.querySelector('.workspace-content')?.scrollTo({ top: this.projectScroll.content, behavior: 'instant' });
@@ -298,6 +299,22 @@ export class App {
       const target = mobileTrigger?.getClientRects().length ? mobileTrigger : document.getElementById('account-trigger');
       target?.focus({ preventScroll: true });
     }, { injector: this.injector });
+  }
+  private positionSettingsExit(): void {
+    if (!this.sidebarCollapsed() || !window.matchMedia('(min-width: 761px)').matches) return;
+    const heading = document.querySelector<HTMLElement>('.sidebar-settings h1');
+    const avatar = document.querySelector<HTMLElement>('#account-trigger .user-avatar');
+    const parent = heading?.offsetParent;
+    if (!heading || !avatar || !(parent instanceof HTMLElement) || !heading.offsetWidth || !heading.offsetHeight) return;
+    // Use layout offsets: the heading's bounding rect already includes its exit transform.
+    const origin = parent.getBoundingClientRect();
+    const target = avatar.getBoundingClientRect();
+    const scale = Math.min(1, target.width / heading.offsetWidth, target.height / heading.offsetHeight);
+    const x = target.left + (target.width - heading.offsetWidth * scale) / 2 - origin.left - heading.offsetLeft;
+    const y = target.top + (target.height - heading.offsetHeight * scale) / 2 - origin.top - heading.offsetTop;
+    heading.style.setProperty('--settings-exit-x', `${x}px`);
+    heading.style.setProperty('--settings-exit-y', `${y}px`);
+    heading.style.setProperty('--settings-exit-scale', String(scale));
   }
   readonly theme = signal<"dark" | "light">("dark");
   readonly panel = signal<{ item: Item | null; status: Status } | null>(null);
