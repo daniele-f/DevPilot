@@ -6,6 +6,7 @@ let mode;
 let resumed = false;
 let brainstorming = false;
 let checklistPolicy = false;
+let brainstormProposalPolicy = false;
 const checks = [{ text: 'Acceptance example', completed: false, evidence: '' }, { text: 'API rejects invalid input', completed: false, evidence: '' }, { text: 'Mobile layout is readable', completed: false, evidence: '' }];
 const threadId = 'fixture-thread';
 const turnId = 'fixture-turn';
@@ -26,6 +27,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       continue;
     }
     checklistPolicy = message.params.developerInstructions?.includes('SHARED ACCEPTANCE CHECKLIST');
+    brainstormProposalPolicy = message.params.developerInstructions?.includes('proposal_action')
+      && message.params.developerInstructions?.includes('start_brainstorm');
     resumed = message.method === 'thread/resume';
     brainstorming = message.params.developerInstructions?.includes('BRAINSTORM MODE') ?? false;
     if (!initialized || message.params.sandbox !== (brainstorming ? 'read-only' : 'workspace-write') || message.params.approvalPolicy !== 'on-request' || !message.params.cwd)
@@ -73,6 +76,21 @@ for await (const line of createInterface({ input: process.stdin })) {
         send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'bad-final', type: 'agentMessage', phase: 'final_answer', text: 'Invalid summary response' } } });
         send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
       } else finish('needs_input');
+    } else if (mode === 'requestbrainstorm') {
+      if (brainstorming) {
+        const context = JSON.parse(text.split('Story context (JSON):\n')[1].split('\n\n')[0]);
+        if (resumed || !context.notes.some(n => n.author === 'codex' && n.body.includes('Which color'))
+          || !text.includes('I approve starting a brainstorm') || !text.includes('Keep the existing API.')) process.exit(33);
+        finish('needs_input', { kind: 'question', answer_type: 'free_text', options: [] });
+      } else {
+        const attentionSchema = message.params.outputSchema.properties.attention.anyOf[1];
+        if (!brainstormProposalPolicy || !attentionSchema.properties.proposal_action.enum.includes('start_brainstorm')) process.exit(34);
+        finish('needs_input', { kind: 'proposal', answer_type: null, options: [], proposal_action: 'start_brainstorm' });
+      }
+    } else if (mode === 'proposalmetadata') {
+      const action = /ACTION:(\w+)/.exec(text)?.[1];
+      const kind = /KIND:(\w+)/.exec(text)?.[1] ?? 'proposal';
+      finish('needs_input', { kind, answer_type: kind === 'question' ? 'free_text' : null, options: [], proposal_action: action });
     } else if (mode === 'brainstormapproval') {
       if (brainstorming) finish('needs_input', { kind: 'proposal', answer_type: null, options: [] });
       else {

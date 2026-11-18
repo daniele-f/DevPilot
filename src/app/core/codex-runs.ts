@@ -24,6 +24,7 @@ export interface CodexRequest {
   item?: { changes?: { path: string; diff: string }[] };
 }
 export interface CodexAttention {
+  proposal_action?: 'start_brainstorm' | null;
   external_action?: string | null;
   kind: 'question' | 'proposal' | 'action_required';
   answer_type?: 'yes_no' | 'multiple_choice' | 'free_text' | null;
