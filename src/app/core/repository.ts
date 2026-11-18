@@ -24,6 +24,7 @@ export interface Repository {
   items(projectId: string): Promise<Item[]>;
   saveItem(projectId: string, draft: ItemDraft, id?: string): Promise<Item>;
   archiveItem(id: string, archived: boolean): Promise<Item>;
+  deleteItem(id: string): Promise<void>;
   notes(itemId: string): Promise<Note[]>;
   activity?(itemId: string): Promise<Activity[]>;
   deleteActivity?(itemId: string, id: string): Promise<void>;
@@ -158,6 +159,11 @@ export class SupabaseRepository implements Repository {
       .single();
     if (error) throw error;
     return data;
+  }
+  async deleteItem(id: string): Promise<void> {
+    const { error } = await this.db.from('items').delete().eq('id', id)
+      .not('archived_at', 'is', null).select('id').single();
+    if (error) throw error;
   }
   async notes(itemId: string): Promise<Note[]> {
     const { data, error } = await this.db

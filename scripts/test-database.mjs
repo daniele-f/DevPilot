@@ -76,7 +76,16 @@ const numberedCard = (await db.query("insert into public.items(project_id,title)
 assert.equal(numberedCard.card_number, firstNumber + 1);
 await assert.rejects(db.query("update public.items set card_number=20000000 where id=$1", [item.id]));
 await assert.rejects(db.query("insert into public.items(project_id,title,card_number) values ($1,'Manual number',20000000)", [project.id]));
-await db.query("delete from public.items where id=$1", [numberedCard.id]);
+assert.equal((await db.query("delete from public.items where id=$1 returning id", [numberedCard.id])).rows.length, 0, 'Active stories cannot be permanently deleted');
+await db.query('update public.items set archived_at=now() where id=$1', [numberedCard.id]);
+await db.exec(`set request.jwt.claim.sub='${bob}';`);
+assert.equal((await db.query('delete from public.items where id=$1 returning id', [numberedCard.id])).rows.length, 0, 'Archived deletion enforces ownership');
+await db.exec(`set request.jwt.claim.sub='${alice}';`);
+await db.query("insert into public.notes(item_id,body) values ($1,'Deleted with archived story')", [numberedCard.id]);
+assert.equal((await db.query('delete from public.items where id=$1 returning id', [numberedCard.id])).rows.length, 1);
+assert.equal((await db.query('select * from public.notes where item_id=$1', [numberedCard.id])).rows.length, 0);
+assert.equal((await db.query('select * from public.item_activity where item_id=$1', [numberedCard.id])).rows.length, 0);
+assert.equal((await db.query('delete from public.items where id=$1 returning id', [numberedCard.id])).rows.length, 0, 'Repeated deletion returns no row');
 const cardTimestamp = async () => (await db.query("select updated_at::text as value from public.items where id=$1", [item.id])).rows[0].value;
 let beforeNoteChange = await cardTimestamp();
 await db.query(

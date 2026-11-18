@@ -643,6 +643,18 @@ export class App {
       this.panelError.set(message(e));
     }
   }
+  async deleteItem(): Promise<void> {
+    const item = this.openPanelItem();
+    if (!item?.archived_at || this.openPanelRemoved()) return;
+    this.panelError.set("");
+    try {
+      await this.store.deleteItem(item.id);
+      this.closeItem();
+      this.notify("Story permanently deleted");
+    } catch (e) {
+      this.panelError.set(message(e));
+    }
+  }
   async changeStatus(item: Item, status: Status): Promise<void> {
     if (item.status === status || this.store.busy()) return;
     this.error.set("");

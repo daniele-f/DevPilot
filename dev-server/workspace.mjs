@@ -206,6 +206,16 @@ export class Workspace {
   archiveItem(userId, id, archived) {
     return this.asActor("user", () => this.writeArchive(userId, id, archived), userId);
   }
+  deleteItem(userId, id) {
+    return this.asActor("user", () => {
+      const item = this.item(id, userId);
+      if (!item.archived_at) fail(400, "Archive this story before permanently deleting it.");
+      this.db.prepare("delete from items where id=? and archived_at is not null").run(id);
+      // Stream payloads are retained independently of foreign-key cascades.
+      this.db.prepare("delete from note_events where item_id=?").run(id);
+      return null;
+    }, userId);
+  }
   writeArchive(userId, id, archived) {
     this.item(id, userId);
     if (typeof archived !== "boolean")

@@ -479,6 +479,7 @@
   [attentionRequest]="attentionRequest()"
   (saved)="saveItem($event)"
   (archived)="archiveItem()"
+  (deleted)="deleteItem()"
 />}
 } @loading (after 100ms) {
   <div class="toast" role="status">Loading story editor…</div>
