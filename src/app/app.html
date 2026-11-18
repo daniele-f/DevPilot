@@ -599,7 +599,12 @@
 </div>
 }
 @if (codexSyncError()) {
-  <div class="codex-attention-toast"><dp-error-notice [error]="codexSyncError()" /></div>
+  <div class="codex-attention-toast">
+    <dp-error-notice [error]="codexSyncError()" />
+    @if (previewSourceStoryUrl(); as sourceStoryUrl) {
+      <a class="secondary" [href]="sourceStoryUrl">Open source story</a>
+    }
+  </div>
 }
 @if(toast()){
 <div class="toast" role="status"><dp-icon name="check" />{{toast()}}</div>
