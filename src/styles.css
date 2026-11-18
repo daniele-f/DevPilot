@@ -1275,14 +1275,32 @@
     margin-bottom: 20px;
   }
   .error-banner > dp-error-notice { flex: 1; }
-  .board-loading {
+  .skeleton {
+    display: block;
+    height: 12px;
+    width: 100%;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--muted) 18%, var(--panel));
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+  .skeleton-short { width: 30%; }
+  .skeleton-title { height: 17px; width: 85%; }
+  .skeleton-description { width: 65%; }
+  .skeleton-card { pointer-events: none; }
+  .skeleton-card .card-open > .skeleton { margin-top: 12px; }
+  .skeleton-card .card-open > footer { margin-top: 20px; }
+  .skeleton-row { pointer-events: none; }
+  .skeleton-list-title {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    min-height: 330px;
-    color: var(--muted);
-    font-size: 15px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  @keyframes skeleton-pulse {
+    50% { opacity: 0.45; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton { animation: none; }
   }
   .spinner {
     width: 16px;
