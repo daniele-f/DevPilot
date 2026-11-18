@@ -69,6 +69,7 @@ import { CodexRunPanel } from './codex-run-panel';
       [cdkTrapFocus]="!confirmation()"
       [cdkTrapFocusAutoCapture]="true"
       (keydown.escape)="onEscape($event)"
+      (keydown)="onScrollKeyDown($event)"
     >
       <header class="sheet-header">
         <div class="card-header-content"><div class="card-heading">
@@ -110,7 +111,7 @@ import { CodexRunPanel } from './codex-run-panel';
       <div class="sheet-scroll" #scrollArea (scroll)="updateScrollPosition()"
         (wheel)="onScrollWheel($event)" (touchstart)="onScrollTouchStart($event)"
         (touchmove)="onScrollTouchMove($event)" (touchend)="scrollTouchY = null" (touchcancel)="scrollTouchY = null"
-        (pointerdown)="onScrollPointerDown($event)" (keydown)="onScrollKeyDown($event)">
+        (pointerdown)="onScrollPointerDown($event)">
         <div #scrollContent>
         @if (copyError()) { <dp-error-notice context="Story action failed." [error]="copyError()" /> }
         @if (removed()) {
@@ -811,6 +812,22 @@ export class ItemPanel implements OnInit, OnChanges {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     if (!['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return;
     const target = event.target;
+    if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]')) return;
+    if (['PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
+      this.stopAutoScroll();
+      const root = this.scrollArea()?.nativeElement;
+      // Header/footer controls are outside the scroll area, so native scrolling
+      // cannot reach the story content while one of these controls has focus.
+      if (root && target instanceof Node && !root.contains(target)) {
+        event.preventDefault();
+        const bottom = Math.max(0, root.scrollHeight - root.clientHeight);
+        root.scrollTop = event.key === 'Home' ? 0 : event.key === 'End' ? bottom
+          : Math.max(0, Math.min(bottom, root.scrollTop + (event.key === 'PageUp' ? -root.clientHeight : root.clientHeight)));
+      }
+      return;
+    }
+    const root = this.scrollArea()?.nativeElement;
+    if (!root || !(target instanceof Node) || !root.contains(target)) return;
     if (target instanceof HTMLElement && target.closest('input, textarea, select, button, [contenteditable]')) return;
     const upward = ['ArrowUp', 'PageUp', 'Home'].includes(event.key) || (event.key === ' ' && event.shiftKey);
     this.unlockForScrollDelta(upward ? -1 : 1);

@@ -435,6 +435,58 @@ describe("workspace session lifecycle", () => {
     root.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(panel.autoScroll()).toBeNull();
   });
+  it("releases either scroll arrow with page and boundary keys, including footer focus", async () => {
+    const { fixture, app } = await setup();
+    app.openItem(item);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const root = panel.scrollArea()!.nativeElement;
+    Object.defineProperties(root, {
+      scrollHeight: { configurable: true, value: 1200 },
+      clientHeight: { configurable: true, value: 400 },
+    });
+    panel.updateScrollPosition();
+    fixture.detectChanges();
+    const arrow = fixture.nativeElement.querySelector('.card-scroll-arrow') as HTMLButtonElement;
+    for (const direction of ['top', 'bottom'] as const) {
+      for (const key of ['PageUp', 'PageDown', 'Home', 'End']) {
+        for (const target of [root, arrow]) {
+          panel.startAutoScroll(direction);
+          target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+          expect(panel.autoScroll()).toBeNull();
+          if (target === arrow) {
+            const start = direction === 'top' ? 0 : 800;
+            const expected = key === 'Home' ? 0 : key === 'End' ? 800
+              : Math.max(0, Math.min(800, start + (key === 'PageUp' ? -400 : 400)));
+            expect(root.scrollTop).toBe(expected);
+          }
+        }
+      }
+    }
+    fixture.detectChanges();
+    expect(arrow.getAttribute('aria-pressed')).toBe('false');
+  });
+  it("preserves scroll following for editing and modified navigation keys", async () => {
+    const { fixture, app } = await setup();
+    app.openItem(item);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const root = panel.scrollArea()!.nativeElement;
+    const textarea = root.querySelector('textarea')!;
+    for (const key of ['PageUp', 'PageDown', 'Home', 'End']) {
+      panel.startAutoScroll('bottom');
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      expect(panel.autoScroll()).toBe('bottom');
+      for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) {
+        root.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, [modifier]: true }));
+        expect(panel.autoScroll()).toBe('bottom');
+      }
+      const prevented = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      prevented.preventDefault();
+      root.dispatchEvent(prevented);
+      expect(panel.autoScroll()).toBe('bottom');
+    }
+  });
   it("refreshes notes and all untouched fields in an open card while preserving unfinished edits", async () => {
     let cards = [{ ...item }];
     let notes = [{ id: "n1", item_id: item.id, body: "Original", created_at: "", author: "user" as const }];
