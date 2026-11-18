@@ -169,7 +169,8 @@
       } @if(settingsOpen()){
       @defer (on immediate) {
       <dp-settings-page (sectionChanged)="settingsSection.set($event)" [initialSection]="settingsInitialSection()" [theme]="theme()" (themeChanged)="theme.set($event)"
-        [project]="store.project()" [local]="auth.local" [refreshVersion]="store.refreshVersion()" />
+        [project]="settingsProject()" [projects]="store.projects()" [busy]="store.busy() || store.loading()"
+        (projectChanged)="selectSettingsProject($event)" [local]="auth.local" [refreshVersion]="store.refreshVersion()" />
       } @loading (after 100ms) {
         <p class="muted" role="status">Loading Settings…</p>
       } @error {

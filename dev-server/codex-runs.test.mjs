@@ -97,16 +97,18 @@ test('automatic text settings validate, persist across restarts and isolate proj
   const { request, project, restart } = await setup(t, join(storage, 'settings.sqlite'));
   t.after(() => rm(storage, { recursive: true, force: true }));
   const path = `/projects/${project.id}/codex/text-settings`;
-  assert.deepEqual((await request(path)).body, { automatic_rewriting: true });
+  assert.deepEqual((await request(path)).body, { automatic_rewriting: false });
   for (const automatic_rewriting of ['false', 0, null])
     assert.equal((await request(path, 'PUT', { automatic_rewriting })).status, 400);
   assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: false })).body, { automatic_rewriting: false });
   const other = (await request('/projects', 'POST', { name: 'Other project' })).body;
-  assert.deepEqual((await request(`/projects/${other.id}/codex/text-settings`)).body, { automatic_rewriting: true });
+  assert.deepEqual((await request(`/projects/${other.id}/codex/text-settings`)).body, { automatic_rewriting: false });
   assert.equal((await request('/projects/missing/codex/text-settings', 'PUT', { automatic_rewriting: false })).status, 404);
   await restart();
   assert.deepEqual((await request(path)).body, { automatic_rewriting: false });
   assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: true })).body, { automatic_rewriting: true });
+  await restart();
+  assert.deepEqual((await request(path)).body, { automatic_rewriting: true });
   await restart(db => db.prepare("insert into users select 'text-other','text-other',salt,password_hash from users where username='dev'").run());
   assert.equal((await request('/auth/login', 'POST', { username: 'text-other', password: 'dev' })).status, 200);
   assert.equal((await request(path)).status, 404);

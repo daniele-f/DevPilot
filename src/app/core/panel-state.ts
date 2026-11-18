@@ -2,6 +2,7 @@
 export interface PanelState {
   version: 1;
   projectId: string | null;
+  settingsProjectId?: string | null;
   storyId: string | null;
   settingsSection: 'appearance' | 'ai' | 'tool-permissions' | null;
   connectionProjectId: string | null;
@@ -25,6 +26,7 @@ export function readPanelState(userId: string): PanelState | null {
     const view = state['view'] === undefined ? 'board' : state['view'];
     const archived = state['archived'] === undefined ? false : state['archived'];
     if (state['version'] !== 1 || !identifier(state['projectId']) || !identifier(state['storyId'])
+      || (state['settingsProjectId'] !== undefined && !identifier(state['settingsProjectId']))
       || !identifier(state['connectionProjectId']) || typeof state['activityOpen'] !== 'boolean'
       || typeof state['shortcutsOpen'] !== 'boolean'
       || (view !== 'board' && view !== 'list') || typeof archived !== 'boolean'
@@ -33,6 +35,7 @@ export function readPanelState(userId: string): PanelState | null {
       version: 1, projectId: state['projectId'], storyId: state['storyId'], settingsSection: section,
       connectionProjectId: state['connectionProjectId'], activityOpen: state['activityOpen'], shortcutsOpen: state['shortcutsOpen'],
       view, archived,
+      ...(state['settingsProjectId'] !== undefined ? { settingsProjectId: state['settingsProjectId'] as string | null } : {}),
     };
   } catch { return null; }
 }
