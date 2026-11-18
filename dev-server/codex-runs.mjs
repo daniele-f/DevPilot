@@ -200,7 +200,7 @@ export class CodexRuns {
         approval: run?.pending.some(request => request.kind === 'approval') ?? false,
         preview: this.previews.state(row.id), worktree: run?.worktree ?? null };
     }).filter(entry => ['starting','running','waiting','needs_input'].includes(entry.status)
-      || (entry.item.next_actor === 'user' && entry.item.status !== 'done') || entry.item.status === 'testing' || entry.preview.status === 'running');
+      || (entry.item.next_actor === 'user' && entry.item.status !== 'done') || entry.item.status === 'testing' || ['starting', 'running'].includes(entry.preview.status));
   }
 
   config(userId, projectId) {
