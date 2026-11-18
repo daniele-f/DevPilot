@@ -435,7 +435,7 @@ describe("workspace session lifecycle", () => {
     root.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(panel.autoScroll()).toBeNull();
   });
-  it("releases either scroll arrow with page and boundary keys, including footer focus", async () => {
+  it("only releases a scroll arrow for opposite-direction page and boundary keys, including footer focus", async () => {
     const { fixture, app } = await setup();
     app.openItem(item);
     await fixture.whenStable();
@@ -453,7 +453,8 @@ describe("workspace session lifecycle", () => {
         for (const target of [root, arrow]) {
           panel.startAutoScroll(direction);
           target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-          expect(panel.autoScroll()).toBeNull();
+          const keyDirection = key === 'PageUp' || key === 'Home' ? 'top' : 'bottom';
+          expect(panel.autoScroll()).toBe(keyDirection === direction ? direction : null);
           if (target === arrow) {
             const start = direction === 'top' ? 0 : 800;
             const expected = key === 'Home' ? 0 : key === 'End' ? 800
@@ -464,7 +465,39 @@ describe("workspace session lifecycle", () => {
       }
     }
     fixture.detectChanges();
-    expect(arrow.getAttribute('aria-pressed')).toBe('false');
+    const bottomArrow = fixture.nativeElement.querySelector('[aria-label="Scroll to bottom"]') as HTMLButtonElement;
+    expect(bottomArrow.getAttribute('aria-pressed')).toBe('true');
+  });
+  it("locks page and boundary keys only when already at the requested edge", async () => {
+    const { fixture, app } = await setup();
+    app.openItem(item);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const root = panel.scrollArea()!.nativeElement;
+    Object.defineProperties(root, {
+      scrollHeight: { configurable: true, value: 1200 },
+      clientHeight: { configurable: true, value: 400 },
+    });
+    panel.updateScrollPosition();
+    fixture.detectChanges();
+    const arrow = fixture.nativeElement.querySelector('.card-scroll-arrow') as HTMLButtonElement;
+    for (const target of [root, arrow]) {
+      for (const key of ['PageUp', 'Home', 'PageDown', 'End']) {
+        const direction = key === 'PageUp' || key === 'Home' ? 'top' : 'bottom';
+        panel.stopAutoScroll();
+        root.scrollTop = direction === 'top' ? 0 : 800;
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        expect(panel.autoScroll()).toBe(direction);
+        fixture.detectChanges();
+        const activeArrow = fixture.nativeElement.querySelector(`[aria-label="Scroll to ${direction}"]`) as HTMLButtonElement;
+        expect(activeArrow.getAttribute('aria-pressed')).toBe('true');
+
+        panel.stopAutoScroll();
+        root.scrollTop = 400;
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        expect(panel.autoScroll()).toBeNull();
+      }
+    }
   });
   it("preserves scroll following for editing and modified navigation keys", async () => {
     const { fixture, app } = await setup();

@@ -814,11 +814,16 @@ export class ItemPanel implements OnInit, OnChanges {
     const target = event.target;
     if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]')) return;
     if (['PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
-      this.stopAutoScroll();
       const root = this.scrollArea()?.nativeElement;
+      const outsideScrollArea = root && target instanceof Node && !root.contains(target);
+      const delta = event.key === 'PageUp' || event.key === 'Home' ? -1 : 1;
+      this.unlockForScrollDelta(delta);
+      // Check the edge before navigation, just as wheel and touch gestures do.
+      // Header/footer controls do not belong to a nested content scroller.
+      this.lockForScrollDelta(delta, outsideScrollArea ? root : target);
       // Header/footer controls are outside the scroll area, so native scrolling
       // cannot reach the story content while one of these controls has focus.
-      if (root && target instanceof Node && !root.contains(target)) {
+      if (root && outsideScrollArea) {
         event.preventDefault();
         const bottom = Math.max(0, root.scrollHeight - root.clientHeight);
         root.scrollTop = event.key === 'Home' ? 0 : event.key === 'End' ? bottom
