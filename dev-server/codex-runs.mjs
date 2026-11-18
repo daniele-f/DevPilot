@@ -65,7 +65,7 @@ const cardInstructions = `\nAUTOMATIC CARD TEXT: Once the task is clear, automat
 const brainstormInstructions = (instructions + attentionInstructions + cardInstructions)
   .replace('Implement the requested story using its description, notes and acceptance criteria as task context.', 'Discuss the requested idea using its description, notes and acceptance criteria as context.')
   .replace('Permitted backend tests, builds and static checks should be run.', 'Read-only investigation is allowed; do not run builds or tests during brainstorming.')
-  + `\nBRAINSTORM MODE: Clarify requirements, goals, alternatives and acceptance criteria with the user. Do not implement, edit files, install dependencies or write an implementation plan. Keep the story in Brainstorm. Ask focused questions and summarize agreed requirements in your responses. When requirements are ready for approval, use attention kind proposal. Approval here confirms the requirements and keeps the story in Brainstorm; the user can choose Start working on this to explicitly begin implementation. Always return outcome needs_input. Never return review in this mode.`;
+  + `\nBRAINSTORM MODE: Clarify requirements, goals, alternatives and acceptance criteria with the user. Do not implement, edit files, install dependencies or write an implementation plan. Keep the story in Brainstorm. Ask focused questions and summarize agreed requirements in your responses. When requirements are ready for approval, use attention kind proposal and explain that approving the proposal starts implementation. The integration switches to implementation when the user chooses Approve proposal; ordinary replies continue brainstorming. Always return outcome needs_input. Never return review in this mode.`;
 
 // Never infer approval or retry controls from prose. Invalid/legacy metadata gets free text only.
 function attention(value) {
@@ -334,6 +334,7 @@ export class CodexRuns {
     let message = value.message === undefined ? '' : text(value.message, 10000);
     let userNote = message;
     const previous = this.state(userId, itemId);
+    const approvingBrainstorm = value.action === 'approve_proposal' && previous?.mode === 'brainstorm';
     const openThread = this.db.prepare('select * from brainstorm_threads where item_id=? and closed_at is null').get(itemId);
     const finishing = value.action === 'finish_brainstorm';
     if (finishing && (!openThread || item.status !== 'brainstorm' || value.mode)) fail(409, 'There is no open brainstorm to finish.');
@@ -348,13 +349,15 @@ export class CodexRuns {
     } else if (value.action) {
       const kind = value.action === 'approve_proposal' ? 'proposal' : 'action_required';
       if (previous?.status !== 'needs_input' || previous.attention?.kind !== kind) fail(409, 'This Codex response is not waiting for that action.');
-      const intent = kind === 'proposal' ? 'I approve the proposal in your last message. Continue with the agreed next step.'
+      const intent = kind === 'proposal' ? (approvingBrainstorm
+        ? 'I approve the brainstorm proposal. Write the implementation plan and start implementing the agreed requirements now. Do not ask for another plan approval or execution-method choice.'
+        : 'I approve the proposal in your last message. Continue with the agreed next step.')
         : 'I have completed the action you requested. Recheck the blocker and retry the next step.';
       userNote = (kind === 'proposal' ? 'I approve the proposal.' : "I've completed the requested action. Please retry.") + (userNote ? `\n\n${userNote}` : '');
       message = intent + (message ? `\n\nAdditional context:\n${message}` : '');
     }
     const id = randomUUID(), now = new Date().toISOString();
-    const mode = value.mode ?? (['ideas', 'brainstorm'].includes(item.status) ? 'brainstorm' : 'implementation');
+    const mode = approvingBrainstorm ? 'implementation' : value.mode ?? (['ideas', 'brainstorm'].includes(item.status) ? 'brainstorm' : 'implementation');
     const root = cwd;
     if (mode === 'implementation') cwd = this.ensureWorktree(userId, item, root).path;
     const brainstorm = mode === 'brainstorm' ? openThread ?? this.createBrainstorm(userId, itemId) : null;
