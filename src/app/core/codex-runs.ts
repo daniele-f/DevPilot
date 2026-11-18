@@ -69,6 +69,7 @@ export interface CardToolPermissions {
   effective_auto_approve: boolean;
 }
 export interface CodexClient {
+  textSettings?(projectId: string, automaticRewriting?: boolean): Promise<{ automatic_rewriting: boolean }>;
   rewrite?(projectId: string, field: 'title' | 'description' | 'criterion' | 'note', text: string, signal?: AbortSignal, requestId?: string, generateTitle?: boolean): Promise<{ text: string; title?: string }>;
   cancelRewrite?(projectId: string, requestId: string): Promise<void>;
   projectPermissions?(projectId: string, autoApprove?: boolean): Promise<{ auto_approve: boolean }>;
@@ -87,6 +88,9 @@ export interface CodexClient {
 export const CODEX_RUNS = new InjectionToken<CodexClient>('Local Codex runs');
 export class LocalCodexRuns implements CodexClient {
   constructor(private readonly api: LocalApi) {}
+  textSettings(projectId: string, automaticRewriting?: boolean): Promise<{ automatic_rewriting: boolean }> {
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex/text-settings`, automaticRewriting === undefined ? 'GET' : 'PUT', automaticRewriting === undefined ? undefined : { automatic_rewriting: automaticRewriting });
+  }
   rewrite(projectId: string, field: 'title' | 'description' | 'criterion' | 'note', text: string, signal?: AbortSignal, requestId?: string, generateTitle?: boolean): Promise<{ text: string; title?: string }> {
     return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex/rewrite`, 'POST', { field, text, request_id: requestId, generate_title: generateTitle }, signal);
   }

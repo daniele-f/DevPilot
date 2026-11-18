@@ -78,8 +78,22 @@ test('card updates preserve concurrent edits and reject invalid or empty replace
   assert.equal(saved().title, 'Clear title');
 });
 
-for (const mode of ['brainstorm', 'implementation']) test(`${mode} applies card updates from progress and final messages`, async t => {
-  const { runs, run, saved } = await setup(t);
+test('automatic rewriting defaults on, can be disabled during a run, and can be restored', async t => {
+  const { runs, run, project, saved } = await setup(t);
+  assert.deepEqual(runs.textSettings('owner', project.id), { automatic_rewriting: true });
+  runs.textSettings('owner', project.id, { automatic_rewriting: false });
+  runs.applyCardUpdate(run, { title: 'Unwanted title', description: 'Unwanted description', type: 'bug' });
+  assert.equal(saved().title, 'Description');
+  assert.equal(saved().description, 'Keep CSV export.');
+  assert.equal(saved().type, 'task');
+  runs.textSettings('owner', project.id, { automatic_rewriting: true });
+  runs.applyCardUpdate(run, { title: 'Wanted title', description: 'Wanted description', type: 'feature' });
+  assert.equal(saved().title, 'Wanted title');
+});
+
+for (const mode of ['brainstorm', 'implementation']) for (const enabled of [true, false]) test(`${mode} ${enabled ? 'applies' : 'blocks'} card updates from progress and final messages`, async t => {
+  const { runs, run, project, saved } = await setup(t);
+  runs.textSettings('owner', project.id, { automatic_rewriting: enabled });
   run.mode = mode;
   run.final = '';
   let finished;
@@ -88,13 +102,14 @@ for (const mode of ['brainstorm', 'implementation']) test(`${mode} applies card 
     item: { type: 'agentMessage', phase, text: JSON.stringify(value) },
   } });
   message('commentary', { card_update: { title: 'Confirmed scope', description: 'Keep CSV export. Confirmed scope.', type: 'feature' } });
-  assert.equal(saved().title, 'Confirmed scope');
-  assert.equal(saved().type, 'feature');
+  assert.equal(saved().title, enabled ? 'Confirmed scope' : 'Description');
+  assert.equal(saved().type, enabled ? 'feature' : 'task');
   message('final_answer', { outcome: 'needs_input', summary: 'Requirements confirmed.', card_update: {
     title: 'Final scope', description: 'Keep CSV export. Final confirmed scope.', type: 'bug',
   } });
   runs.event(run, { method: 'turn/completed', params: { turn: { status: 'completed' } } });
-  assert.equal(saved().title, 'Final scope');
-  assert.equal(saved().type, 'bug');
+  assert.equal(saved().title, enabled ? 'Final scope' : 'Description');
+  assert.equal(saved().description, enabled ? 'Keep CSV export. Final confirmed scope.' : 'Keep CSV export.');
+  assert.equal(saved().type, enabled ? 'bug' : 'task');
   assert.equal(finished[1], 'needs_input');
 });
