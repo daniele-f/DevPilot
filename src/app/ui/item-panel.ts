@@ -3,6 +3,7 @@ import { RewriteText } from './rewrite-text';
 import { QuickAccept } from "./quick-accept";
 import { CodexStatusPill } from './codex-status-pill';
 import { ConfirmationDialog } from './confirmation-dialog';
+import { MissingTitleDialog } from './missing-title-dialog';
 import { ConfirmationOptions } from './confirmation-options';
 import { NoteDrafts } from '../core/note-drafts';
 import { TimelinePreferences } from '../core/timeline-preferences';
@@ -54,8 +55,12 @@ import { storyTimeline, activityAuthor, activityAction } from "../core/activity"
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
+  imports: [CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, CodexRunPanel],
   template: `
+    @if (missingTitle()) {
+      <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description"
+        (accepted)="useMissingTitle($event)" (cancelled)="closeMissingTitle()" />
+    }
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
         [title]="pending.action === 'delete' ? 'Permanently delete story?' : 'Discard changes?'"
@@ -63,15 +68,15 @@ import { CodexRunPanel } from './codex-run-panel';
         [confirmLabel]="pending.action === 'delete' ? 'Permanently delete story' : 'Discard changes'"
         (cancelled)="cancelConfirmation($event)" (discarded)="discardConfirmed()" />
     }
-    <div class="sheet-backdrop" [inert]="!!confirmation()" (click)="requestClose()" (wheel)="onScrollWheel($event)"></div>
+    <div class="sheet-backdrop" [inert]="!!confirmation() || missingTitle()" (click)="requestClose()" (wheel)="onScrollWheel($event)"></div>
     <section
       class="item-sheet"
       [class.item-sheet-fullscreen]="fullscreen()"
       role="dialog"
       aria-modal="true"
       [attr.aria-label]="item() ? draft.title : 'New story'"
-      [inert]="!!confirmation()"
-      [cdkTrapFocus]="!confirmation()"
+      [inert]="!!confirmation() || missingTitle()"
+      [cdkTrapFocus]="!confirmation() && !missingTitle()"
       [cdkTrapFocusAutoCapture]="true"
       (keydown.escape)="onEscape($event)"
       (keydown)="onScrollKeyDown($event)"
@@ -468,6 +473,23 @@ import { CodexRunPanel } from './codex-run-panel';
   `,
 })
 export class ItemPanel implements OnInit, OnChanges {
+  readonly missingTitle = signal(false);
+  private offerMissingTitle(): boolean {
+    if (this.draft.title.trim()) return false;
+    this.validationError.set('');
+    this.missingTitle.set(true);
+    return true;
+  }
+  useMissingTitle(title: string): void {
+    if (!this.removed()) this.acceptGeneratedTitle(title);
+    this.closeMissingTitle();
+  }
+  closeMissingTitle(): void {
+    this.missingTitle.set(false);
+    afterNextRender(() => {
+      this.element.nativeElement.querySelector<HTMLElement>('#item-title')?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
   readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'delete' | 'tool-permissions'; note?: Element | null } | null>(null);
   confirmationBusy(): boolean {
     return this.busy() || this.saving() || this.noteBusy() || !!this.codexPanel()?.working();
@@ -951,6 +973,7 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   ngOnChanges(changes: SimpleChanges): void {
     const item = this.item();
+    if (this.removed() || (changes['item'] && changes['item'].previousValue?.id !== item?.id)) this.missingTitle.set(false);
     if (!this.initialized || !item || this.removed()) return;
     // Creation turns this same panel into the persisted story editor.
     if (changes["item"] && !changes["item"].previousValue) {
@@ -1035,6 +1058,7 @@ export class ItemPanel implements OnInit, OnChanges {
     if (event instanceof KeyboardEvent && (event.isComposing || event.repeat)) { event.preventDefault(); return; }
     event?.preventDefault();
     if (this.busy()) return;
+    if (this.offerMissingTitle()) return;
     try {
       this.draft.title = validateCardTitle(this.draft.title);
       this.validationError.set("");
@@ -1112,6 +1136,7 @@ export class ItemPanel implements OnInit, OnChanges {
     if (this.item()) return;
     this.validationError.set("");
     if (!this.canFinish()) return;
+    if (this.offerMissingTitle()) return;
     try {
       this.saved.emit(validateItem({ ...this.draft, title: validateCardTitle(this.draft.title) }));
     } catch (e) {
