@@ -15,7 +15,7 @@ import { ErrorNotice } from './error-notice';
             (change)="save($event)" aria-describedby="automatic-rewriting-help" />
           <div class="text-setting-copy">
             <label for="automatic-rewriting">Automatically rewrite card text with Codex</label>
-            <p id="automatic-rewriting-help">Applies to all cards in this project. Turn this off to preserve card titles, descriptions and types during Codex runs. You can still use the AI buttons to rewrite fields manually.</p>
+            <p id="automatic-rewriting-help">When enabled, Codex automatically improves card titles and descriptions and updates story types during runs for all cards in this project. You can still use the AI buttons to rewrite fields manually.</p>
           </div>
         </div>
         @if (saving()) { <p role="status">Saving text editing settings...</p> }
