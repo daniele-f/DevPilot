@@ -1,11 +1,13 @@
-import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { PREVIEW_CHECKLIST, PREVIEW_CONTEXT, PreviewChecklistValue } from '../core/preview-context';
+import { Icon } from './icon';
 
 @Component({
   selector: 'dp-preview-checklist',
+  imports: [Icon],
   template: `
     @if (context(); as preview) {
-      <section #panel popover="manual" class="checklist" [class.on-left]="left()"
+      <section #panel popover="manual" class="checklist" [class.on-left]="atLeft()"
         [attr.aria-label]="'Acceptance checklist for preview #' + preview.cardNumber">
         <header>
           <button type="button" class="heading" (click)="minimized.set(!minimized())"
@@ -13,12 +15,16 @@ import { PREVIEW_CHECKLIST, PREVIEW_CONTEXT, PreviewChecklistValue } from '../co
             [attr.title]="minimized() ? 'Restore checklist' : 'Minimize checklist'">
             Acceptance <span>{{completed()}}/{{value()?.criteria?.length ?? 0}}</span>
           </button>
-          <button type="button" (click)="left.set(!left())"
-            [attr.aria-label]="left() ? 'Move checklist to bottom-right' : 'Move checklist to bottom-left'"
-            [attr.title]="left() ? 'Move to bottom-right' : 'Move to bottom-left'">{{left() ? '→' : '←'}}</button>
-          <button type="button" (click)="minimized.set(!minimized())"
+          <button type="button" class="icon-button" (click)="switchSide()" [disabled]="sidePanelOpen()"
+            [attr.aria-label]="sidePanelOpen() ? 'Checklist stays on the left while a sidepanel is open' : atLeft() ? 'Move checklist to bottom-right' : 'Move checklist to bottom-left'"
+            [attr.title]="sidePanelOpen() ? 'Close card and notifications sidepanels to switch sides' : atLeft() ? 'Move to bottom-right' : 'Move to bottom-left'">
+            <dp-icon [name]="atLeft() ? 'dock-right' : 'dock-left'" />
+          </button>
+          <button type="button" class="icon-button" (click)="minimized.set(!minimized())"
             [attr.aria-label]="minimized() ? 'Restore checklist' : 'Minimize checklist'"
-            [attr.title]="minimized() ? 'Restore checklist' : 'Minimize checklist'">{{minimized() ? '+' : '−'}}</button>
+            [attr.title]="minimized() ? 'Restore checklist' : 'Minimize checklist'">
+            <dp-icon [name]="minimized() ? 'plus' : 'minimise'" [class.lowered]="!minimized()" />
+          </button>
         </header>
         <div id="preview-checklist-body" [hidden]="minimized()" class="body">
           <p class="source">Source story #{{preview.cardNumber}}</p>
@@ -31,6 +37,7 @@ import { PREVIEW_CHECKLIST, PREVIEW_CONTEXT, PreviewChecklistValue } from '../co
             @for (entry of checklist.criteria; track $index; let index = $index) {
               <label [class.completed]="entry.completed">
                 <input type="checkbox" [checked]="entry.completed" [disabled]="saving() || !!loadError()"
+                  [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'"
                   (change)="toggle(index, $event)" />
                 <span>{{entry.text}}</span>
               </label>
@@ -58,11 +65,15 @@ import { PREVIEW_CHECKLIST, PREVIEW_CONTEXT, PreviewChecklistValue } from '../co
     button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .heading { flex: 1; border: 0; text-align: left; font-size: 14px; font-weight: 650; }
     .heading span { font-weight: 400; margin-left: 6px; }
+    .icon-button { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; padding: 0; }
+    .icon-button:disabled { opacity: .45; cursor: not-allowed; }
+    .lowered { transform: translateY(4px); }
     .body { padding: 0 12px 12px; max-height: min(50dvh, 420px); overflow: auto; font-size: 13px; }
     .source { opacity: .7; margin-top: 0; }
-    label { display: flex; align-items: flex-start; gap: 9px; padding: 8px 0; cursor: pointer; line-height: 1.5; }
+    label { display: flex; flex-direction: row; align-items: flex-start; gap: 9px; padding: 8px 0; cursor: pointer; line-height: 1.5; }
     label span { overflow-wrap: anywhere; min-width: 0; }
-    input { flex-shrink: 0; margin-top: 3px; accent-color: var(--accent); }
+    input[type="checkbox"] { flex-shrink: 0; width: 17px; height: 17px; padding: 0; margin: 3px 0 0; accent-color: var(--accent); }
+    input[type="checkbox"].checked-by-codex { accent-color: var(--ai-author); }
     .completed span { text-decoration: line-through; opacity: .7; }
     p { line-height: 1.5; overflow-wrap: anywhere; }
   `,
@@ -72,6 +83,8 @@ export class PreviewChecklist {
   private readonly api = inject(PREVIEW_CHECKLIST);
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   readonly left = signal(false);
+  readonly sidePanelOpen = input(false);
+  readonly atLeft = computed(() => this.sidePanelOpen() || this.left());
   readonly minimized = signal(false);
   readonly saving = signal(false);
   readonly value = signal<PreviewChecklistValue | null>(null);
@@ -79,6 +92,10 @@ export class PreviewChecklist {
   readonly saveError = signal('');
   readonly completed = computed(() => this.value()?.criteria.filter(entry => entry.completed).length ?? 0);
   private version = 0;
+
+  switchSide(): void {
+    if (!this.sidePanelOpen()) this.left.update(left => !left);
+  }
 
   constructor() {
     effect(onCleanup => {

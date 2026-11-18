@@ -20,7 +20,7 @@
 <dp-auth />
 } @else {
 <dp-preview-status [workspace]="previewWorkspace" />
-<dp-preview-checklist />
+<dp-preview-checklist [sidePanelOpen]="!!panel() || activityOpen()" />
 <div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed() && !settingsOpen() && !accountMenuOpen()">
   @if(mobileNav() && !settingsOpen()){<button
     class="nav-backdrop"

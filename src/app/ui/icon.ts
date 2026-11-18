@@ -17,6 +17,8 @@ const paths: Record<string, string> = {
   close: "m6 6 12 12M6 18 18 6",
   expand: "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5",
   minimise: "M5 12h14",
+  'dock-left': "M3 4h18v16H3zM9 4v16M6 8v8",
+  'dock-right': "M3 4h18v16H3zM15 4v16M18 8v8",
   board: "M3 4h18v16H3zM9 4v16m6-16v16",
   list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
   search: "m21 21-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",

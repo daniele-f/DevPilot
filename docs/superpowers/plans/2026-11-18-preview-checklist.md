@@ -12,3 +12,12 @@
 - [x] Run backend regression tests and an Angular build/static check. Leave frontend interaction and visual acceptance to the user.
 
 Verification: 14 targeted backend tests pass across preview checklist/context/guard/isolation/session, acceptance checklist and server tests. Angular development build and `git diff --check` pass. The new integration test failed with HTTP 404 before the endpoint was implemented, then passed. Frontend suites and browser checks were not run.
+
+## Review refinements
+
+Sidepanel follow-up: pass the card/notifications open state from App to the checklist. Compute its displayed corner as left while either is open, disable and guard side switching, and preserve the manually selected corner for when both close. Keep minimize and checklist saving available. Verify compilation; leave interaction checks to the user.
+
+Use an explicit row layout and fixed checkbox dimensions to override inherited form styles. Reuse `--ai-author` for Codex checks and `--accent` for user checks. Replace text arrows with destination-side panel icons from the shared icon component, and lower the minimize line without changing other uses of that icon.
+
+- [x] Apply checkbox alignment, attribution colors and control icon refinements.
+- [x] Re-run checklist backend coverage (5 passing tests) and whitespace checks. Visual verification remains with the user.
