@@ -1,21 +1,18 @@
 import { ErrorNotice } from './error-notice';
-import { QuickAccept } from "./quick-accept";
 import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { CODEX_RUNS, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { LocalApiError } from '../core/local';
 import { message } from '../core/store';
-import { TextareaFit } from './textarea-fit';
 import { DatePipe } from '@angular/common';
 import { NoteContent } from './note-content';
-import { MarkdownField } from './markdown-field';
-import { RichMarkdownEditor } from './rich-markdown-editor';
 import { BrainstormThread } from '../core/codex-runs';
+import { NoteDrafts } from '../core/note-drafts';
+import { CodexMessageField } from './codex-message-field';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [ErrorNotice, QuickAccept, FormsModule, TextareaFit, DatePipe, NoteContent, MarkdownField, RichMarkdownEditor],
+  imports: [ErrorNotice, DatePipe, NoteContent, CodexMessageField],
   template: `
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -62,6 +59,9 @@ import { BrainstormThread } from '../core/codex-runs';
         @if (active()) { <p class="codex-current-activity">{{activityLabel()}}</p> }
         @if (loaded() && !configured()) { <p class="muted">Set up local Codex using the project’s <strong>Connect AI</strong> button before starting work.</p> }
         @if (error()) { <dp-error-notice context="Codex action failed." [error]="error()" /> }
+        @if (drafts.storageFailed()) {
+          <p class="error" role="status">Your Codex drafts are kept for this session, but browser storage is unavailable. Copy them before refreshing or leaving this page.</p>
+        }
         @if (run()?.worktree; as workspace) {
           <section class="codex-request" aria-label="Card worktree and preview">
             <h4>Card workspace</h4>
@@ -105,7 +105,7 @@ import { BrainstormThread } from '../core/codex-runs';
           <dp-error-notice context="Codex work failed." [error]="(run()?.summary) || 'No error explanation was provided.'" />
           @if (run()?.recovery_available) {
             <p class="muted">Start a new Codex conversation using this story and its saved notes.</p>
-            <button type="button" class="primary" (click)="start(followup, undefined, 'recover_session')"
+            <button type="button" class="primary" (click)="start(undefined, undefined, 'recover_session')"
               [disabled]="!canStart()">{{working() ? 'Recovering…' : 'Recover Codex session'}}</button>
           }
         }
@@ -131,7 +131,7 @@ import { BrainstormThread } from '../core/codex-runs';
             }
             @if (run()?.attention?.kind === 'proposal') {
               <button type="button" class="primary codex-approve-proposal" (click)="continueAttention('proposal')"
-                [disabled]="!canStart()">Approve proposal</button>
+                [disabled]="!canStart()">{{run()?.attention?.proposal_action === 'start_brainstorm' ? 'Start brainstorming' : 'Approve proposal'}}</button>
             } @else if (run()?.attention?.kind === 'action_required' && run()?.attention?.external_action?.trim()) {
               <button type="button" class="primary" (click)="continueAttention('action_required')"
                 [disabled]="!canStart()">I've done this. Retry</button>
@@ -147,17 +147,16 @@ import { BrainstormThread } from '../core/codex-runs';
                 </div>
               }
             </div>
-            <dp-markdown-field label="Reply to Codex">
-              <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="item().id" dpQuickAccept (quickAccept)="followup.trim() && start()" id="codex-followup" dpTextareaFit rows="3" maxlength="10000" [(ngModel)]="followup"
-                [disabled]="working()" [placeholder]="replyPlaceholder()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
-            </dp-markdown-field>
+            <dp-codex-message-field [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
+              fieldId="codex-followup" label="Reply to Codex" [rows]="3" [(text)]="followup"
+              [disabled]="working()" [placeholder]="replyPlaceholder()" (confirm)="followup.trim() && start()" />
             @if (item().status === 'done' && followup.length > 0) {
               <p class="error done-story-warning" role="status">This story is Done. Move it to <a href="#item-status" (click)="$event.preventDefault(); statusRequested.emit()">another Status</a> to continue.</p>
             }
             <button type="button" [class.primary]="!!followup.trim()" [class.secondary]="!followup.trim()" (click)="start()"
               [disabled]="!followup.trim() || !canStart()">Send reply</button>
             @if (brainstorming()) {
-              <button type="button" class="secondary" (click)="start(followup, 'implementation')"
+              <button type="button" class="secondary" (click)="start(undefined, 'implementation')"
                 [disabled]="!canStart()">Start working on this</button>
             }
             @if (blocked()) { <p class="muted">Save your story edits and finish any note edit before replying.</p> }
@@ -189,11 +188,12 @@ import { BrainstormThread } from '../core/codex-runs';
               <h4>Codex needs your input</h4>
               @for (question of request.params.questions || []; track question.id) {
                 <label [for]="'codex-answer-' + answerKey(request, question.id)">{{question.question}}</label>
-                <dp-markdown-field [label]="question.question">
-                  <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="answerKey(request, question.id)" [id]="'codex-answer-' + answerKey(request, question.id)" dpQuickAccept (quickAccept)="!working() && canAnswer(request) && respond(request)" dpTextareaFit rows="2" maxlength="10000" [(ngModel)]="answers[answerKey(request, question.id)]" [disabled]="working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
-                </dp-markdown-field>
+                <dp-codex-message-field [projectId]="item().project_id" [context]="drafts.context(item(), answerPurpose(request, question.id))"
+                  [fieldId]="'codex-answer-' + answerKey(request, question.id)" [label]="question.question"
+                  [text]="answer(request, question.id)" (textChange)="setAnswer(request, question.id, $event)"
+                  [disabled]="working()" (confirm)="!working() && canAnswer(request) && respond(request)" />
                 @for (option of question.options || []; track option.label) {
-                  <button type="button" class="text-button" [title]="option.description" (click)="answers[answerKey(request, question.id)] = option.label" [disabled]="working()">{{option.label}}</button>
+                  <button type="button" class="text-button" [title]="option.description" (click)="setAnswer(request, question.id, option.label)" [disabled]="working()">{{option.label}}</button>
                 }
               }
               <button type="button" class="primary" (click)="respond(request)" [disabled]="working() || !canAnswer(request)">Send reply</button>
@@ -205,9 +205,9 @@ import { BrainstormThread } from '../core/codex-runs';
         } @else if (!composer() && (run()?.status !== 'needs_input' || run()?.brainstorm_finished)) {
           @if (run() && run()?.status !== 'needs_input') {
             <label for="codex-general-followup">Follow-up for Codex <span class="muted">optional</span></label>
-            <dp-markdown-field label="Follow-up for Codex">
-              <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="item().id" id="codex-general-followup" dpQuickAccept (quickAccept)="start()" dpTextareaFit rows="2" maxlength="10000" [(ngModel)]="followup" [disabled]="working()" placeholder="Answer its question or describe the next change"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
-            </dp-markdown-field>
+            <dp-codex-message-field [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
+              fieldId="codex-general-followup" label="Follow-up for Codex" [(text)]="followup"
+              [disabled]="working()" placeholder="Answer its question or describe the next change" (confirm)="start()" />
           }
           @if (item().status === 'done' && followup.length > 0) {
             <p class="error done-story-warning" role="status">This story is Done. Move it to <a href="#item-status" (click)="$event.preventDefault(); statusRequested.emit()">another Status</a> to continue.</p>
@@ -215,13 +215,13 @@ import { BrainstormThread } from '../core/codex-runs';
           @if (blocked()) { <p class="muted">Save your story edits and post any unfinished note before starting Codex.</p> }
           <div class="story-work-actions">
           @if (brainstorming()) {
-            <button type="button" class="secondary" (click)="start(followup, 'implementation')" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at">Start working on this</button>
+            <button type="button" class="secondary" (click)="start(undefined, 'implementation')" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at">Start working on this</button>
           }
           <button type="button" class="primary" (click)="start()" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at || item().status === 'done'">{{working() ? 'Starting…' : brainstorming() ? 'Brainstorm' : run() ? 'Continue work on this story' : 'Work on this story'}}</button>
           </div>
         }
         @if (!composer() && item().status === 'testing') {
-          <button type="button" class="secondary" (click)="start(followup, 'brainstorm')" [disabled]="!canStart()">Brainstorm</button>
+          <button type="button" class="secondary" (click)="start(undefined, 'brainstorm')" [disabled]="!canStart()">Brainstorm</button>
         }
       </section>
     }
@@ -309,8 +309,11 @@ export class CodexRunPanel implements OnChanges {
     const run = this.run();
     return run ? { starting: 'Codex starting…', running: 'Codex working', waiting: 'Waiting for you', review: 'Ready for Review', needs_input: 'Waiting for you', failed: 'Codex failed', interrupted: 'Codex stopped' }[run.status] : '';
   });
-  followup = '';
-  answers: Record<string, string> = {};
+  readonly drafts = inject(NoteDrafts);
+  readonly followupPurpose = computed(() => this.run()?.status === 'needs_input' && !this.run()?.brainstorm_finished
+    ? 'codex:reply' : 'codex:followup');
+  get followup(): string { return this.drafts.get(this.item(), this.followupPurpose()); }
+  set followup(body: string) { this.drafts.set(this.item(), body, this.followupPurpose()); }
   private timer?: ReturnType<typeof setTimeout>;
   private generation = 0;
   private mutation = 0;
@@ -322,7 +325,7 @@ export class CodexRunPanel implements OnChanges {
     this.generation++;
     this.previewStartPending.set(false);
     this.closeThread(); this.threads.set([]);
-    this.run.set(null); this.permissions.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.answers = {}; this.followup = ''; this.error.set('');
+    this.run.set(null); this.permissions.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.error.set('');
     void this.load(this.generation);
   }
   private async load(generation: number): Promise<void> {
@@ -365,11 +368,19 @@ export class CodexRunPanel implements OnChanges {
     catch (e) { if (current()) this.error.set(message(e)); }
     finally { if (current()) this.working.set(false); }
   }
-  async start(message = this.followup, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<boolean> {
+  async start(message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<boolean> {
     if (!this.canStart()) return false;
+    const body = message ?? this.followup;
+    // Explicit messages belong to another composer (for example, the notes field).
+    const clearDraft = message === undefined
+      ? this.drafts.clearOnSuccess(this.item(), body, this.followupPurpose()) : () => {};
     let started = false;
-    await this.act(item => this.client!.start(item.id, message, mode, action), run => {
-      this.run.set(run); this.followup = ''; started = true;
+    await this.act(async item => {
+      const run = await this.client!.start(item.id, body, mode, action);
+      clearDraft();
+      return run;
+    }, run => {
+      this.run.set(run); started = true;
       if (run.brainstorm_thread_id) void this.openThread(run.brainstorm_thread_id);
     });
     return started;
@@ -377,7 +388,7 @@ export class CodexRunPanel implements OnChanges {
   continueAttention(kind: 'proposal' | 'action_required'): void {
     if (this.run()?.status !== 'needs_input' || this.run()?.attention?.kind !== kind) return;
     if (kind === 'action_required' && !this.run()?.attention?.external_action?.trim()) return;
-    void this.start(this.followup, undefined, kind === 'proposal' ? 'approve_proposal' : 'retry');
+    void this.start(undefined, undefined, kind === 'proposal' ? 'approve_proposal' : 'retry');
   }
   stop(): void { void this.act(item => this.client!.stop(item.id), run => this.run.set(run)); }
   openToolPermissionsSettings(event: MouseEvent): void {
@@ -405,10 +416,19 @@ export class CodexRunPanel implements OnChanges {
       if (generation === this.generation && !this.destroyed && (action === 'start-preview' || action === 'prepare')) this.previewStartPending.set(false);
     }
   }
-  answerKey(request: CodexRequest, id: string): string { return `${request.id}:${id}`; }
-  canAnswer(request: CodexRequest): boolean { return (request.params.questions ?? []).every(q => !!this.answers[this.answerKey(request, q.id)]?.trim()); }
-  respond(request: CodexRequest, decision?: 'accept' | 'acceptRemembered' | 'decline'): void {
-    const answers = Object.fromEntries((request.params.questions ?? []).map(q => [q.id, this.answers[this.answerKey(request, q.id)]]));
-    void this.act(item => this.client!.reply(item.id, { request_id: request.id, ...(decision ? { decision } : { answers }) }), run => this.run.set(run));
+  answerKey(request: CodexRequest, id: string): string { return JSON.stringify([this.run()?.id, request.id, id]); }
+  answerPurpose(request: CodexRequest, id: string): string { return `codex:answer:${this.answerKey(request, id)}`; }
+  answer(request: CodexRequest, id: string): string { return this.drafts.get(this.item(), this.answerPurpose(request, id)); }
+  setAnswer(request: CodexRequest, id: string, body: string): void { this.drafts.set(this.item(), body, this.answerPurpose(request, id)); }
+  canAnswer(request: CodexRequest): boolean { return (request.params.questions ?? []).every(q => !!this.answer(request, q.id).trim()); }
+  async respond(request: CodexRequest, decision?: 'accept' | 'acceptRemembered' | 'decline'): Promise<void> {
+    const answers = Object.fromEntries((request.params.questions ?? []).map(q => [q.id, this.answer(request, q.id)]));
+    const clearDrafts = decision ? [] : (request.params.questions ?? []).map(q =>
+      this.drafts.clearOnSuccess(this.item(), answers[q.id], this.answerPurpose(request, q.id)));
+    await this.act(async item => {
+      const run = await this.client!.reply(item.id, { request_id: request.id, ...(decision ? { decision } : { answers }) });
+      for (const clear of clearDrafts) clear();
+      return run;
+    }, run => this.run.set(run));
   }
 }

@@ -6,6 +6,7 @@ import { CODEX_RUNS } from '../core/codex-runs';
 import { PREVIEW_CONTEXT } from '../core/preview-context';
 import { message } from '../core/store';
 import { Icon } from './icon';
+import { RewriteHighlight } from './rewrite-highlight';
 
 let nextBubbleId = 0;
 // getRandomValues also works on the local network's plain HTTP origin.
@@ -16,7 +17,7 @@ function generationId(): string {
 
 @Component({
   selector: 'dp-rewrite-text',
-  imports: [A11yModule, OverlayModule, Icon, NgTemplateOutlet],
+  imports: [A11yModule, OverlayModule, Icon, NgTemplateOutlet, RewriteHighlight],
   host: { '(window:resize)': 'refreshPlacement()' },
   template: `
     <div class="rewrite-field"><ng-content />
@@ -53,8 +54,8 @@ function generationId(): string {
               <p class="error" role="alert">{{error()}}</p>
               @if (previewContext(); as preview) { <a [href]="preview.mainUrl">Open main workspace</a> }
             } @else if (suggestion(); as preview) {
-              @if (preview.title) { <strong>Suggested title</strong><p class="rewrite-content">{{preview.title}}</p> }
-              <p class="rewrite-content">{{preview.text}}</p>
+              @if (preview.title) { <strong>Suggested title</strong><p class="rewrite-content"><dp-rewrite-highlight original="" [text]="preview.title" [highlightAll]="true" /></p> }
+              <p class="rewrite-content"><dp-rewrite-highlight [original]="preview.original" [text]="preview.text" /></p>
               @if (stale()) { <p class="muted" role="status">The original text changed. Cancel and rewrite your latest draft.</p> }
             }
           </div>

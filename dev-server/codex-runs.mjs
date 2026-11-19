@@ -43,10 +43,11 @@ const outputSchema = {
     attention: { anyOf: [
       { type: 'null' },
       {
-        type: 'object', additionalProperties: false, required: ['kind', 'answer_type', 'options', 'external_action'],
+        type: 'object', additionalProperties: false, required: ['kind', 'answer_type', 'options', 'external_action', 'proposal_action'],
         properties: {
           kind: { type: 'string', enum: ['question', 'proposal', 'action_required'] },
           external_action: { type: ['string', 'null'] },
+          proposal_action: { type: ['string', 'null'], enum: ['start_brainstorm', null] },
           answer_type: { type: ['string', 'null'], enum: ['yes_no', 'multiple_choice', 'free_text', null] },
           options: { type: 'array', items: {
             type: 'object', additionalProperties: false, required: ['label', 'value'],
@@ -68,9 +69,12 @@ const brainstormInstructions = (instructions + attentionInstructions + cardInstr
   .replace('Permitted backend tests, builds and static checks should be run.', 'Read-only investigation is allowed; do not run builds or tests during brainstorming.')
   + `\nBRAINSTORM MODE: Clarify requirements, goals, alternatives and acceptance criteria with the user. Do not implement, edit files, install dependencies or write an implementation plan. Keep the story in Brainstorm. Ask focused questions and summarize agreed requirements in your responses. When requirements are ready for approval, use attention kind proposal and explain that approving the proposal starts implementation. The integration switches to implementation when the user chooses Approve proposal; ordinary replies continue brainstorming. Always return outcome needs_input. Never return review in this mode.`;
 
+const brainstormProposalInstructions = `\nCODEX-INITIATED BRAINSTORMING: If unresolved requirements or design choices need a brainstorming session, explain why in summary and return outcome needs_input with attention kind proposal, proposal_action start_brainstorm, answer_type null, external_action null and options []. Stop implementation while waiting. The UI offers Start brainstorming; only explicit approval moves the ticket into Brainstorm and opens a read-only discussion. Do not move the ticket or start that discussion yourself. Ordinary replies do not approve the transition. Use proposal_action null for all other responses, including ordinary implementation proposals and proposals to approve requirements in Brainstorm.`;
+
 // Never infer approval or retry controls from prose. Invalid/legacy metadata gets free text only.
-function attention(value) {
+function attention(value, mode = 'implementation') {
   if (!value || !['question', 'proposal', 'action_required'].includes(value.kind) || !Array.isArray(value.options)) return null;
+  if (value.proposal_action != null && (value.proposal_action !== 'start_brainstorm' || value.kind !== 'proposal' || mode !== 'implementation')) return null;
   if (value.options.length > 4 || (value.kind !== 'question' && value.options.length)) return null;
   const options = [];
   for (const option of value.options) {
@@ -84,7 +88,8 @@ function attention(value) {
     return value.answer_type == null && externalAction && externalAction.length <= 10000
       ? { kind: value.kind, answer_type: null, options, external_action: externalAction } : null;
   }
-  if (value.kind !== 'question') return value.answer_type == null ? { kind: value.kind, answer_type: null, options } : null;
+  if (value.kind !== 'question') return value.answer_type == null ? { kind: value.kind, answer_type: null, options,
+    ...(value.proposal_action ? { proposal_action: value.proposal_action } : {}) } : null;
   // Saved questions predating answer_type stay usable without inventing a type.
   if (value.answer_type == null) return { kind: 'question', answer_type: 'free_text', options: [] };
   if (!['yes_no', 'multiple_choice', 'free_text'].includes(value.answer_type)) return null;
@@ -117,7 +122,7 @@ export class CodexRuns {
   state(userId, itemId) {
     this.workspace.item(itemId, userId);
     const row = this.db.prepare('select * from codex_runs where item_id=? order by rowid desc limit 1').get(itemId);
-    return row ? { ...row, worktree: this.worktree(userId, itemId), preview: this.previews.state(itemId), pending: JSON.parse(row.pending), attention: row.status === 'needs_input' ? attention(JSON.parse(row.attention)) : null,
+    return row ? { ...row, worktree: this.worktree(userId, itemId), preview: this.previews.state(itemId), pending: JSON.parse(row.pending), attention: row.status === 'needs_input' ? attention(JSON.parse(row.attention), row.mode) : null,
       recovery_available: row.status === 'failed' && /already has an active writer/i.test(row.summary) } : null;
   }
   async preview(userId, itemId, action) {
@@ -345,6 +350,8 @@ export class CodexRuns {
     let userNote = message;
     const previous = this.state(userId, itemId);
     const approvingBrainstorm = value.action === 'approve_proposal' && previous?.mode === 'brainstorm';
+    const startingBrainstorm = value.action === 'approve_proposal' && previous?.attention?.proposal_action === 'start_brainstorm';
+    if (startingBrainstorm && value.mode !== undefined && value.mode !== 'brainstorm') fail(400, 'This proposal starts brainstorming.');
     const openThread = this.db.prepare('select * from brainstorm_threads where item_id=? and closed_at is null').get(itemId);
     const finishing = value.action === 'finish_brainstorm';
     if (finishing && (!openThread || item.status !== 'brainstorm' || value.mode)) fail(409, 'There is no open brainstorm to finish.');
@@ -359,15 +366,16 @@ export class CodexRuns {
     } else if (value.action) {
       const kind = value.action === 'approve_proposal' ? 'proposal' : 'action_required';
       if (previous?.status !== 'needs_input' || previous.attention?.kind !== kind) fail(409, 'This Codex response is not waiting for that action.');
-      const intent = kind === 'proposal' ? (approvingBrainstorm
+      const intent = kind === 'proposal' ? (startingBrainstorm
+        ? 'I approve starting a brainstorm for the reasons in your last proposal. Discuss the unresolved requirements and ask a focused first question. Do not implement yet.' : approvingBrainstorm
         ? 'I approve the brainstorm proposal. Write the implementation plan and start implementing the agreed requirements now. Do not ask for another plan approval or execution-method choice.'
         : 'I approve the proposal in your last message. Continue with the agreed next step.')
         : 'I have completed the action you requested. Recheck the blocker and retry the next step.';
-      userNote = (kind === 'proposal' ? 'I approve the proposal.' : "I've completed the requested action. Please retry.") + (userNote ? `\n\n${userNote}` : '');
+      userNote = (kind === 'proposal' ? startingBrainstorm ? 'I approve starting a brainstorm.' : 'I approve the proposal.' : "I've completed the requested action. Please retry.") + (userNote ? `\n\n${userNote}` : '');
       message = intent + (message ? `\n\nAdditional context:\n${message}` : '');
     }
     const id = randomUUID(), now = new Date().toISOString();
-    const mode = approvingBrainstorm ? 'implementation' : value.mode ?? (['ideas', 'brainstorm'].includes(item.status) ? 'brainstorm' : 'implementation');
+    const mode = startingBrainstorm ? 'brainstorm' : approvingBrainstorm ? 'implementation' : value.mode ?? (['ideas', 'brainstorm'].includes(item.status) ? 'brainstorm' : 'implementation');
     const root = cwd;
     if (mode === 'implementation') cwd = this.ensureWorktree(userId, item, root).path;
     const brainstorm = mode === 'brainstorm' ? openThread ?? this.createBrainstorm(userId, itemId) : null;
@@ -394,6 +402,7 @@ export class CodexRuns {
       params.developerInstructions = params.developerInstructions.replace(cardInstructions,
         '\nAUTOMATIC CARD TEXT DISABLED: The project setting disables automatic card text editing. Preserve the title, description and type. Return card_update null in all messages. Manual field AI buttons remain available to the user.');
     }
+    params.developerInstructions += run.mode === 'implementation' ? brainstormProposalInstructions : '\nSet proposal_action null for all responses in Brainstorm.';
     const result = await rpc.request(threadId ? 'thread/resume' : 'thread/start', { ...params, ...(threadId ? { threadId } : {}) });
     if (run.done) return;
     run.threadId = result.thread.id;
@@ -540,7 +549,7 @@ export class CodexRuns {
     run.done = true;
     try {
       if (['needs_input', 'review'].includes(status)) this.confirmRecovery(run);
-      const normalizedAttention = status === 'needs_input' ? attention(requestedAttention) : null;
+      const normalizedAttention = status === 'needs_input' ? attention(requestedAttention, run.mode) : null;
       const options = normalizedAttention?.kind === 'question' ? normalizedAttention.answer_type === 'yes_no'
         ? [{ label: 'Yes' }, { label: 'No' }] : normalizedAttention.options : [];
       if (closingBrainstorm) status = 'needs_input';
