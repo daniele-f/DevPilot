@@ -7,7 +7,7 @@ import { Icon } from './icon';
   imports: [Icon],
   template: `
     @if (context(); as preview) {
-      <section #panel popover="manual" class="checklist" [class.on-left]="atLeft()"
+      <section #panel popover="manual" class="checklist" [class.on-left]="atLeft()" [class.minimized]="minimized()"
         [attr.aria-label]="'Acceptance checklist for preview #' + preview.cardNumber">
         <header>
           <button type="button" class="heading" (click)="minimized.set(!minimized())"
@@ -15,11 +15,13 @@ import { Icon } from './icon';
             [attr.title]="minimized() ? 'Restore checklist' : 'Minimize checklist'">
             Acceptance <span>{{completed()}}/{{value()?.criteria?.length ?? 0}}</span>
           </button>
-          <button type="button" class="icon-button" (click)="switchSide()" [disabled]="sidePanelOpen()"
-            [attr.aria-label]="sidePanelOpen() ? 'Checklist stays on the left while a sidepanel is open' : atLeft() ? 'Move checklist to bottom-right' : 'Move checklist to bottom-left'"
-            [attr.title]="sidePanelOpen() ? 'Close card and notifications sidepanels to switch sides' : atLeft() ? 'Move to bottom-right' : 'Move to bottom-left'">
+          @if (!sidePanelOpen()) {
+          <button type="button" class="icon-button" (click)="switchSide()"
+            [attr.aria-label]="atLeft() ? 'Move checklist to bottom-right' : 'Move checklist to bottom-left'"
+            [attr.title]="atLeft() ? 'Move to bottom-right' : 'Move to bottom-left'">
             <dp-icon [name]="atLeft() ? 'dock-right' : 'dock-left'" />
           </button>
+          }
           <button type="button" class="icon-button" (click)="minimized.set(!minimized())"
             [attr.aria-label]="minimized() ? 'Restore checklist' : 'Minimize checklist'"
             [attr.title]="minimized() ? 'Restore checklist' : 'Minimize checklist'">
@@ -58,6 +60,9 @@ import { Icon } from './icon';
       border: 1px solid var(--border); border-radius: 10px; background: var(--panel);
       color: var(--text); box-shadow: var(--shadow-compact); overflow: auto; }
     .checklist.on-left { right: auto; left: max(16px, env(safe-area-inset-left)); }
+    .checklist.minimized { width: max-content; }
+    .minimized header { gap: 4px; padding: 4px; }
+    .minimized .heading { flex: 0 1 auto; padding: 0 6px; }
     .checklist::backdrop { display: none; }
     header { display: flex; align-items: center; gap: 6px; padding: 8px; }
     button { cursor: pointer; color: var(--text); background: transparent; border: 1px solid var(--border);
@@ -66,13 +71,16 @@ import { Icon } from './icon';
     .heading { flex: 1; border: 0; text-align: left; font-size: 14px; font-weight: 650; }
     .heading span { font-weight: 400; margin-left: 6px; }
     .icon-button { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; padding: 0; }
-    .icon-button:disabled { opacity: .45; cursor: not-allowed; }
     .lowered { transform: translateY(4px); }
     .body { padding: 0 12px 12px; max-height: min(50dvh, 420px); overflow: auto; font-size: 13px; }
     .source { opacity: .7; margin-top: 0; }
-    label { display: flex; flex-direction: row; align-items: flex-start; gap: 9px; padding: 8px 0; cursor: pointer; line-height: 1.5; }
+    label { display: flex; flex-direction: row; align-items: center; gap: 9px; padding: 10px;
+      border: 1px solid var(--border); border-radius: 6px; background: var(--raised);
+      cursor: pointer; line-height: 1.5; }
+    label + label { margin-top: 8px; }
+    label:hover, label:focus-within { background: var(--hover); border-color: var(--accent); }
     label span { overflow-wrap: anywhere; min-width: 0; }
-    input[type="checkbox"] { flex-shrink: 0; width: 17px; height: 17px; padding: 0; margin: 3px 0 0; accent-color: var(--accent); }
+    input[type="checkbox"] { flex-shrink: 0; width: 17px; height: 17px; padding: 0; margin: 0; accent-color: var(--accent); }
     input[type="checkbox"].checked-by-codex { accent-color: var(--ai-author); }
     .completed span { text-decoration: line-through; opacity: .7; }
     p { line-height: 1.5; overflow-wrap: anywhere; }
