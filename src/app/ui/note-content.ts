@@ -1,5 +1,6 @@
-import { Component, ViewEncapsulation, computed, input } from '@angular/core';
+import { Component, DestroyRef, ElementRef, ViewEncapsulation, afterEveryRender, computed, inject, input } from '@angular/core';
 import { renderNoteMarkdown } from './note-markdown';
+import { formatImageSize } from './image-size';
 
 @Component({
   selector: 'dp-note-content',
@@ -11,4 +12,32 @@ import { renderNoteMarkdown } from './note-markdown';
 export class NoteContent {
   readonly body = input.required<string>();
   readonly html = computed(() => renderNoteMarkdown(this.body()));
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private renderedBody?: string;
+  private metadataRequest?: AbortController;
+
+  constructor() {
+    afterEveryRender(() => {
+      const body = this.body();
+      if (body === this.renderedBody) return;
+      this.renderedBody = body;
+      this.metadataRequest?.abort();
+      const controller = this.metadataRequest = new AbortController();
+      for (const link of Array.from(this.host.querySelectorAll<HTMLAnchorElement>('a.note-image-link'))) {
+        const path = link.getAttribute('href');
+        if (!path || !/^\/api\/note-images\/[a-f0-9-]{36}$/.test(path)) continue;
+        const caption = link.nextElementSibling;
+        if (!caption?.classList.contains('note-image-caption')) continue;
+        // HEAD returns the original file size without downloading image bytes.
+        // Existing notes gain size captions without rewriting their Markdown.
+        void fetch(path, { method: 'HEAD', signal: controller.signal }).then(response => {
+          const size = Number(response.headers.get('content-length'));
+          if (response.ok && size > 0 && size <= 5242880 && !controller.signal.aborted && caption.isConnected) {
+            caption.append(this.host.ownerDocument.createTextNode(` · ${formatImageSize(size)}`));
+          }
+        }).catch(() => { /* Keep the note readable if metadata is unavailable. */ });
+      }
+    });
+    inject(DestroyRef).onDestroy(() => this.metadataRequest?.abort());
+  }
 }

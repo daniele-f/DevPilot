@@ -388,6 +388,8 @@ import { CodexRunPanel } from './codex-run-panel';
                 aria-describedby="note-shortcut"
                 id="note-body"
                 dpRichMarkdown [richMarkdownKey]="current.id" [richMarkdownImageAttachments]="!!repo.addNoteWithImages"
+                (richMarkdownImageDrop)="noteImages()?.drop($event)"
+                (dragover)="noteImages()?.dragOver($event)" (drop)="noteImages()?.drop($event)"
                 name="note"
                 rows="3"
                 placeholder="Add a note…"

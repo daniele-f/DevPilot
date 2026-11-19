@@ -1,4 +1,4 @@
-import { afterEveryRender, DestroyRef, Directive, ElementRef, inject, input, NgZone } from '@angular/core';
+import { afterEveryRender, DestroyRef, Directive, ElementRef, inject, input, NgZone, output } from '@angular/core';
 import { Editor, Extension } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import { MARKDOWN_RICH_MODE } from './markdown-mode';
@@ -11,6 +11,7 @@ let nextEditorId = 0;
 export class RichMarkdownEditor {
   readonly contextKey = input<unknown>('', { alias: 'richMarkdownKey' });
   readonly imageAttachments = input(false, { alias: 'richMarkdownImageAttachments' });
+  readonly imageDrop = output<DragEvent>({ alias: 'richMarkdownImageDrop' });
   private readonly source = inject<ElementRef<HTMLTextAreaElement>>(ElementRef).nativeElement;
   private readonly richMode = inject(MARKDOWN_RICH_MODE);
   private readonly zone = inject(NgZone);
@@ -24,17 +25,73 @@ export class RichMarkdownEditor {
   private disposed = false;
   private labels: HTMLLabelElement[] = [];
   private initialFocus = false;
+  private dragResetTimer?: ReturnType<typeof setTimeout>;
   private readonly editorId = `formatted-markdown-${++nextEditorId}`;
 
   constructor() {
     afterEveryRender(() => this.sync());
+    const document = this.source.ownerDocument;
+    // Capture document drags so the input is discoverable before it is hovered.
+    document.addEventListener('dragenter', this.highlightImageDrop, true);
+    document.addEventListener('dragover', this.highlightImageDrop, true);
+    document.addEventListener('dragleave', this.leaveImagePage, true);
+    document.addEventListener('drop', this.finishImageDrag, true);
+    document.addEventListener('dragend', this.resetImageDrop, true);
     this.destroyRef.onDestroy(() => {
       this.disposed = true;
+      document.removeEventListener('dragenter', this.highlightImageDrop, true);
+      document.removeEventListener('dragover', this.highlightImageDrop, true);
+      document.removeEventListener('dragleave', this.leaveImagePage, true);
+      document.removeEventListener('drop', this.finishImageDrag, true);
+      document.removeEventListener('dragend', this.resetImageDrop, true);
+      this.resetImageDrop();
       this.editor?.destroy();
       this.container?.remove();
       this.status?.remove();
     });
   }
+
+  private readonly highlightImageDrop = (event: DragEvent): void => {
+    if (!this.imageAttachments() || this.source.disabled || !event.dataTransfer?.types.includes('Files')) {
+      this.resetImageDrop();
+      return;
+    }
+    const target = event.target;
+    const overInput = target instanceof Node && (this.container?.contains(target) || target === this.source);
+    for (const element of [this.container, this.source]) {
+      element?.classList.add('note-image-drop-ready');
+      element?.classList.toggle('note-image-drop-active', !!overInput);
+    }
+    // Prevent a file dropped elsewhere in this page from navigating away.
+    if (event.type === 'dragover') {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = overInput ? 'copy' : 'none';
+    }
+    clearTimeout(this.dragResetTimer);
+    this.dragResetTimer = setTimeout(this.resetImageDrop, 1500);
+  };
+
+  private readonly leaveImagePage = (event: DragEvent): void => {
+    if (!event.relatedTarget && (event.clientX <= 0 || event.clientY <= 0 ||
+        event.clientX >= this.source.ownerDocument.documentElement.clientWidth ||
+        event.clientY >= this.source.ownerDocument.documentElement.clientHeight)) this.resetImageDrop();
+  };
+
+  private readonly finishImageDrag = (event: DragEvent): void => {
+    const target = event.target;
+    const overInput = target instanceof Node && (this.container?.contains(target) || target === this.source);
+    // Disabled ProseMirror views skip their drop handler, so protect them here
+    // while allowing enabled inputs to reach the attachment handler normally.
+    if (this.imageAttachments() && event.dataTransfer?.files.length && (!overInput || this.source.disabled)) event.preventDefault();
+    this.resetImageDrop();
+  };
+
+  private readonly resetImageDrop = (): void => {
+    clearTimeout(this.dragResetTimer);
+    for (const element of [this.container, this.source]) {
+      element?.classList.remove('note-image-drop-ready', 'note-image-drop-active');
+    }
+  };
 
   private sync(): void {
     if (this.disposed || !this.source.isConnected) return;
@@ -136,6 +193,12 @@ export class RichMarkdownEditor {
           'data-placeholder': this.source.placeholder,
         },
         handleDOMEvents: {
+          dragover: (_view, event) => {
+            if (!this.imageAttachments() || !event.dataTransfer?.types.includes('Files')) return false;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = this.source.disabled ? 'none' : 'copy';
+            return true;
+          },
           keydown: (_view, event) => {
             if (event.key !== 'Enter' || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return false;
             event.preventDefault();
@@ -166,6 +229,11 @@ export class RichMarkdownEditor {
         },
         clipboardTextSerializer: slice => thisEditor.markdown!.serialize({ type: 'doc', content: slice.content.toJSON() }),
         handleDrop: (_view, event) => {
+          if (this.imageAttachments() && event.dataTransfer?.files.length) {
+            event.preventDefault();
+            this.zone.run(() => this.imageDrop.emit(event));
+            return true;
+          }
           if (event.dataTransfer?.files.length || event.dataTransfer?.getData('text/html')) {
             event.preventDefault();
             return true;

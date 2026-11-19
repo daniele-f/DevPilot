@@ -1,47 +1,66 @@
 import { Component, DestroyRef, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { NoteImageUpload } from '../core/note-images';
+import { Icon } from './icon';
+import { formatImageSize } from './image-size';
 
 export interface ImagePreview {
   upload: NoteImageUpload;
   url: string;
+  size: number;
 }
 
 /** Pending files stay in memory until the note is posted; never embed base64 in Markdown. */
 @Component({
   selector: 'dp-note-attachments',
+  imports: [Icon],
   template: `
-    <div class="attachment-actions">
+    <div class="attachment-row">
       <input #files type="file" accept="image/png,image/jpeg,image/webp" multiple hidden
         [disabled]="disabled() || reading()" (change)="selectFiles(files)" />
-      <button type="button" class="secondary" [disabled]="disabled() || reading() || images().length >= 3"
-        (click)="files.click()">Upload images</button>
-      <button type="button" class="secondary" [disabled]="disabled() || reading() || images().length >= 3"
-        (click)="readClipboard()">Paste image</button>
+      @if (images().length) {
+        <ul class="attachment-previews" aria-label="Pending image attachments">
+          @for (image of images(); track image) {
+            <li>
+              <div class="image-preview">
+                <img [src]="image.url" [alt]="image.upload.name" />
+                <button type="button" class="remove-image" [disabled]="disabled() || reading()"
+                  [attr.aria-label]="'Remove ' + image.upload.name" title="Remove image" (click)="remove(image)">
+                  <dp-icon name="close" />
+                </button>
+              </div>
+              <span>{{ image.upload.name }}</span>
+              <span class="muted">{{ formatSize(image.size) }}</span>
+            </li>
+          }
+        </ul>
+      }
+      <div class="attachment-actions">
+        <button type="button" class="icon-button" aria-label="Attach images" title="Attach images"
+          [disabled]="disabled() || reading() || images().length >= 3"
+          (click)="files.click()"><dp-icon name="paperclip" /></button>
+      </div>
     </div>
-    <p class="muted attachment-help">Or paste an image into the note (Ctrl+V / ⌘V). Up to 3 PNG, JPEG or WebP images, 5 MB each.</p>
-    @if (reading()) { <p role="status">Reading images…</p> }
+    @if (reading()) { <p role="status">Reading images?</p> }
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-    @if (images().length) {
-      <ul class="attachment-previews" aria-label="Pending image attachments">
-        @for (image of images(); track image) {
-          <li>
-            <img [src]="image.url" [alt]="image.upload.name" />
-            <span>{{ image.upload.name }}</span>
-            <button type="button" class="text-button" [disabled]="disabled() || reading()"
-              [attr.aria-label]="'Remove ' + image.upload.name" (click)="remove(image)">Remove</button>
-          </li>
-        }
-      </ul>
-      <p class="muted attachment-help">Images will appear below the note text. Pending images are kept only while this composer is open.</p>
-    }
   `,
   styles: `
-    :host { display: block; min-width: 0; margin: .5rem 0; }
-    .attachment-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-    .attachment-help { margin: .4rem 0; font-size: .8rem; }
-    .attachment-previews { display: flex; flex-wrap: wrap; gap: .75rem; padding: 0; list-style: none; }
-    li { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; width: 9rem; }
-    img { max-width: 100%; height: 6rem; object-fit: contain; border-radius: .3rem; }
+    :host { display: block; width: 100%; min-width: 0; margin: .5rem 0; }
+    .attachment-row { display: flex; align-items: flex-start; gap: .75rem; }
+    .attachment-actions { display: flex; flex: 0 0 auto; margin-left: auto; }
+    .attachment-previews { display: flex; flex: 1; min-width: 0; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+    li { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; flex: 0 1 9rem; min-width: 0; }
+    .image-preview { position: relative; max-width: 100%; }
+    img { display: block; max-width: 100%; max-height: 6rem; border-radius: .3rem; }
+    .remove-image { position: absolute; top: .25rem; right: .25rem; width: 24px; height: 24px;
+      display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+      background: #000; color: #fff; opacity: 0; pointer-events: none; cursor: pointer;
+      filter: drop-shadow(0 1px 2px #000) drop-shadow(0 0 1px #000); }
+    .image-preview:hover .remove-image, .image-preview:focus-within .remove-image {
+      opacity: 1; pointer-events: auto;
+    }
+    .remove-image:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .remove-image:disabled { cursor: default; }
+    @media (hover: none) { .remove-image { opacity: 1; pointer-events: auto; } }
     li span { max-width: 100%; overflow-wrap: anywhere; font-size: .8rem; }
   `,
 })
@@ -89,36 +108,20 @@ export class NoteAttachments {
     void this.addFiles(files);
   }
 
-  async readClipboard(): Promise<void> {
-    if (this.disabled() || this.reading()) return;
-    if (!navigator.clipboard?.read) {
-      this.error.set('Paste into the note with Ctrl+V / ⌘V, or use Upload images.');
-      return;
-    }
-    const generation = this.generation;
-    const context = this.contextKey();
-    this.reading.set(true);
-    this.error.set('');
-    try {
-      const items = await navigator.clipboard.read();
-      const files: File[] = [];
-      for (const item of items) {
-        const type = item.types.find(type => ['image/png', 'image/jpeg', 'image/webp'].includes(type))
-          ?? item.types.find(type => type.startsWith('image/'));
-        if (type) files.push(new File([await item.getType(type)], 'Pasted image', { type }));
-      }
-      if (generation !== this.generation || context !== this.contextKey()) return;
-      this.reading.set(false);
-      if (!files.length) this.error.set('No image found. Copy an image first, or use Upload images.');
-      else await this.addFiles(files);
-    } catch {
-      if (generation === this.generation && context === this.contextKey()) {
-        this.error.set('Clipboard access is unavailable. Paste into the note with Ctrl+V / ⌘V, or use Upload images.');
-      }
-    } finally {
-      if (generation === this.generation && context === this.contextKey()) this.reading.set(false);
-    }
+  dragOver(event: DragEvent): void {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = this.disabled() || this.reading() ? 'none' : 'copy';
   }
+
+  drop(event: DragEvent): void {
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (!files.length) return;
+    event.preventDefault();
+    void this.addFiles(files);
+  }
+
+  readonly formatSize = formatImageSize;
 
   private async addFiles(files: File[]): Promise<void> {
     if (this.disabled() || this.reading() || !files.length) return;
@@ -144,7 +147,7 @@ export class NoteAttachments {
         reader.readAsDataURL(file);
       })));
       if (generation !== this.generation || context !== this.contextKey()) return;
-      this.images.update(images => [...images, ...uploads.map(upload => ({ upload, url: `data:${upload.mime_type};base64,${upload.data_base64}` }))]);
+      this.images.update(images => [...images, ...uploads.map((upload, index) => ({ upload, size: files[index].size, url: `data:${upload.mime_type};base64,${upload.data_base64}` }))]);
     } catch {
       if (generation === this.generation && context === this.contextKey()) this.error.set('Unable to read the selected image. Try again.');
     } finally {

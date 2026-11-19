@@ -25,6 +25,12 @@ test('note images persist, require card access, reject invalid content and casca
     assert.equal(image.status, 200);
     assert.equal(image.headers.get('content-type'), 'image/png');
     assert.deepEqual(Buffer.from(await image.arrayBuffer()), Buffer.from(png, 'base64'));
+    const metadata = await fetch(`${server.url}${imagePath}`, { method: 'HEAD', headers: { Cookie: cookie } });
+    assert.equal(metadata.status, 200);
+    assert.equal(Number(metadata.headers.get('content-length')), Buffer.from(png, 'base64').length);
+    assert.equal(metadata.headers.get('content-type'), 'image/png');
+    assert.equal((await metadata.arrayBuffer()).byteLength, 0);
+    assert.equal((await fetch(`${server.url}${imagePath}`, { method: 'HEAD' })).status, 401);
     assert.equal((await fetch(`${server.url}${imagePath}`)).status, 401);
     assert.equal((await api(`/items/${item.id}/notes`, 'POST', { body: 'Bad', images: [{ name: 'Bad', mime_type: 'image/png', data_base64: Buffer.from('<script>bad</script>').toString('base64') }] })).response.status, 400);
     assert.equal((await api(`/items/${item.id}/notes`)).value.length, 1);
@@ -46,5 +52,6 @@ test('note images persist, require card access, reject invalid content and casca
     assert.equal((await fetch(`${server.url}${imageOnlyPath}`, { headers: { Cookie: cookie } })).status, 200);
     await api(`/notes/${note.id}`, 'DELETE');
     assert.equal((await fetch(`${server.url}${imagePath}`, { headers: { Cookie: cookie } })).status, 404);
+    assert.equal((await fetch(`${server.url}${imagePath}`, { method: 'HEAD', headers: { Cookie: cookie } })).status, 404);
   } finally { await server.close(); }
 });

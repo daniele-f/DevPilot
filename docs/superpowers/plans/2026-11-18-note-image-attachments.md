@@ -1,5 +1,15 @@
 # Note Image Attachments Implementation Plan
 
+## Latest review follow-up
+
+- [x] Restore opaque black circle behind the preview X.
+- [x] Put all three pending previews on the same row as the right-aligned paperclip, with sizes below names.
+- [x] Replace saved-image text overlays with a caption arrow on hover/focus and retain the native new-tab tooltip. Saved sizes remain after names.
+- [ ] Confirm whether expansion to other card text fields includes Codex prompts/replies; implement storage and save handling for the confirmed fields. Title is excluded.
+- [x] Verify this visual revision with production build; frontend interaction testing remains with the user.
+
+Latest visual revision: TypeScript, production build/separation verification and diff checks passed. Existing initial-bundle and hosted-configuration warnings remain. Additional field support is not implemented yet; the scope question above is pending.
+
 > Implement inline in the current managed worktree using the executing-plans skill. Design approval authorizes implementation under AGENTS.md.
 
 **Goal:** Upload and paste removable image attachments in the local new-note composer.
@@ -29,6 +39,27 @@
 - [x] Run local backend suite and production build. Review the diff for race conditions, disabled states and draft handling. Hand off frontend upload, paste, removal, reload and failure testing to the user.
 
 ## Verification and review
+
+## Follow-up implementation plan
+
+- [x] Replace text upload and clipboard buttons with the shared paperclip icon, retaining native paste.
+- [x] Add byte sizes to pending previews and KB/MB labels. Style removal as a black circular white-X overlay, revealed on hover/focus and available on touch.
+- [x] Route rich-editor image drops explicitly to the attachment component; allow file dragover on the note input and reuse existing validation. Keep other editors unchanged.
+- [x] Rerun TypeScript, production build and the targeted image API regression check. Frontend interaction remains user testing.
+
+Follow-up checks: TypeScript and the image API regression test passed. Production build and separation verification passed; initial bundle warning is 730.07 kB versus 650 kB, and hosted configuration remains unset. No frontend suites or browser checks were run.
+
+### Original verification
+
+### Second follow-up implementation plan
+
+- [x] Remove remaining helper paragraph, right-align the full-width attachment toolbar, make the remove background transparent, and put preview sizes inline with names.
+- [x] Add document-level drag discovery and input-hover glow to the attachment-enabled rich editor; clean up drag state and listeners, preserve normal drop dispatch, and honor reduced motion.
+- [x] Write an authenticated HEAD regression test and observe HTTP 403 before implementation. Add HEAD support to the image endpoint, preserving image authorization, size/type headers, body-free responses and deletion behavior.
+- [x] Read HEAD metadata for saved-image captions after rendering; abort stale requests and leave captions readable on failure. Add accessible new-tab hover/focus hints.
+- [x] Complete TypeScript, production build, backend suite and static review; leave visual and frontend interaction checks to the user.
+
+Second follow-up verification: all 134 backend tests passed, including authenticated HEAD metadata size/type, empty response body, unauthenticated denial and deleted-image denial. TypeScript and production build passed. Build warnings remain for unset hosted configuration and the initial bundle budget (730.98 kB versus 650 kB). Independent static review found disabled rich editors skip normal drop handling; document capture now prevents file navigation over disabled inputs while preserving enabled upload drops. Final static/build checks were rerun after that fix. Frontend visual and interaction criteria remain unchecked for the user.
 
 - Image-only API test first failed with HTTP 400; it passes with the implementation. The note API uses HTTP 200 for successful creation.
 - `node --test --test-timeout=60000 dev-server/*.test.mjs`: 134 passed, 0 failed. The initial sandbox run stalled in child-process preview cleanup; the escalated run completed.

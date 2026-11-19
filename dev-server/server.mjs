@@ -165,7 +165,7 @@ export async function startLocalServer({
         return;
       }
       const eventProject = method === "GET" && (path === "/api/events" ? [path, null] : path.match(/^\/api\/projects\/([^/]+)\/events$/));
-      const imageRequest = method === 'GET' && path.match(/^\/api\/note-images\/([a-f0-9-]{36})$/);
+      const imageRequest = (method === 'GET' || method === 'HEAD') && path.match(/^\/api\/note-images\/([a-f0-9-]{36})$/);
       if (request.headers["x-devpilot-local"] !== "1" && !eventProject && !imageRequest)
         fail(403, "Local request header is required.");
       const token = request.headers.cookie
@@ -180,7 +180,7 @@ export async function startLocalServer({
         const image = workspace.noteImage(userId, imageRequest[1]);
         response.setHeader('Content-Type', image.mime_type);
         response.setHeader('Content-Length', image.data.length);
-        response.end(image.data);
+        response.end(method === 'HEAD' ? undefined : image.data);
         return;
       }
       if (eventProject) {
