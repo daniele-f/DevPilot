@@ -1,3 +1,4 @@
+import { CardText } from './card-references';
 import { ErrorNotice } from './error-notice';
 import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { CODEX_RUNS, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
@@ -12,7 +13,7 @@ import { CodexMessageField } from './codex-message-field';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [ErrorNotice, DatePipe, NoteContent, CodexMessageField],
+  imports: [CardText, ErrorNotice, DatePipe, NoteContent, CodexMessageField],
   template: `
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -119,7 +120,7 @@ import { CodexMessageField } from './codex-message-field';
         @if (canShowReplies() && run()?.status === 'needs_input' && !run()?.brainstorm_finished && !run()?.pending?.length) {
           <section class="codex-request codex-followup">
             <h4>{{attentionHeading()}}</h4>
-            <p class="codex-summary">{{run()?.summary}}</p>
+            <p class="codex-summary"><dp-card-text [text]="run()?.summary || ''" /></p>
             @if (run()?.attention?.kind === 'question' && run()?.attention?.answer_type === 'multiple_choice' && run()?.attention?.options?.length) {
               <div class="codex-answer-options" role="group" aria-label="Suggested answers">
                 @for (option of run()?.attention?.options || []; track option.label) {
@@ -166,7 +167,7 @@ import { CodexMessageField } from './codex-message-field';
           <section class="codex-request">
             @if (request.kind === 'approval') {
               <h4>Approval needed</h4>
-              <p>{{request.params.reason || 'Review this action before allowing Codex to continue.'}}</p>
+              <p><dp-card-text [text]="request.params.reason || 'Review this action before allowing Codex to continue.'" /></p>
               @if (request.params.command; as command) { <pre>{{command}}</pre> }
               @if (request.params.cwd; as folder) { <p class="muted">Folder: {{folder}}</p> }
               @if (request.params.grantRoot; as root) { <p>Requested write access: {{root}}</p> }
@@ -187,7 +188,7 @@ import { CodexMessageField } from './codex-message-field';
             } @else {
               <h4>Codex needs your input</h4>
               @for (question of request.params.questions || []; track question.id) {
-                <label [for]="'codex-answer-' + answerKey(request, question.id)">{{question.question}}</label>
+                <label [for]="'codex-answer-' + answerKey(request, question.id)"><dp-card-text [text]="question.question" /></label>
                 <dp-codex-message-field [projectId]="item().project_id" [context]="drafts.context(item(), answerPurpose(request, question.id))"
                   [fieldId]="'codex-answer-' + answerKey(request, question.id)" [label]="question.question"
                   [text]="answer(request, question.id)" (textChange)="setAnswer(request, question.id, $event)"

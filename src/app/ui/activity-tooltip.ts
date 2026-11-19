@@ -3,10 +3,11 @@ import { Component, DestroyRef, ElementRef, computed, inject, input, signal } fr
 import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import { activityDetails } from '../core/activity';
 import { Activity } from '../core/models';
+import { CardText } from './card-references';
 
 @Component({
   selector: 'dp-activity-tooltip',
-  imports: [OverlayModule],
+  imports: [OverlayModule, CardText],
   template: `
     <div cdkOverlayOrigin #origin="cdkOverlayOrigin" tabindex="0"
       [attr.aria-describedby]="open() ? tooltipId() : null"
@@ -22,7 +23,7 @@ import { Activity } from '../core/models';
         (focusin)="cancelClose()" (focusout)="scheduleClose()"
         (mouseenter)="pointerEnter()" (mouseleave)="pointerLeave()">
         <div class="tooltip-header">
-          <div class="diff-summary">{{ details().summary }}</div>
+          <div class="diff-summary"><dp-card-text [text]="details().summary" /></div>
           <button type="button" class="tooltip-close" aria-label="Close activity details"
             (click)="$event.stopPropagation(); dismiss(origin.elementRef.nativeElement)">×</button>
         </div>
@@ -32,7 +33,7 @@ import { Activity } from '../core/models';
               <div class="diff-line" [class.diff-removed]="line.kind === 'removed'" [class.diff-added]="line.kind === 'added'">
                 <span class="diff-marker" aria-hidden="true">{{ line.kind === 'removed' ? '−' : line.kind === 'added' ? '+' : ' ' }}</span>
                 <span class="sr-only">{{ line.kind === 'removed' ? 'Removed: ' : line.kind === 'added' ? 'Added: ' : '' }}</span>
-                <span class="diff-text">{{ line.text || ' ' }}</span>
+                <span class="diff-text"><dp-card-text [text]="line.text || ' '" /></span>
               </div>
             }
           </div>

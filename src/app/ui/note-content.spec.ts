@@ -1,8 +1,29 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, expect, it } from 'vitest';
 import { NoteContent } from './note-content';
+import { CardReferences } from './card-references';
+import { Item } from '../core/models';
 
 afterEach(() => TestBed.resetTestingModule());
+
+it('links matching references after sanitization, preserves links/code and reacts to deleted cards', async () => {
+  const body = 'See #10000027 and #10000028. `#10000027` [Existing #10000027](https://example.com/#10000027)\n\n```text\n#10000027\n```';
+  const { fixture, element } = await render(body);
+  const references = TestBed.inject(CardReferences);
+  references.items.set([{ card_number: 10000027, id: 'target' } as Item]);
+  fixture.detectChanges();
+  const links = element.querySelectorAll<HTMLAnchorElement>('a.dp-card-reference');
+  expect(links).toHaveLength(1);
+  expect(new URL(links[0].href).searchParams.get('story')).toBe('10000027');
+  expect(element.querySelector('code a, pre a, a a')).toBeNull();
+  expect(element.querySelector('a[href="https://example.com/#10000027"]')?.textContent).toBe('Existing #10000027');
+  expect(element.textContent).toContain('#10000028');
+  expect(fixture.componentInstance.body()).toBe(body);
+  references.items.set([]);
+  fixture.detectChanges();
+  expect(element.querySelector('a.dp-card-reference')).toBeNull();
+  expect(element.textContent).toContain('#10000027');
+});
 
 async function render(body: string) {
   await TestBed.configureTestingModule({ imports: [NoteContent] }).compileComponents();

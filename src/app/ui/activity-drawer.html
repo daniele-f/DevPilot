@@ -17,7 +17,7 @@
               (mouseenter)="showDetails(run, group.key, entry)" (mouseleave)="hideDetailsLater()"
               (focusin)="showDetails(run, group.key, entry)" (focusout)="onFocusOut($event)">
               <div class="story-meta"><span class="story-project"><dp-icon name="folder" />{{projectName(run)}}</span><span class="story-number">#{{run.item.card_number}}</span></div>
-              <h4>{{run.item.title}}</h4>
+              <h4><dp-card-text [text]="run.item.title" /></h4>
               <div class="story-status"><span class="activity-state"><dp-icon [name]="icon(group.key)" />{{label(run, group.key)}}</span><span>{{status(run)}}</span></div>
               <div class="activity-actions">
                 <button type="button" class="story-open" (click)="openStory.emit(run)" [disabled]="busy()">Open story <dp-icon name="arrow" /></button>
@@ -41,7 +41,7 @@
     <aside id="activity-detail" class="activity-detail" role="region" aria-label="Story details" [style.--detail-top]="selected()?.top + 'px'"
       (mouseenter)="keepDetails()" (mouseleave)="hideDetailsLater()" (focusin)="keepDetails()" (focusout)="onFocusOut($event)">
       <header><span class="eyebrow">{{projectName(entry)}} · DP #{{entry.item.card_number}}</span><button type="button" class="icon-button" aria-label="Close story details" (click)="hideDetails()"><dp-icon name="close" /></button></header>
-      <h3>{{entry.item.title}}</h3><span class="detail-status">{{status(entry)}}</span>
+      <h3><dp-card-text [text]="entry.item.title" /></h3><span class="detail-status">{{status(entry)}}</span>
       <div class="detail-content" [attr.aria-busy]="loading()">
         @if (loading() && !detail()) { <p class="detail-muted" role="status">Loading current story details…</p> }
         @if (detailError()) { <dp-error-notice context="Couldn’t load story activity." [error]="detailError()" /> }
@@ -49,18 +49,18 @@
           @for (request of run.pending; track request.id) {
             <section class="detail-request">
               <h4>{{request.kind === 'approval' ? 'Codex needs your approval' : 'Codex needs your input'}}</h4>
-              @if (request.params.reason) { <p>{{request.params.reason}}</p> }
+              @if (request.params.reason) { <p><dp-card-text [text]="request.params.reason" /></p> }
               @if (request.params.command) { <pre><code>{{request.params.command}}</code></pre> }
               @if (request.params.cwd) { <p class="detail-muted">Folder: {{request.params.cwd}}</p> }
               @if (request.params.grantRoot) { <p>Write access: {{request.params.grantRoot}}</p> }
               @if (request.params.networkApprovalContext; as network) { <p>Network access: {{network.protocol}}://{{network.host}}</p> }
-              @for (question of request.params.questions || []; track question.id) { <p>{{question.question}}</p> }
+              @for (question of request.params.questions || []; track question.id) { <p><dp-card-text [text]="question.question" /></p> }
             </section>
           }
-          @if (run.summary) { <section><h4>{{run.status === 'needs_input' ? 'Your action is needed' : 'Latest from Codex'}}</h4><p class="detail-message">{{run.summary}}</p></section> }
+          @if (run.summary) { <section><h4>{{run.status === 'needs_input' ? 'Your action is needed' : 'Latest from Codex'}}</h4><p class="detail-message"><dp-card-text [text]="run.summary" /></p></section> }
           @if (run.attention?.external_action) { <section><h4>Next step</h4><p>{{run.attention?.external_action}}</p></section> }
           @if (!run.pending.length && !run.summary) { <p class="detail-muted">No additional Codex message yet.</p> }
-        } @else if (!loading()) { <p class="detail-message">{{entry.item.description || 'Open this story to see its discussion and next steps.'}}</p> }
+        } @else if (!loading()) { <p class="detail-message"><dp-card-text [text]="entry.item.description || 'Open this story to see its discussion and next steps.'" /></p> }
       </div>
       <footer><button type="button" class="story-open" [disabled]="busy()" (click)="openStory.emit(entry)">Open story <dp-icon name="arrow" /></button><span class="detail-muted">Full context and actions</span></footer>
     </aside>

@@ -352,21 +352,12 @@
               [cdkDragDisabled]="store.busy()"
               [cdkDragStartDelay]="{touch:250,mouse:0}"
             >
-              <button
+              <div role="button" tabindex="0"
                 class="card-open"
-                (click)="openItem(item)"
+                (click)="openItem(item)" (keydown)="activateCard($event, item)"
                 [attr.aria-label]="'Open '+item.title"
               >
-                <div class="card-meta">
-                  <span class="type-label" [attr.data-type]="item.type"
-                    ><span
-                      >{{item.type==='bug'?'⊗':item.type==='idea'?'✧':item.type==='feature'?'◇':'□'}}</span
-                    >{{item.type}}</span
-                  ><span class="item-code"
-                    >DP #{{item.card_number}}</span
-                  >
-                </div>
-                <h3>{{item.title}}</h3>
+                <dp-board-card-content [item]="item">
                 @if (noteDrafts.get(item).trim()) { <span class="note-draft-badge"><dp-icon name="note" /> Note draft</span> }
                 @if (codexWorking(item.id)) {
                   <dp-codex-status-pill status="running" />
@@ -378,18 +369,7 @@
                 } @else if (previewReady(item.id)) {
                   <span class="codex-work-indicator">Preview ready</span>
                 }
-                @if(item.description){
-                <p>{{item.description}}</p>
-                }
-                <dp-workflow-summary [item]="item" />
-                <footer>
-                  <span class="priority" [attr.data-priority]="item.priority"
-                    ><span class="priority-bars"><i></i><i></i><i></i></span
-                    >{{item.priority | titlecase}}</span
-                  ><span class="card-date"
-                    >{{item.created_at | date:cardDateFormat(item.created_at)}}</span
-                  >
-                </footer></button
+                </dp-board-card-content></div
               ><span class="drag-handle" title="Drag any part of the story to move"
                 ><dp-icon name="grip"
               /></span>
@@ -428,16 +408,16 @@
         </div>
         @for(item of filtered();track item.id){
         <div class="list-row" [class.codex-card-working]="codexWorking(item.id)" [class.codex-card-waiting]="codexWaiting(item.id)">
-          <button (click)="openItem(item)" class="list-title">
+          <div role="button" tabindex="0" (click)="openItem(item)" (keydown)="activateCard($event, item)" class="list-title">
             <span class="type-symbol" [attr.data-type]="item.type"
               >{{item.type==='bug'?'⊗':item.type==='idea'?'✧':item.type==='feature'?'◇':'□'}}</span
             ><span
-              ><strong>{{item.title}}</strong>
+              ><strong><dp-card-text [text]="item.title" /></strong>
               @if (noteDrafts.get(item).trim()) { <span class="note-draft-badge"><dp-icon name="note" /> Note draft</span> }
               @if (codexWorking(item.id)) { <dp-codex-status-pill status="running" /> }
               @else if (codexWaiting(item.id)) { <span class="codex-work-indicator codex-work-waiting">Needs your attention</span> }
               <small>{{item.type | titlecase}} @if(item.card_number){<span class="item-code"> · DP #{{item.card_number}}</span>}</small><dp-workflow-summary [item]="item" /></span
-            ></button
+            ></div
           ><label class="status-select"
             ><span class="sr-only">Status for {{item.title}}</span
             ><i
@@ -639,3 +619,5 @@
 }
 
 }
+
+<dp-card-reference-preview />

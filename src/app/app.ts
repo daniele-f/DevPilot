@@ -38,10 +38,14 @@ import { CodexStatusPill } from './ui/codex-status-pill';
 import { PREVIEW_CONTEXT } from './core/preview-context';
 import { DETAILS_SEPARATOR, errorInfo } from './core/error-info';
 import { Title } from '@angular/platform-browser';
+import { DestroyRef, ElementRef, untracked } from '@angular/core';
+import { CardReferences, CardText } from './ui/card-references';
+import { CardReferencePreview } from './ui/card-reference-preview';
+import { BoardCardContent } from './ui/board-card-content';
 
 @Component({
   selector: "app-root",
-  imports: [ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [CardText, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
     FormsModule,
     DatePipe,
     TitleCasePipe,
@@ -61,6 +65,9 @@ import { Title } from '@angular/platform-browser';
   templateUrl: "./app.html",
 })
 export class App {
+  private readonly references = inject(CardReferences);
+  private readonly referenceHost = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
   cardDateFormat(createdAt: string): 'HH:mm' | 'MMM d' {
     const created = new Date(createdAt);
     const today = new Date();
@@ -107,6 +114,7 @@ export class App {
   closeItem(): void {
     this.panel.set(null);
     afterNextRender(() => {
+      if (this.panel()) return;
       const fallback = Array.from(document.querySelectorAll<HTMLElement>('.lane-toggle'))
         .find(toggle => toggle.getAttribute('aria-controls') === this.panelLane);
       const target = this.panelOpener?.isConnected ? this.panelOpener : fallback;
@@ -379,6 +387,28 @@ export class App {
   deleteName = "";
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
+    this.destroyRef.onDestroy(this.references.attach(this.referenceHost.nativeElement));
+    const subscription = this.references.requested.subscribe(item => void this.openReference(item));
+    this.destroyRef.onDestroy(() => subscription.unsubscribe());
+    effect(onCleanup => {
+      const userId = this.accountId();
+      const projects = this.store.projects();
+      const currentProject = this.store.projectId();
+      const currentItems = this.store.items();
+      this.store.refreshVersion();
+      this.references.close();
+      const allowed = new Set(projects.map(project => project.id));
+      const otherItems = untracked(() => this.references.items()).filter(item => item.project_id !== currentProject && allowed.has(item.project_id));
+      this.references.items.set(userId ? [...currentItems, ...otherItems] : []);
+      if (!userId) return;
+      let stopped = false;
+      onCleanup(() => { stopped = true; });
+      void Promise.allSettled(projects.filter(project => project.id !== currentProject).map(project => this.repo.items(project.id)))
+        .then(results => {
+          if (stopped) return;
+          this.references.items.set([...currentItems, ...results.flatMap(result => result.status === 'fulfilled' ? result.value : [])]);
+        });
+    });
     effect(() => {
       const userId = this.accountId();
       if (!userId || this.panelsReadyFor() !== userId || this.store.loading() || this.store.error()) return;
@@ -623,6 +653,21 @@ export class App {
     this.panelError.set("");
     this.panel.set({ item, status });
     if (item) this.recordStoryOpening(item);
+  }
+  activateCard(event: KeyboardEvent, item: Item): void {
+    if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    this.openItem(item);
+  }
+  private async openReference(item: Item): Promise<void> {
+    if (this.panel()?.item?.id === item.id) return;
+    if (this.panel()) {
+      this.itemPanel()?.requestReferenceNavigation(() => void this.openReference(item));
+      return;
+    }
+    if (this.store.projectId() !== item.project_id) await this.selectProject(item.project_id);
+    const current = this.store.items().find(candidate => candidate.id === item.id);
+    if (current) { this.activityOpen.set(false); this.openItem(current); }
   }
   private recordStoryOpening(item: Item): void {
     const userId = this.accountId();

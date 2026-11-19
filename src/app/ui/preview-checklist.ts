@@ -1,10 +1,11 @@
+import { CardText } from './card-references';
 import { Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { PREVIEW_CHECKLIST, PREVIEW_CONTEXT, PreviewChecklistValue } from '../core/preview-context';
 import { Icon } from './icon';
 
 @Component({
   selector: 'dp-preview-checklist',
-  imports: [Icon],
+  imports: [CardText, Icon],
   template: `
     @if (context(); as preview) {
       <section #panel popover="manual" class="checklist" [class.on-left]="atLeft()" [class.minimized]="minimized()"
@@ -41,7 +42,7 @@ import { Icon } from './icon';
                 <input type="checkbox" [checked]="entry.completed" [disabled]="saving() || !!loadError()"
                   [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'"
                   (change)="toggle(index, $event)" />
-                <span>{{entry.text}}</span>
+                <span><dp-card-text [text]="entry.text" /></span>
               </label>
             } @empty {
               <p>No acceptance criteria on this story yet.</p>

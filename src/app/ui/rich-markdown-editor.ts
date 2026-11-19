@@ -1,6 +1,9 @@
 import { afterEveryRender, DestroyRef, Directive, ElementRef, inject, input, NgZone } from '@angular/core';
 import { Editor, Extension } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { CardReferences } from './card-references';
+import { referenceHref, referenceParts } from './card-reference-text';
 import { MARKDOWN_RICH_MODE } from './markdown-mode';
 import { richMarkdownExtensions } from './rich-markdown';
 
@@ -14,6 +17,8 @@ export class RichMarkdownEditor {
   private readonly richMode = inject(MARKDOWN_RICH_MODE);
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly references = inject(CardReferences);
+  private referenceNumbers?: ReadonlySet<number>;
   private editor?: Editor;
   private container?: HTMLDivElement;
   private status?: HTMLParagraphElement;
@@ -71,6 +76,11 @@ export class RichMarkdownEditor {
     this.container.hidden = !rich;
     this.status!.hidden = !rich || !this.status!.textContent;
     if (!this.editor) return;
+    const numbers = this.references.numbers();
+    if (numbers !== this.referenceNumbers) {
+      this.referenceNumbers = numbers;
+      this.editor.view.dispatch(this.editor.state.tr.setMeta('cardReferences', true));
+    }
     if (this.editor.isEditable === this.source.disabled) this.editor.setEditable(!this.source.disabled, false);
     this.initialFocus ||= this.source.hasAttribute('cdkFocusInitial');
     if (this.initialFocus) {
@@ -102,6 +112,22 @@ export class RichMarkdownEditor {
       name: 'markdownSourceLimit',
       addProseMirrorPlugins() {
         return [new Plugin({
+          props: {
+            decorations(state) {
+              const decorations: Decoration[] = [];
+              state.doc.descendants((node, position, parent) => {
+                if (!node.isText || parent?.type.spec.code || node.marks.some(mark => mark.type.name === 'code' || mark.type.name === 'link')) return;
+                let offset = 0;
+                for (const part of referenceParts(node.text ?? '', adapter.references.numbers())) {
+                  if (part.number) decorations.push(Decoration.inline(position + offset, position + offset + part.text.length, {
+                    nodeName: 'a', class: 'dp-card-reference', href: referenceHref(part.number), tabindex: '0',
+                  }));
+                  offset += part.text.length;
+                }
+              });
+              return DecorationSet.create(state.doc, decorations);
+            },
+          },
           filterTransaction(transaction) {
             if (!transaction.docChanged || adapter.replacing) return true;
             if (adapter.source.disabled) return false;

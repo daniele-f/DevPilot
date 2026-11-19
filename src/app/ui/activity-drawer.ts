@@ -1,3 +1,4 @@
+import { CardText } from './card-references';
 import { ErrorNotice } from './error-notice';
 import { A11yModule, CdkTrapFocus } from '@angular/cdk/a11y';
 import { DOCUMENT } from '@angular/common';
@@ -15,7 +16,7 @@ export interface ActivityGroup {
 
 @Component({
   selector: 'dp-activity-drawer',
-  imports: [ErrorNotice, A11yModule, Icon],
+  imports: [CardText, ErrorNotice, A11yModule, Icon],
   templateUrl: './activity-drawer.html',
   styleUrl: './activity-drawer.css',
   host: { '(keydown.escape)': 'escape($event)' },

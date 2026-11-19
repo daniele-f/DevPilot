@@ -1,4 +1,5 @@
-import { Component, ViewEncapsulation, computed, input } from '@angular/core';
+import { Component, ViewEncapsulation, computed, inject, input } from '@angular/core';
+import { CardReferences } from './card-references';
 import { renderNoteMarkdown } from './note-markdown';
 
 @Component({
@@ -10,5 +11,6 @@ import { renderNoteMarkdown } from './note-markdown';
 })
 export class NoteContent {
   readonly body = input.required<string>();
-  readonly html = computed(() => renderNoteMarkdown(this.body()));
+  private readonly references = inject(CardReferences);
+  readonly html = computed(() => this.references.linkHtml(renderNoteMarkdown(this.body())));
 }

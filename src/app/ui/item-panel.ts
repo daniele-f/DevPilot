@@ -1,3 +1,4 @@
+import { CardText } from './card-references';
 import { ErrorNotice } from './error-notice';
 import { RewriteText } from './rewrite-text';
 import { QuickAccept } from "./quick-accept";
@@ -57,7 +58,7 @@ import { storyTimeline, activityAuthor, activityAction } from "../core/activity"
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, MarkdownField, RichMarkdownEditor, CodexRunPanel],
+  imports: [CardText, CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, MarkdownField, RichMarkdownEditor, CodexRunPanel],
   template: `
     @if (missingTitle()) {
       <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description" [creating]="!item()"
@@ -157,7 +158,7 @@ import { CodexRunPanel } from './codex-run-panel';
             <button type="button" class="icon-button" aria-label="Finish editing title" title="Finish editing title" (click)="finishTitleEditing()" [disabled]="busy() || saving() || !!codexPanel()?.working()"><dp-icon name="check" /></button>
           }
           } @else {
-            <h2 class="item-title-text">{{draft.title}}</h2>
+            <h2 class="item-title-text"><dp-card-text [text]="draft.title" /></h2>
             <button id="edit-item-title" type="button" class="icon-button" aria-label="Edit title" title="Edit title" (click)="beginTitleEditing()" [disabled]="busy() || saving() || !!codexPanel()?.working()" cdkFocusInitial><dp-icon name="pencil" /></button>
           }
           </div>
@@ -507,11 +508,13 @@ export class ItemPanel implements OnInit, OnChanges {
       this.element.nativeElement.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
     }, { injector: this.injector });
   }
-  readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'delete' | 'tool-permissions'; note?: Element | null } | null>(null);
+  private referenceNavigation?: () => void;
+  readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'delete' | 'tool-permissions' | 'reference'; note?: Element | null } | null>(null);
   confirmationBusy(): boolean {
     return this.busy() || this.saving() || this.noteBusy() || !!this.codexPanel()?.working();
   }
   cancelConfirmation(target: HTMLElement | null): void {
+    this.referenceNavigation = undefined;
     this.confirmation.set(null);
     // Restore after the underlying sheet is no longer inert.
     afterNextRender(() => {
@@ -524,7 +527,13 @@ export class ItemPanel implements OnInit, OnChanges {
     if (pending.action === 'archive' && !this.canFinish()) return;
     if (pending.action === 'delete' && (!this.item()?.archived_at || !this.canFinish())) return;
     this.confirmation.set(null);
-    if (pending.action === 'close') this.closed.emit();
+    if (pending.action === 'reference') {
+      const navigate = this.referenceNavigation;
+      this.referenceNavigation = undefined;
+      this.closed.emit();
+      navigate?.();
+    }
+    else if (pending.action === 'close') this.closed.emit();
     else if (pending.action === 'tool-permissions') this.toolPermissionsSettings.emit(this.item()!.project_id);
     else if (pending.action === 'archive') this.archived.emit();
     else if (pending.action === 'delete') this.deleted.emit();
@@ -1131,6 +1140,16 @@ export class ItemPanel implements OnInit, OnChanges {
   private restoreLocalFocus(selector: string): void {
     const note = (document.activeElement as HTMLElement | null)?.closest('.note');
     afterNextRender(() => note?.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+  }
+  requestReferenceNavigation(navigate: () => void): void {
+    if (this.confirmation() || this.confirmationBusy()) return;
+    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null) {
+      this.referenceNavigation = navigate;
+      this.confirmation.set({ message: 'Discard your unsaved changes and open the referenced story?', action: 'reference' });
+      return;
+    }
+    this.closed.emit();
+    navigate();
   }
   requestClose(action: 'close' | 'tool-permissions' = 'close'): void {
     if (this.confirmation()) return;
