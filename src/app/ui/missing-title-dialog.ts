@@ -4,10 +4,11 @@ import { CODEX_RUNS } from '../core/codex-runs';
 import { PREVIEW_CONTEXT } from '../core/preview-context';
 import { validateCardTitle } from '../core/models';
 import { message } from '../core/store';
+import { RewriteHighlight } from './rewrite-highlight';
 
 @Component({
   selector: 'dp-missing-title-dialog',
-  imports: [A11yModule],
+  imports: [A11yModule, RewriteHighlight],
   styles: `
     :host { position: fixed; inset: 0; z-index: 70; }
     .project-modal { box-sizing: border-box; width: 760px; max-width: 100%; }
@@ -46,7 +47,7 @@ import { message } from '../core/store';
             <section class="suggestion-section" aria-label="Title suggestion">
             <p class="muted suggestion-label">Suggested title</p>
             <div class="suggestion-row">
-              <p class="suggested-text" tabindex="0" role="region" aria-label="Suggested title">{{ suggestion() }}</p>
+              <p class="suggested-text" tabindex="0" role="region" aria-label="Suggested title"><dp-rewrite-highlight original="" [text]="suggestion()" [highlightAll]="true" /></p>
               <button type="button" class="primary" (click)="confirmTitle()" [disabled]="working() || titleConfirmed()"
                 [attr.aria-label]="titleConfirmed() ? 'Title confirmed' : 'Confirm title'">Confirm</button>
             </div>
@@ -61,7 +62,7 @@ import { message } from '../core/store';
             <section class="suggestion-section" aria-label="Description suggestion">
             <p class="muted suggestion-label">Rewritten description</p>
             <div class="suggestion-row">
-              <p class="suggested-text" tabindex="0" role="region" aria-label="Rewritten description">{{ descriptionSuggestion() }}</p>
+              <p class="suggested-text" tabindex="0" role="region" aria-label="Rewritten description"><dp-rewrite-highlight [original]="descriptionOriginal()" [text]="descriptionSuggestion()" /></p>
               <button type="button" class="primary" (click)="replaceDescription()" [disabled]="working() || descriptionReplaced()"
                 [attr.aria-label]="descriptionReplaced() ? 'Description confirmed' : 'Confirm description'">Confirm</button>
             </div>
@@ -93,6 +94,7 @@ export class MissingTitleDialog implements OnChanges {
   readonly suggestion = signal('');
   readonly titleConfirmed = signal(false);
   readonly descriptionSuggestion = signal('');
+  readonly descriptionOriginal = signal('');
   readonly descriptionReplaced = signal(false);
   readonly error = signal('');
   private controller: AbortController | null = null;
@@ -118,6 +120,8 @@ export class MissingTitleDialog implements OnChanges {
   async generate(): Promise<void> {
     if (this.working() || !this.client?.rewrite || !this.description().trim() || !this.projectId()) return;
     const version = ++this.version;
+    const original = this.description();
+    this.descriptionOriginal.set(original);
     const controller = this.controller = new AbortController();
     // Unlike randomUUID, getRandomValues is also available on local HTTP origins.
     const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -125,7 +129,7 @@ export class MissingTitleDialog implements OnChanges {
     this.error.set('');
     this.working.set(true);
     try {
-      const result = await this.client.rewrite(generation.project, 'description', this.description(), controller.signal, generation.id, true);
+      const result = await this.client.rewrite(generation.project, 'description', original, controller.signal, generation.id, true);
       if (version === this.version) {
         const title = validateCardTitle(result.title ?? '');
         if (!result.text.trim() || result.text.length > 20000) throw new Error('The rewritten description was empty or too long. Try again.');

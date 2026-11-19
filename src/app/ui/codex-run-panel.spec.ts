@@ -1,0 +1,128 @@
+import { provideZonelessChangeDetection, signal, SimpleChange } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AUTH } from '../core/auth';
+import { CODEX_RUNS, CodexClient, CodexRequest, CodexRun } from '../core/codex-runs';
+import { Item } from '../core/models';
+import { CodexRunPanel } from './codex-run-panel';
+
+const item: Item = {
+  id: 'message-card', project_id: 'message-project', title: 'Messages', description: '',
+  type: 'feature', priority: 'medium', status: 'in_progress', archived_at: null,
+  created_at: '', updated_at: '',
+};
+const run: CodexRun = {
+  id: 'run1', status: 'review', cwd: 'project', thread_id: 'thread1', summary: '', pending: [],
+};
+
+afterEach(() => {
+  TestBed.resetTestingModule();
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith('devpilot:note-draft:')) localStorage.removeItem(key);
+  }
+});
+
+function setup() {
+  const client: CodexClient = {
+    config: vi.fn(async () => ({ cwd: 'project' })),
+    configure: vi.fn(async () => ({ cwd: 'project' })),
+    state: vi.fn(async () => run),
+    start: vi.fn(async () => ({ ...run, status: 'running' as const })),
+    reply: vi.fn(async () => ({ ...run, status: 'running' as const })),
+    stop: vi.fn(async () => ({ ...run, status: 'interrupted' as const })),
+  };
+  TestBed.configureTestingModule({
+    providers: [provideZonelessChangeDetection(),
+      { provide: AUTH, useValue: { user: signal({ id: 'message-user' }) } },
+      { provide: CODEX_RUNS, useValue: client }],
+  });
+  const fixture = TestBed.createComponent(CodexRunPanel);
+  fixture.componentRef.setInput('item', item);
+  const panel = fixture.componentInstance;
+  panel.run.set(run); panel.loaded.set(true); panel.configured.set(true);
+  return { panel, client, fixture };
+}
+
+describe('Codex message drafts', () => {
+  it('keeps reply and follow-up drafts separate across run status changes', () => {
+    const { panel } = setup();
+    panel.followup = 'Follow-up';
+    panel.run.set({ ...run, status: 'needs_input' });
+    expect(panel.followup).toBe('');
+    panel.followup = 'Reply';
+    panel.run.set(run);
+    expect(panel.followup).toBe('Follow-up');
+    panel.run.set({ ...run, status: 'needs_input' });
+    expect(panel.followup).toBe('Reply');
+  });
+
+  it('retains a failed send and clears only the submitted purpose after success', async () => {
+    const { panel, client } = setup();
+    panel.followup = 'Keep follow-up';
+    panel.run.set({ ...run, status: 'needs_input' });
+    panel.followup = 'Send reply';
+    vi.mocked(client.start).mockRejectedValueOnce(new Error('offline'));
+    expect(await panel.start()).toBe(false);
+    expect(panel.followup).toBe('Send reply');
+    expect(await panel.start()).toBe(true);
+    panel.run.set({ ...run, status: 'needs_input' });
+    expect(panel.followup).toBe('');
+    panel.run.set(run);
+    expect(panel.followup).toBe('Keep follow-up');
+  });
+
+  it('keeps blocked drafts and does not clear a separate draft for explicit note messages', async () => {
+    const { panel, client, fixture } = setup();
+    panel.followup = 'Identical text';
+    fixture.componentRef.setInput('blocked', true);
+    expect(await panel.start()).toBe(false);
+    expect(client.start).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('blocked', false);
+    expect(await panel.start('Identical text')).toBe(true);
+    expect(panel.followup).toBe('Identical text');
+  });
+
+  it('clears the submitted card draft without clearing a card opened during the send', async () => {
+    const { panel, client, fixture } = setup();
+    let complete!: (value: CodexRun) => void;
+    vi.mocked(client.start).mockReturnValueOnce(new Promise(resolve => { complete = resolve; }));
+    panel.followup = 'First card message';
+    const sending = panel.start();
+    const other = { ...item, id: 'other-message-card' };
+    fixture.componentRef.setInput('item', other);
+    panel.ngOnChanges({ item: new SimpleChange(item, other, false) });
+    panel.followup = 'Other card draft';
+    complete({ ...run, status: 'running' });
+    await sending;
+    expect(panel.followup).toBe('Other card draft');
+    expect(panel.drafts.get(item, 'codex:followup')).toBe('');
+  });
+
+  it('isolates live answers by request, question and run and clears only successful answers', async () => {
+    const { panel, client } = setup();
+    const request: CodexRequest = {
+      id: 1, kind: 'question', method: 'input', params: { questions: [
+        { id: 'q1', header: '', question: 'First?' }, { id: 'q2', header: '', question: 'Second?' },
+      ] },
+    };
+    panel.run.set({ ...run, status: 'waiting', pending: [request] });
+    panel.setAnswer(request, 'q1', 'First answer');
+    expect(panel.canAnswer(request)).toBe(false);
+    panel.setAnswer(request, 'q2', 'Second answer');
+    expect(panel.canAnswer(request)).toBe(true);
+    const other = { ...request, id: 2 };
+    panel.setAnswer(other, 'q1', 'Other request');
+    vi.mocked(client.reply).mockRejectedValueOnce(new Error('offline'));
+    await panel.respond(request);
+    expect(panel.answer(request, 'q1')).toBe('First answer');
+    await panel.respond(request);
+    expect(client.reply).toHaveBeenLastCalledWith(item.id, {
+      request_id: 1, answers: { q1: 'First answer', q2: 'Second answer' },
+    });
+    expect(panel.answer(request, 'q1')).toBe('');
+    expect(panel.answer(request, 'q2')).toBe('');
+    expect(panel.answer(other, 'q1')).toBe('Other request');
+    panel.run.set({ ...run, id: 'run2', status: 'waiting', pending: [request] });
+    expect(panel.answer(other, 'q1')).toBe('');
+  });
+});
