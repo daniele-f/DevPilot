@@ -26,10 +26,14 @@ export class BoardKeyboard {
         next = available[Math.min(this.preferredRow ?? 0, available.length - 1)]
           ?? adjacent.querySelector<HTMLElement>('.lane-toggle') ?? undefined;
       }
+    } else if (event.key === 'ArrowUp') {
+      if (row >= 0) {
+        next = lane.querySelector<HTMLElement>('.lane-toggle') ?? undefined;
+        this.preferredRow = null;
+      }
     } else {
       const available = cards(lane);
-      next = row < 0 ? (event.key === 'ArrowDown' ? available[0] : undefined)
-        : available[row + (event.key === 'ArrowDown' ? 1 : -1)];
+      next = available[row + 1];
       if (next) this.preferredRow = available.indexOf(next);
     }
     event.preventDefault();
