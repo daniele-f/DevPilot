@@ -6,7 +6,7 @@
 
 **Tech Stack:** Angular signals and TypeScript; existing Codex rewrite API.
 
-**Spec:** DP #10000121 approved brainstorm supplied in this session.
+**Spec:** #10000121 approved brainstorm supplied in this session.
 
 ## Constraints
 

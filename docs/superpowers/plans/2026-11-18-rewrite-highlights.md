@@ -3,7 +3,7 @@
 **Goal:** Highlight added and replaced words in AI suggestions, keeping unchanged words plain and deletions hidden.
 **Architecture:** A shared Angular component renders escaped text segments from a word-level longest-common-subsequence comparison. Compare against the draft captured when generation starts. Acceptance continues to emit the untouched suggestion string.
 **Tech Stack:** Angular, TypeScript; no new dependencies.
-**Spec:** User-approved proposal on DP #10000128, 2026-11-18.
+**Spec:** User-approved proposal on #10000128, 2026-11-18.
 
 ## Constraints
 

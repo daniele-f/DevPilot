@@ -1,6 +1,6 @@
 # Remembered Codex command approval
 
-DP #10000033
+#10000033
 
 ## Intent and agreed scope
 

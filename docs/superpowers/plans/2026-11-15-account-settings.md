@@ -1,6 +1,6 @@
 # Account menu and Settings navigation implementation plan
 
-**Goal:** Implement DP #10000023's approved account menu and reversible Settings sidebar transition.
+**Goal:** Implement #10000023's approved account menu and reversible Settings sidebar transition.
 
 **Architecture:** Keep project content mounted while Settings is open to retain view state. Use the existing Settings component for options, with section navigation owned by the sidebar. Animate persistent sidebar layers and honor reduced motion.
 

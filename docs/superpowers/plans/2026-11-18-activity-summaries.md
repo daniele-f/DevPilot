@@ -1,6 +1,6 @@
 # Activity summaries implementation plan
 
-Goal: Implement the approved DP #10000111 summary wording while preserving the delayed Git-style tooltips.
+Goal: Implement the approved #10000111 summary wording while preserving the delayed Git-style tooltips.
 
 Architecture: Keep summary generation in `src/app/core/activity.ts`, shared by the timeline and tooltip. Match checklist entries by label first (prefer identical checked state for duplicates), then pair remaining entries in order as label edits. Count remaining entries as additions/removals. Entries have no stable IDs, so simultaneous replacements cannot be distinguished from renames.
 
