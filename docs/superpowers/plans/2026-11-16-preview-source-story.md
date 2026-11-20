@@ -6,7 +6,7 @@
 
 **Tech Stack:** Angular, TypeScript, existing repository and workspace store.
 
-**Spec:** Latest DP #10000073 feedback: exact copy “Your approval is needed on source story”; no jumping to the bottom for approval notices; a button back to the source story. Replace rejected amber colors with existing accent and neutral theme tokens.
+**Spec:** Latest #10000073 feedback: exact copy “Your approval is needed on source story”; no jumping to the bottom for approval notices; a button back to the source story. Replace rejected amber colors with existing accent and neutral theme tokens.
 
 - [x] Update preview template, scoped styles, and hover handling; preserve hover behavior for other statuses.
 - [x] Add a source-story URL and authenticated startup navigation, including missing-story errors and account-change guards.

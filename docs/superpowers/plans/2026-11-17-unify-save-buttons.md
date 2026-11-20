@@ -1,12 +1,12 @@
 # Unify Save Buttons Implementation Plan
 
-**Goal:** Implement DP #10000069's approved text-only description and note Save buttons.
+**Goal:** Implement #10000069's approved text-only description and note Save buttons.
 
 **Architecture:** Share an editor action row and button styling in the existing item panel and global stylesheet. Keep persistence and keyboard handlers unchanged.
 
 **Tech Stack:** Angular, TypeScript, CSS.
 
-**Spec:** DP #10000069 description and approved brainstorm supplied with this task.
+**Spec:** #10000069 description and approved brainstorm supplied with this task.
 
 ## Constraints
 

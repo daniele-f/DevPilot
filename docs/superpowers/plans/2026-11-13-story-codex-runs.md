@@ -4,7 +4,7 @@
 
 **Architecture:** The local API owns one stdio App Server process per active project. SQLite stores the project folder and run/thread metadata. A local-only Angular client exposes project setup, run state, replies and stop; existing story notes carry durable progress.
 
-**Scope:** DP #10000009 and the user's approval to run locally using Codex App Server, skipping design questions. Reuse Codex's ChatGPT sign-in; no API keys are provisioned or consumed by DevPilot. Keep the current checkout because it contains the working project changes this feature extends.
+**Scope:** #10000009 and the user's approval to run locally using Codex App Server, skipping design questions. Reuse Codex's ChatGPT sign-in; no API keys are provisioned or consumed by DevPilot. Keep the current checkout because it contains the working project changes this feature extends.
 
 ## Constraints and review focus
 

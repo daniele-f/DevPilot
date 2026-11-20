@@ -1,6 +1,6 @@
 # Panel restoration
 
-Approved scope for DP #10000078: restore the selected project and open story,
+Approved scope for #10000078: restore the selected project and open story,
 Settings section, Connections, activity, and keyboard-shortcut panels after reload
 on this device, separately per account. Closing panels clears their saved state.
 Explicit story and Settings links take priority. Unavailable projects or stories
