@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { PREVIEW_CHECKLIST, PREVIEW_CONTEXT, PreviewChecklistValue } from '../core/preview-context';
 import { Icon } from './icon';
+import { PreviewPreferences } from '../core/preview-preferences';
 
 @Component({
   selector: 'dp-preview-checklist',
@@ -90,7 +91,8 @@ export class PreviewChecklist {
   readonly context = inject(PREVIEW_CONTEXT);
   private readonly api = inject(PREVIEW_CHECKLIST);
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
-  readonly left = signal(false);
+  private readonly preferences = inject(PreviewPreferences);
+  readonly left = this.preferences.checklistLeft.asReadonly();
   readonly sidePanelOpen = input(false);
   readonly atLeft = computed(() => this.sidePanelOpen() || this.left());
   readonly minimized = signal(false);
@@ -102,7 +104,7 @@ export class PreviewChecklist {
   private version = 0;
 
   switchSide(): void {
-    if (!this.sidePanelOpen()) this.left.update(left => !left);
+    if (!this.sidePanelOpen()) this.preferences.set('checklistLeft', !this.left());
   }
 
   constructor() {
