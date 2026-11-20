@@ -8,6 +8,7 @@ const paths: Record<string, string> = {
   'chevron-down': "m6 9 6 6 6-6",
   activity: "M12 8v4l3 2M4 7V3m0 4h4M4 7a9 9 0 1 1-1 8",
   plus: "M12 5v14M5 12h14",
+  paperclip: "m21 11-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8.5-8.5",
   'lane-collapse': "m14 6-6 6 6 6",
   'lane-expand': "m10 6 6 6-6 6",
   pencil: "m16 3 5 5M4 15 16 3a2.1 2.1 0 0 1 5 5L9 20l-6 1z",

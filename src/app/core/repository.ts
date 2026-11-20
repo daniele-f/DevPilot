@@ -1,6 +1,7 @@
 import { InjectionToken } from "@angular/core";
 import { SupabaseClient } from "@supabase/supabase-js";
 import { NoteEvent } from "./note-events";
+import { CardImage, NoteImageUpload } from './note-images';
 import {
   Item,
   Activity,
@@ -29,6 +30,8 @@ export interface Repository {
   activity?(itemId: string): Promise<Activity[]>;
   deleteActivity?(itemId: string, id: string): Promise<void>;
   addNote(itemId: string, body: string): Promise<Note>;
+  addNoteWithImages?(itemId: string, body: string, images: NoteImageUpload[]): Promise<Note>;
+  uploadCardImages?(projectId: string, itemId: string | undefined, images: NoteImageUpload[], signal?: AbortSignal): Promise<CardImage[]>;
   editNote(id: string, body: string): Promise<Note>;
   deleteNote(id: string): Promise<void>;
 }
