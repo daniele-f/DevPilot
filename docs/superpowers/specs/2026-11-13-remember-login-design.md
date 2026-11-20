@@ -1,6 +1,6 @@
-# DP #10000005: Remember login
+# #10000005: Remember login
 
-Implementation scope for DP #10000005, following the request to continue work.
+Implementation scope for #10000005, following the request to continue work.
 
 Add an unchecked “Remember me” checkbox to the sign-in form. It does not appear during registration, password reset, or password recovery. Never store passwords.
 

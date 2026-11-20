@@ -1,6 +1,6 @@
 # Settings navigation refinement implementation plan
 
-**Goal:** Implement the latest approved DP #10000023 revision on top of the existing account and Settings implementation.
+**Goal:** Implement the latest approved #10000023 revision on top of the existing account and Settings implementation.
 **Architecture:** Preserve existing account actions and Settings controls. Use the workspace scroll container and section heading geometry for passive navigation selection; keep focus unchanged.
 **Tech Stack:** Angular, TypeScript, CSS.
 **Spec:** Latest approved story description and brainstorm revision supplied in this run.

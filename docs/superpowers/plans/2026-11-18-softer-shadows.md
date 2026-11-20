@@ -1,9 +1,9 @@
 # Softer Shadows Implementation Plan
 
-**Goal:** Implement the approved DP #10000108 direction: lighter, less expansive shadows across both themes, with the story sidepanel as the reference.
+**Goal:** Implement the approved #10000108 direction: lighter, less expansive shadows across both themes, with the story sidepanel as the reference.
 **Architecture:** Keep existing surface borders and use shared theme-aware shadow tokens for floating, compact, drawer and low-elevation surfaces.
 **Tech Stack:** Angular and CSS.
-**Spec:** Story DP #10000108 description and approved brainstorm supplied in this session.
+**Spec:** Story #10000108 description and approved brainstorm supplied in this session.
 
 ## Constraints
 - Work in the supplied isolated worktree.
