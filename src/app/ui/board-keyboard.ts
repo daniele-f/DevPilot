@@ -28,8 +28,9 @@ export class BoardKeyboard {
       }
     } else if (event.key === 'ArrowUp') {
       if (row >= 0) {
-        next = lane.querySelector<HTMLElement>('.lane-toggle') ?? undefined;
-        this.preferredRow = null;
+        next = row === 0 ? lane.querySelector<HTMLElement>('.lane-toggle') ?? undefined
+          : cards(lane)[row - 1];
+        this.preferredRow = row === 0 ? null : row - 1;
       }
     } else {
       const available = cards(lane);
