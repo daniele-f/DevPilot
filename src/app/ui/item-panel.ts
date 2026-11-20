@@ -264,12 +264,9 @@ import { CodexRunPanel } from './codex-run-panel';
                 <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="editingCriteria() || rewriteBlocked()" />
                 <div class="criterion-editor">
                   @if (editingCriteria()) {
-                  <dp-card-image-field [projectId]="item()?.project_id || projectId()" [itemId]="item()?.id || ''"
-                    [draftKey]="'criterion:'+i" [context]="entry" [(body)]="entry.text" [maximum]="500" [disabled]="rewriteBlocked()" (draftActive)="rememberCriteriaDraft($event)">
                   <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
-                  <textarea dpRichMarkdown [richMarkdownKey]="entry" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpTextareaFit="0" dpQuickAccept (quickAccept)="saveCriteria()" [name]="'criterionText'+i" [(ngModel)]="entry.text" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
+                  <textarea dpRichMarkdown [richMarkdownKey]="entry" dpTextareaFit="0" dpQuickAccept (quickAccept)="saveCriteria()" [name]="'criterionText'+i" [(ngModel)]="entry.text" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
                   </dp-markdown-field>
-                  </dp-card-image-field>
                   } @else {
                     <dp-note-content [body]="entry.text" />
                   }
