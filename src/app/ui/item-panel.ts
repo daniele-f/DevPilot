@@ -243,14 +243,6 @@ import { CodexRunPanel } from './codex-run-panel';
           <details class="acceptance-section">
             <summary>Acceptance checklist <span class="muted">{{completedCriteria()}} / {{draft.acceptance_criteria?.length || 0}}</span></summary>
             <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes & activity. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
-            <div class="editor-actions">
-              @if (editingCriteria()) {
-                <button type="button" class="text-button" (click)="cancelCriteriaEditing()" [disabled]="rewriteBlocked()">Cancel</button>
-                <button type="button" class="primary editor-save" (click)="saveCriteria()" [disabled]="rewriteBlocked()">{{ saving() ? 'Saving…' : 'Save' }}</button>
-              } @else {
-                <button type="button" class="text-button" (click)="editingCriteria.set(true)" [disabled]="rewriteBlocked()">Edit</button>
-              }
-            </div>
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
               <div class="acceptance-row">
                 <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="!editingCriteria() || rewriteBlocked()" />
@@ -271,6 +263,14 @@ import { CodexRunPanel } from './codex-run-panel';
             @if (editingCriteria()) {
               <button type="button" class="text-button add-criterion" (click)="addCriterion()" [disabled]="rewriteBlocked() || (draft.acceptance_criteria?.length || 0)>=50"><dp-icon name="plus" /> Add criterion</button>
             }
+            <div class="editor-actions">
+              @if (editingCriteria()) {
+                <button type="button" class="text-button" (click)="cancelCriteriaEditing()" [disabled]="rewriteBlocked()">Cancel</button>
+                <button type="button" class="primary editor-save" (click)="saveCriteria()" [disabled]="rewriteBlocked()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+              } @else {
+                <button type="button" class="secondary editor-save" (click)="editingCriteria.set(true)" [disabled]="rewriteBlocked()">Edit</button>
+              }
+            </div>
           </details>
           @if (error() || validationError()) {
             <dp-error-notice context="Story action failed." [error]="error() || validationError()" />

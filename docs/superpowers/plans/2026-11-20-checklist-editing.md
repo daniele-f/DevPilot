@@ -6,6 +6,8 @@
 
 **Constraints:** Work in the supplied isolated worktree. No browsers or frontend test suites. Card updates are handled by the integration.
 
+**Review refinement:** Move the checklist action row below the list and Add criterion. Use the existing compact secondary button styles for a subtle bordered Edit button. Preserve the edit, cancel and save handlers; validate with the production build and diff check.
+
 - [x] Update `src/app/ui/item-panel.ts` to show read-only Markdown and disabled checks initially, replacing Edit with Cancel/Save during editing.
 - [x] Remove checklist autosaves; preserve check authorship, add/remove, close-with-unsaved-changes protection and save errors. Cancel restores the latest saved criteria without affecting other fields.
 - [x] Run the production build and `git diff --check`; review save, cancel, empty checklist, incoming updates and failed-save paths. Leave interaction checks to the user.
