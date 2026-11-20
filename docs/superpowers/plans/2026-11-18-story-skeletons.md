@@ -6,7 +6,7 @@
 
 **Tech Stack:** Angular templates and CSS.
 
-**Spec:** User-approved proposal on DP #10000063: three cards per expanded lane, skeleton rows in List/Archive, accessible announcement, reduced motion, existing result/empty/error handling.
+**Spec:** User-approved proposal on #10000063: three cards per expanded lane, skeleton rows in List/Archive, accessible announcement, reduced motion, existing result/empty/error handling.
 
 ## Constraints
 

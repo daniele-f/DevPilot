@@ -12,7 +12,7 @@
           <h3><span class="group-dot"></span>{{group.title}}<span class="group-count">{{group.entries.length}}</span></h3>
           @for (run of group.entries; track run.item.id) {
             <article #entry class="activity-entry" tabindex="0" [class.detail-active]="selected()?.id === run.item.id && selected()?.group === group.key"
-              [attr.aria-label]="'DP #' + run.item.card_number + ': ' + run.item.title"
+              [attr.aria-label]="'#' + run.item.card_number + ': ' + run.item.title"
               [attr.aria-controls]="selected()?.id === run.item.id ? 'activity-detail' : null"
               (mouseenter)="showDetails(run, group.key, entry)" (mouseleave)="hideDetailsLater()"
               (focusin)="showDetails(run, group.key, entry)" (focusout)="onFocusOut($event)">
@@ -24,7 +24,7 @@
                 <div class="story-extra-actions">
                   @if (group.key === 'preview' && run.preview?.url) { <a class="preview-action" [href]="run.preview?.url" target="_blank" rel="noopener noreferrer" aria-label="Open preview">Open preview <dp-icon name="expand" /></a> }
                   @if (group.key === 'review') { <button type="button" class="approve-action" (click)="approve.emit(run)" [disabled]="!!approving() || !canApprove()(run)" [title]="reviewHint(run)"><dp-icon name="check" />{{approving() === run.item.id ? 'Approving…' : 'Approve'}}</button> }
-                  <button type="button" class="detail-action" [attr.aria-label]="'Show details for DP #' + run.item.card_number" (click)="showDetails(run, group.key, entry)"><dp-icon name="note" /><span class="sr-only">Details</span></button>
+                  <button type="button" class="detail-action" [attr.aria-label]="'Show details for #' + run.item.card_number" (click)="showDetails(run, group.key, entry)"><dp-icon name="note" /><span class="sr-only">Details</span></button>
                 </div>
               </div>
               @if (group.key === 'review') { <small class="review-hint">{{reviewHint(run)}}</small> }
@@ -40,7 +40,7 @@
   @if (selectedEntry(); as entry) {
     <aside id="activity-detail" class="activity-detail" role="region" aria-label="Story details" [style.--detail-top]="selected()?.top + 'px'"
       (mouseenter)="keepDetails()" (mouseleave)="hideDetailsLater()" (focusin)="keepDetails()" (focusout)="onFocusOut($event)">
-      <header><span class="eyebrow">{{projectName(entry)}} · DP #{{entry.item.card_number}}</span><button type="button" class="icon-button" aria-label="Close story details" (click)="hideDetails()"><dp-icon name="close" /></button></header>
+      <header><span class="eyebrow">{{projectName(entry)}} · #{{entry.item.card_number}}</span><button type="button" class="icon-button" aria-label="Close story details" (click)="hideDetails()"><dp-icon name="close" /></button></header>
       <h3><dp-card-text [text]="entry.item.title" /></h3><span class="detail-status">{{status(entry)}}</span>
       <div class="detail-content" [attr.aria-busy]="loading()">
         @if (loading() && !detail()) { <p class="detail-muted" role="status">Loading current story details…</p> }

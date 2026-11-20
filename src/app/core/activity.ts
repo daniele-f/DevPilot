@@ -30,7 +30,21 @@ export function activityAuthor(event: Activity): string {
   return event.actor === 'user' ? 'Me' : event.actor === 'codex' ? 'Codex' : 'System';
 }
 
+export function previewActivityUrl(event: Activity): string | null {
+  if (event.kind !== 'preview' || event.field !== 'running' || typeof event.new_value !== 'string') return null;
+  const value = event.new_value.replace(/^Card preview ready: /, '');
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
+  } catch { return null; }
+}
+
 export function activityAction(event: Activity): string {
+  if (event.kind === 'preview') {
+    return event.field === 'starting' ? 'started a preview'
+      : event.field === 'running' ? 'made the preview ready'
+      : event.field === 'failed' ? 'reported a preview failure' : 'stopped the preview';
+  }
   if (event.kind === 'created') return 'created this story';
   if (event.kind === 'note_edited') return 'edited a note';
   if (event.kind === 'note_deleted') return 'removed a note';
@@ -103,6 +117,9 @@ export interface ActivityDiffLine {
 export function activityDetails(event: Activity): { summary: string; lines: ActivityDiffLine[] } {
   const summary = `${activityAuthor(event)} ${activityAction(event)}`;
   if (event.kind === 'created') return { summary, lines: [] };
+  if (event.kind === 'preview') {
+    return { summary, lines: activityValue(event.new_value, null).split(/\r?\n/).map(text => ({ kind: 'context', text })) };
+  }
   if (event.kind === 'note_deleted') {
     return { summary, lines: activityValue(event.old_value, null).split(/\r?\n/).map(text => ({ kind: 'removed', text })) };
   }

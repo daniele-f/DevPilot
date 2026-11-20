@@ -12,7 +12,7 @@ import { WorkflowSummary } from './workflow-summary';
   template: `
     <div class="card-meta">
       <span class="type-label" [attr.data-type]="item().type"><span>{{symbol()}}</span>{{item().type}}</span>
-      <span class="item-code">DP #{{item().card_number}}</span>
+      <span class="item-code">#{{item().card_number}}</span>
     </div>
     <h3><dp-card-text [text]="item().title" [links]="!preview()" /></h3>
     <ng-content />
