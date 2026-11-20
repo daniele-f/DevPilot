@@ -272,15 +272,12 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes & activity. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
               <div class="acceptance-row">
-                <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="!editingCriteria() || rewriteBlocked()" />
+                <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="editingCriteria() || rewriteBlocked()" />
                 <div class="criterion-editor">
                   @if (editingCriteria()) {
-                  <dp-card-image-field [projectId]="item()?.project_id || projectId()" [itemId]="item()?.id || ''"
-                    [draftKey]="'criterion:'+i" [context]="entry" [(body)]="entry.text" [maximum]="500" [disabled]="rewriteBlocked()" (draftActive)="rememberCriteriaDraft($event)">
                   <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
-                  <textarea dpRichMarkdown [richMarkdownKey]="entry" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpTextareaFit="0" dpQuickAccept (quickAccept)="saveCriteria()" [name]="'criterionText'+i" [(ngModel)]="entry.text" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
+                  <textarea dpRichMarkdown [richMarkdownKey]="entry" dpTextareaFit="0" dpQuickAccept (quickAccept)="saveCriteria()" [name]="'criterionText'+i" [(ngModel)]="entry.text" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
                   </dp-markdown-field>
-                  </dp-card-image-field>
                   } @else {
                     <dp-note-content [body]="entry.text" />
                   }
@@ -704,8 +701,8 @@ export class ItemPanel implements OnInit, OnChanges {
     const item = this.item();
     const persist = this.persist();
     if (!item || !persist || this.removed() || this.busy() || this.saving() || this.fieldImagesPending()) return false;
-    // Checklist edits are committed only through their own Save action.
-    if (this.saveError()) fields = [...new Set([...this.retryFields.filter(key => key !== 'acceptance_criteria'), ...fields])];
+    // Text edits require explicit Save; read-only checkbox changes can retry normally.
+    if (this.saveError()) fields = [...new Set([...this.retryFields.filter(key => !this.editingCriteria() || key !== 'acceptance_criteria'), ...fields])];
     const value: ItemDraft = { ...item };
     for (const key of fields) Object.assign(value, { [key]: this.draft[key] });
     this.retryFields = fields;
@@ -731,7 +728,7 @@ export class ItemPanel implements OnInit, OnChanges {
     finally { this.saving.set(false); }
   }
   retrySave(): void {
-    if (this.retryFields.includes('acceptance_criteria')) void this.saveCriteria();
+    if (this.editingCriteria() && this.retryFields.includes('acceptance_criteria')) void this.saveCriteria();
     else void this.saveFields(this.retryFields);
   }
   readonly editingCriteria = signal(false);
@@ -1524,11 +1521,12 @@ export class ItemPanel implements OnInit, OnChanges {
     return !this.criteriaDraftReady || !!this.criteriaDraftConflict() || this.imageFields().some(field => field.draftKey().startsWith('criterion:') && (!field.draftReady() || !!field.pendingRestore() || field.reading() || field.uploading()));
   }
   checkCriterion(index: number): void {
-    if (!this.editingCriteria() || this.rewriteBlocked()) return;
+    if (this.editingCriteria() || this.rewriteBlocked()) return;
     const entry = this.draft.acceptance_criteria?.[index];
     if (!entry) return;
     if (entry.completed) entry.checked_by = "user";
     else delete entry.checked_by;
+    void this.saveFields(['acceptance_criteria']);
   }
   removeCriterion(index: number): void {
     if (!this.editingCriteria() || this.rewriteBlocked() || this.criteriaUploading()) return;
