@@ -6,6 +6,8 @@
 
 **Constraints:** Work in the supplied isolated worktree. No browsers or frontend test suites. Card updates are handled by the integration.
 
+**Latest approved refinement:** Read-only applies to criterion text. Checkbox toggles save immediately outside edit mode and are disabled during editing. Update toggle guards and retry routing accordingly. Style each row with the preview panel's `1px solid var(--border)` and `var(--panel)` background. Verify with the production build, diff check and code review; interaction checks remain with the user.
+
 **Review refinement:** Move the checklist action row below the list and Add criterion. Use the existing compact secondary button styles for a subtle bordered Edit button. Preserve the edit, cancel and save handlers; validate with the production build and diff check.
 
 - [x] Update `src/app/ui/item-panel.ts` to show read-only Markdown and disabled checks initially, replacing Edit with Cancel/Save during editing.
