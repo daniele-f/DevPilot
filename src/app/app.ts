@@ -116,6 +116,8 @@ export class App {
   }
   private readonly codex = inject(CODEX_RUNS, { optional: true });
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
+  readonly previewChecklistSidePanelOpen = computed(() =>
+    this.activityOpen() || (!!this.panel() && !this.itemPanel()?.fullscreen()));
   private readonly settingsPage = viewChild(SettingsPage);
   readonly codexRuns = signal<CodexOverview[]>([]);
   readonly codexSyncError = signal('');
