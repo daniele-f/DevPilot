@@ -5,6 +5,7 @@ import { PREVIEW_CONTEXT } from './preview-context';
 export interface PreviewDisplayPreferences {
   checklistLeft: boolean;
   newestFirst: boolean;
+  checklistMinimized: boolean;
 }
 
 export const PREVIEW_PREFERENCES = new InjectionToken<{
@@ -12,7 +13,7 @@ export const PREVIEW_PREFERENCES = new InjectionToken<{
   update(change: Partial<PreviewDisplayPreferences>): Promise<PreviewDisplayPreferences>;
 }>('Preview preferences API', {
   providedIn: 'root', factory: () => ({
-    read: async () => ({ checklistLeft: false, newestFirst: false }),
+    read: async () => ({ checklistLeft: false, newestFirst: false, checklistMinimized: false }),
     update: async () => { throw new Error('Preview preferences are unavailable.'); },
   }),
 });
@@ -24,6 +25,7 @@ export class PreviewPreferences {
   private readonly api = inject(PREVIEW_PREFERENCES);
   readonly checklistLeft = signal(false);
   readonly newestFirst = signal(false);
+  readonly checklistMinimized = signal(false);
   private generation = 0;
   private edited = new Set<keyof PreviewDisplayPreferences>();
   private writes: Promise<unknown> = Promise.resolve();
@@ -36,6 +38,7 @@ export class PreviewPreferences {
       this.edited = new Set();
       this.checklistLeft.set(false);
       this.newestFirst.set(false);
+      this.checklistMinimized.set(false);
       onCleanup(() => { this.generation++; });
       if (!preview || !user) return;
       untracked(() => {
@@ -45,6 +48,8 @@ export class PreviewPreferences {
             this.checklistLeft.set(value.checklistLeft);
           if (!this.edited.has('newestFirst') && typeof value.newestFirst === 'boolean')
             this.newestFirst.set(value.newestFirst);
+          if (!this.edited.has('checklistMinimized') && typeof value.checklistMinimized === 'boolean')
+            this.checklistMinimized.set(value.checklistMinimized);
         }).catch(() => { /* Display controls remain usable if the host is unavailable. */ });
       });
     });

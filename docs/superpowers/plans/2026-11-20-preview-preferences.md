@@ -15,3 +15,13 @@
 
 **Verification:** New API test failed with 404 before implementation, then passed. Full backend suite: 138 passed. Development and production builds passed; production warns that its 739.28 kB initial bundle exceeds the 650 kB warning budget. Author reviewed API scoping, partial updates, late-read protection, nullable production authentication, and temporary docking. Frontend suites and browser verification were not run; user verification remains pending.
 
+## Follow-up: remember minimized state
+
+Extend the existing shared preferences with `checklistMinimized`, defaulting to expanded. Upgrade existing preference tables transactionally without altering saved side/order. Restore the new value with the existing late-read protection and route both heading and minimize/restore buttons through the shared setter.
+
+- [x] Extend backend regression coverage for minimized-state persistence, restoration, user isolation, invalid values, and existing-table upgrades; observe failures for the missing field.
+- [x] Implement storage upgrade, shared state, and both control handlers.
+- [x] Run backend tests and builds; leave frontend acceptance to the user.
+
+Follow-up verification: 139 backend tests passed, including existing-table upgrade and minimized-state persistence across previews and server restart. Development and production builds passed; production reports the 650 kB warning budget exceeded at 739.58 kB. Diff review and whitespace checks passed. Frontend interaction checks remain pending with the user.
+
