@@ -4,6 +4,7 @@ import { Subject } from 'rxjs';
 import { Item } from '../core/models';
 import { referenceHref, referenceParts } from './card-reference-text';
 import { FieldReferenceHit, fieldReferenceAtPoint } from './field-reference-probe';
+import { renderNoteMarkdown } from './note-markdown';
 
 @Injectable({ providedIn: 'root' })
 export class CardReferences {
@@ -217,13 +218,38 @@ export class CardReferences {
 
 @Component({
   selector: 'dp-card-text',
-  template: `@for (part of parts(); track $index) {@if (part.number) {<a class="dp-card-reference" [href]="href(part.number)">{{part.text}}</a>} @else {{{part.text}}}}`,
+  template: `@if (markdown()) {<span class="compact-markdown" [innerHTML]="html()"></span>} @else {@for (part of parts(); track $index) {@if (part.number) {<a class="dp-card-reference" [href]="href(part.number)">{{part.text}}</a>} @else {{{part.text}}}}}`,
   styles: ':host { display: contents; }',
 })
 export class CardText {
   readonly text = input.required<string>();
   readonly links = input(true);
+  readonly markdown = input(false);
+  private readonly document = inject(DOCUMENT);
   private readonly references = inject(CardReferences);
+  readonly html = computed(() => {
+    const template = this.document.createElement('template');
+    template.innerHTML = renderNoteMarkdown(this.text());
+    // Compact cards can live inside headings or paragraphs. Keep inline HTML,
+    // preserving block boundaries without nesting block elements in those hosts.
+    for (const image of Array.from(template.content.querySelectorAll('img'))) {
+      image.replaceWith(this.document.createTextNode(image.getAttribute('alt') || 'Image'));
+    }
+    for (const extra of Array.from(template.content.querySelectorAll('.note-image-open-hint, .note-image-caption'))) extra.remove();
+    for (const block of Array.from(template.content.querySelectorAll('p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, pre, table, thead, tbody, tr, th, td, hr'))) {
+      const span = this.document.createElement('span');
+      if (/^H[1-6]$/.test(block.tagName)) span.className = 'compact-markdown-heading';
+      if (block.tagName === 'LI') span.append(this.document.createTextNode('• '));
+      span.append(...Array.from(block.childNodes));
+      span.append(this.document.createElement('br'));
+      block.replaceWith(span);
+    }
+    if (!this.links()) {
+      for (const anchor of Array.from(template.content.querySelectorAll('a'))) anchor.replaceWith(...Array.from(anchor.childNodes));
+      return template.innerHTML;
+    }
+    return this.references.linkHtml(template.innerHTML);
+  });
   readonly parts = computed(() => referenceParts(this.text(), this.links() ? this.references.numbers() : new Set()));
   readonly href = referenceHref;
 }

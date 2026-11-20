@@ -597,7 +597,7 @@
   </div>
 }
 @if(toast()){
-<div class="toast" role="status"><dp-icon name="check" />{{toast()}}</div>
+<div class="toast" role="status"><dp-icon name="check" /><dp-card-text [markdown]="true" [text]="toast()" /></div>
 }
 @if(shortcutsOpen()) {
   <div class="modal-backdrop shortcuts-backdrop" (click)="shortcutsOpen.set(false)">
