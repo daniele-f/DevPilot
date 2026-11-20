@@ -102,6 +102,7 @@ export class App {
       if (this.accountMenuOpen()) { event.preventDefault(); this.closeAccountMenu(); return; }
       if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
       else if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
+      else if (this.panel()) { this.itemPanel()?.onEscape(event); }
       else if (this.mobileNav() && !this.panel() && !this.projectForm() && !this.connectionProject()) {
         event.preventDefault(); this.mobileNav.set(false);
       }

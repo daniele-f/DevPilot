@@ -65,6 +65,47 @@ async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient) {
   return { fixture, user, app: fixture.componentInstance };
 }
 
+describe('story panel Escape dismissal', () => {
+  it('closes from inside the panel and from outside its focus scope', async () => {
+    const { fixture, app } = await setup();
+    for (const inside of [true, false]) {
+      app.openItem(item);
+      await fixture.whenStable();
+      const target = inside ? fixture.nativeElement.querySelector('.item-sheet') : document;
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await fixture.whenStable();
+      expect(app.panel()).toBeNull();
+    }
+  });
+
+  it('keeps unsaved changes behind a discard confirmation on document Escape', async () => {
+    const { fixture, app } = await setup();
+    app.openItem(item);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    panel.draft.description = 'Unfinished description';
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    expect(app.panel()).not.toBeNull();
+    expect(panel.confirmation()?.action).toBe('close');
+    expect(panel.draft.description).toBe('Unfinished description');
+  });
+
+  it('ignores handled Escape and closes shortcuts before the story panel', async () => {
+    const { fixture, app } = await setup();
+    app.openItem(item);
+    await fixture.whenStable();
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    handled.preventDefault();
+    document.dispatchEvent(handled);
+    expect(app.panel()).not.toBeNull();
+    app.shortcutsOpen.set(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(app.shortcutsOpen()).toBe(false);
+    expect(app.panel()).not.toBeNull();
+  });
+});
+
 describe('linked-card back navigation', () => {
   afterEach(() => vi.restoreAllMocks());
   const linked = { ...item, id: 'linked', card_number: 10000028, title: 'Linked story' };

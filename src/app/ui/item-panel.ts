@@ -1388,9 +1388,10 @@ export class ItemPanel implements OnInit, OnChanges {
     afterNextRender(() => document.getElementById("edit-item-title")?.focus(), { injector: this.injector });
   }
   onEscape(event: Event): void {
+    if (event.defaultPrevented) return;
     event.stopPropagation();
     event.preventDefault();
-    if (this.confirmation()) return;
+    if (this.confirmation() || this.missingTitle() || this.navigationBusy()) return;
     if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
     if (this.removingNote()) {
       this.removingNote.set(null);
