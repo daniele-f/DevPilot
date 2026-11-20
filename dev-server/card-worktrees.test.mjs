@@ -28,6 +28,31 @@ test('cards get distinct branches/worktrees and never copy dirty main changes', 
   assert.equal(readFileSync(join(root, 'app.txt'), 'utf8'), 'local work\n');
 });
 
+test('conflict recovery snapshots unfinished files, index and merge state without changing them', t => {
+  const { root, git, service, create } = fixture(t), card = create('recovery');
+  assert.deepEqual(service.conflicts(card), []);
+  assert.throws(() => service.backupConflicts(card), /conflict/i);
+  writeFileSync(join(card.path, 'app.txt'), 'card\n');
+  writeFileSync(join(root, 'app.txt'), 'target\n'); git('add', '.'); git('commit', '-m', 'target');
+  assert.throws(() => service.prepare(card), /conflict/i);
+  writeFileSync(join(card.path, 'unfinished.bin'), Buffer.from([0, 255, 12]));
+  writeFileSync(join(card.path, ' spaced.bin'), 'keep leading whitespace');
+  const before = readFileSync(join(card.path, 'app.txt'));
+  const backup = service.backupConflicts(card);
+  assert.deepEqual(service.conflicts(card), ['app.txt']);
+  assert.deepEqual(readFileSync(join(backup.path, 'files', 'app.txt')), before);
+  assert.deepEqual(readFileSync(join(backup.path, 'files', 'unfinished.bin')), Buffer.from([0, 255, 12]));
+  assert.equal(readFileSync(join(backup.path, 'files', ' spaced.bin'), 'utf8'), 'keep leading whitespace');
+  const manifest = JSON.parse(readFileSync(join(backup.path, 'manifest.json'), 'utf8'));
+  assert.equal(manifest.head, execFileSync('git', ['rev-parse', 'HEAD'], { cwd: card.path, encoding: 'utf8' }).trim());
+  assert.equal(manifest.merge_head, git('rev-parse', 'HEAD'));
+  assert.ok(readFileSync(join(backup.path, 'git', 'index')).length);
+  assert.match(readFileSync(join(backup.path, 'git', 'MERGE_HEAD'), 'utf8'), /[a-f0-9]{40}/);
+  assert.deepEqual(readFileSync(join(card.path, 'app.txt')), before);
+  assert.notEqual(service.backupConflicts(card).path, backup.path);
+  assert.equal(git('status', '--porcelain'), '', 'backups must not dirty the target checkout');
+});
+
 test('Windows worktree checkout supports tracked attachment paths beyond MAX_PATH', { skip: process.platform !== 'win32' }, t => {
   const { root, git, create } = fixture(t);
   git('config', 'core.longpaths', 'false');
@@ -94,4 +119,32 @@ test('preparation uses committed main HEAD and preserves staged, unstaged and un
   assert.equal(readFileSync(join(root, 'app.txt'), 'utf8'), 'unstaged main work\n');
   assert.equal(readFileSync(join(root, 'local.txt'), 'utf8'), 'untracked main work\n');
   assert.throws(() => service.merge(prepared, { approved: true, head: prepared.review_head, base: prepared.review_base }), /uncommitted/i);
+});
+
+
+test('recovery preserves deleted paths whose parent directory is gone', t => {
+  const { root, git, service, create } = fixture(t);
+  mkdirSync(join(root, 'nested')); writeFileSync(join(root, 'nested', 'deleted.txt'), 'saved');
+  git('add', '.'); git('commit', '-m', 'nested');
+  const card = create('deletions');
+  writeFileSync(join(card.path, 'app.txt'), 'card');
+  writeFileSync(join(root, 'app.txt'), 'target'); git('add', '.'); git('commit', '-m', 'target');
+  assert.throws(() => service.prepare(card), /conflict/i);
+  rmSync(join(card.path, 'nested'), { recursive: true });
+  const backup = service.backupConflicts(card);
+  const manifest = JSON.parse(readFileSync(join(backup.path, 'manifest.json'), 'utf8'));
+  assert.ok(manifest.entries.some(e => e.file === 'nested/deleted.txt' && e.deleted));
+});
+
+
+test('backup failure preserves conflict work instead of claiming a usable snapshot', t => {
+  const { root, git, service, create } = fixture(t), card = create('backup-failure');
+  writeFileSync(join(card.path, 'app.txt'), 'card');
+  writeFileSync(join(root, 'app.txt'), 'target'); git('add', '.'); git('commit', '-m', 'target');
+  assert.throws(() => service.prepare(card), /conflict/i);
+  const before = readFileSync(join(card.path, 'app.txt'));
+  writeFileSync(join(root, '.local', 'conflict-backups'), 'blocked by file');
+  assert.throws(() => service.backupConflicts(card));
+  assert.deepEqual(readFileSync(join(card.path, 'app.txt')), before);
+  assert.deepEqual(service.conflicts(card), ['app.txt']);
 });

@@ -5,9 +5,10 @@ import { isAbsolute } from 'node:path';
 import { CodexRpc } from './codex-rpc.mjs';
 import { resolveCodexCommand } from './codex-command.mjs';
 import { fail, text } from './workspace.mjs';
-import { CardWorktrees } from './card-worktrees.mjs';
+import { CardWorktrees, git } from './card-worktrees.mjs';
 import { CardPreviews } from './card-previews.mjs';
 import { commandBlock } from './command-notes.mjs';
+import { imageContext } from './codex-images.mjs';
 
 // Only plain command requests can reuse a grant. Unknown permission context
 // fails closed, including new fields introduced by future App Server versions.
@@ -128,7 +129,12 @@ export class CodexRuns {
   state(userId, itemId) {
     this.workspace.item(itemId, userId);
     const row = this.db.prepare('select * from codex_runs where item_id=? order by rowid desc limit 1').get(itemId);
-    return row ? { ...row, worktree: this.worktree(userId, itemId), preview: this.previews.state(itemId), pending: JSON.parse(row.pending), attention: row.status === 'needs_input' ? attention(JSON.parse(row.attention), row.mode) : null,
+    const card = this.worktree(userId, itemId);
+    let conflicted = false;
+    if (card?.merge_mode === 'managed' && card.status === 'working' && !['starting', 'running', 'waiting'].includes(row?.status)) {
+      try { conflicted = this.worktrees.conflicts(card).length > 0; } catch { /* Missing worktrees still expose saved state. */ }
+    }
+    return row ? { ...row, worktree: card ? { ...card, conflicted } : null, preview: this.previews.state(itemId), pending: JSON.parse(row.pending), attention: row.status === 'needs_input' ? attention(JSON.parse(row.attention), row.mode) : null,
       recovery_available: row.status === 'failed' && /already has an active writer/i.test(row.summary) } : null;
   }
   async preview(userId, itemId, action) {
@@ -338,7 +344,7 @@ export class CodexRuns {
   async start(userId, itemId, value = {}) {
     if (this.closing) fail(409, 'DevPilot is shutting down.');
     if (value.mode !== undefined && !['implementation', 'brainstorm'].includes(value.mode)) fail(400, 'Invalid start mode.');
-    if (value.action !== undefined && !['approve_proposal', 'retry', 'recover_session', 'finish_brainstorm'].includes(value.action)) fail(400, 'Invalid attention action.');
+    if (value.action !== undefined && !['approve_proposal', 'retry', 'recover_session', 'finish_brainstorm', 'resolve_conflicts'].includes(value.action)) fail(400, 'Invalid attention action.');
     let item = this.workspace.item(itemId, userId);
     if (item.archived_at || item.status === 'done') fail(400, 'Restore or reopen this story before starting work.');
     const config = this.config(userId, item.project_id);
@@ -361,7 +367,18 @@ export class CodexRuns {
     const finishing = value.action === 'finish_brainstorm';
     if (finishing && (!openThread || item.status !== 'brainstorm' || value.mode)) fail(409, 'There is no open brainstorm to finish.');
     const recovering = value.action === 'recover_session';
-    if (recovering) {
+    const resolvingConflicts = value.action === 'resolve_conflicts';
+    if (resolvingConflicts) {
+      if (value.mode && value.mode !== 'implementation') fail(400, 'Conflict recovery requires implementation mode.');
+      const card = this.worktree(userId, itemId);
+      if (!card || card.merge_mode !== 'managed' || card.status === 'merged' || card.root !== cwd)
+        fail(409, 'Conflict recovery requires this project’s managed card worktree.');
+      const backup = this.worktrees.backupConflicts(card);
+      this.note(userId, itemId, `Conflict recovery backup: ${backup.path}\nUnfinished files, Git index and merge metadata are preserved before recovery.`);
+      userNote = 'Resolve conflicts with Codex.';
+      message = `CONFLICT RECOVERY: Resolve the current merge conflicts in this card worktree using the latest story, notes and agreed requirements. Backup: ${JSON.stringify(backup.path)}. Conflicted paths: ${JSON.stringify(backup.conflicts)}.
+Preserve compatible behavior from both branches and all unfinished edits. Do not blindly choose ours/theirs, abort the merge, reset, merge into the target branch, or mark the card Done. If requirements are incompatible or a check fails, stop with outcome needs_input and explain the decision or blocker. Stage all resolved changes. Run permitted build, static and backend checks, respecting AGENTS.md restrictions on browsers and frontend tests. Leave a concise card note with resolutions, checks and user retest steps. Return conflict_checks_passed true only when permitted checks actually pass, otherwise false. Return outcome review only with resolved, staged changes and passing checks. DevPilot will retry preparation once after you exit; it will not approve the merge. Do not call preparation yourself.`;
+    } else if (recovering) {
       if (!previous?.recovery_available) fail(409, 'This run is not waiting for session recovery.');
       userNote = 'Recover Codex session.' + (userNote ? `\n\n${userNote}` : '');
       message = 'Start a fresh conversation for this story. The previous conversation could not resume because it already has an active writer. Use the saved story and notes, including the last user follow-up, to continue where it stopped. Do not clear locks or stop another session.' + (message ? `\n\nAdditional context:\n${message}` : '');
@@ -380,12 +397,13 @@ export class CodexRuns {
       message = intent + (message ? `\n\nAdditional context:\n${message}` : '');
     }
     const id = randomUUID(), now = new Date().toISOString();
-    const mode = startingBrainstorm ? 'brainstorm' : approvingBrainstorm ? 'implementation' : value.mode ?? (['ideas', 'brainstorm'].includes(item.status) ? 'brainstorm' : 'implementation');
+    const mode = resolvingConflicts ? 'implementation' : startingBrainstorm ? 'brainstorm' : approvingBrainstorm ? 'implementation' : value.mode ?? (['ideas', 'brainstorm'].includes(item.status) ? 'brainstorm' : 'implementation');
     const root = cwd;
     if (mode === 'implementation') cwd = this.ensureWorktree(userId, item, root).path;
     const brainstorm = mode === 'brainstorm' ? openThread ?? this.createBrainstorm(userId, itemId) : null;
     const run = { cardSnapshot: { title: item.title, description: item.description, type: item.type }, criteriaSnapshot: JSON.stringify(item.acceptance_criteria), id, userId, itemId, projectId: item.project_id, root, cwd, mode, finishing, brainstormId: brainstorm?.id, recovering, recovered: false, pending: [], items: new Map(), final: '', done: false };
     run.finished = new Promise(resolve => { run.resolveFinished = resolve; });
+    run.resolvingConflicts = resolvingConflicts;
     this.db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values (?,?,?,?,?,?,?)').run(id, itemId, item.project_id, cwd, 'starting', now, now);
     this.live.set(id, run);
     this.update(id, { mode, brainstorm_thread_id: brainstorm?.id ?? null, recovery_status: recovering ? 'starting' : null });
@@ -393,7 +411,7 @@ export class CodexRuns {
     this.note(userId, itemId, userNote || (mode === 'brainstorm' ? 'Start brainstorming this idea.' : 'Start working on this story.'), 'user');
     if (recovering) this.note(userId, itemId, 'Codex session recovery requested. Starting a new conversation with the saved story and notes.');
     // Never block the HTTP response on model work or an approval request.
-    void this.launch(run, item, !recovering && previous?.cwd === cwd && previous.mode === mode && (mode !== 'brainstorm' || previous.brainstorm_thread_id === brainstorm?.id) ? previous.thread_id : null, message).catch(error => this.finish(run, 'failed', error.message));
+    void this.launch(run, item, !resolvingConflicts && !recovering && previous?.cwd === cwd && previous.mode === mode && (mode !== 'brainstorm' || previous.brainstorm_thread_id === brainstorm?.id) ? previous.thread_id : null, message).catch(error => this.finish(run, 'failed', error.message));
     return this.state(userId, itemId);
   }
   async launch(run, item, threadId, message) {
@@ -425,7 +443,9 @@ export class CodexRuns {
           messages: saved.messages.map(({ author, body, created_at }) => ({ author, body, created_at })) };
       }) : undefined;
     const context = `Work on #${item.card_number} - ${item.title}.\n\nStory context (JSON):\n${JSON.stringify({ ...story, notes, history, discussion, brainstorm_threads })}\n\n${message ? `User follow-up:\n${message}` : 'Begin work on this story.'}`;
-    const turn = await rpc.request('turn/start', { threadId: run.threadId, cwd: run.cwd, input: [{ type: 'text', text: context }], outputSchema });
+    const schema = run.resolvingConflicts ? { ...outputSchema, required: [...outputSchema.required, 'conflict_checks_passed'],
+      properties: { ...outputSchema.properties, conflict_checks_passed: { type: 'boolean' } } } : outputSchema;
+    const turn = await rpc.request('turn/start', { threadId: run.threadId, cwd: run.cwd, input: [{ type: 'text', text: imageContext(this.workspace, run.userId, run.cwd, context) }], outputSchema: schema });
     if (run.done) return;
     this.confirmRecovery(run);
     run.turnId = turn.turn.id;
@@ -486,6 +506,10 @@ export class CodexRuns {
             if (run.mode === 'implementation' && result.acceptance_criteria != null)
               this.applyChecklist(run, result.acceptance_criteria);
             run.validSummary = true;
+            if (run.resolvingConflicts && result.outcome === 'review' && result.conflict_checks_passed !== true) {
+              this.finish(run, 'needs_input', 'Conflict recovery did not confirm passing checks. Review the checks before preparing again.\n\n' + result.summary);
+              return;
+            }
             this.finish(run, result.outcome, result.summary, result.attention);
           }
           else this.finish(run, 'needs_input', run.final || 'Codex completed without a review summary. Ask it to confirm the result and testing steps.');
@@ -573,7 +597,26 @@ export class CodexRuns {
     const closed = run.rpc?.close() ?? Promise.resolve();
     run.resolveFinished();
     // Keep the folder lock until the process actually exits.
-    void closed.finally(() => this.live.delete(run.id));
+    void closed.then(async () => {
+      this.live.delete(run.id);
+      if (!run.resolvingConflicts || status !== 'review' || !run.validSummary || this.closing) return;
+      try {
+        if (this.state(run.userId, run.itemId)?.id !== run.id) return;
+        const item = this.workspace.item(run.itemId, run.userId);
+        if (item.archived_at || item.status === 'done') return;
+        const card = this.worktree(run.userId, run.itemId);
+        if (!card || card.path !== run.cwd || card.merge_mode !== 'managed') fail(409, 'The recovery worktree changed. Prepare again after reviewing it.');
+        if (this.worktrees.conflicts(card).length || git(card.path, 'diff', '--name-only'))
+          fail(409, 'Recovery left unresolved or unstaged changes. Resolve and stage them before preparing again.');
+        await this.integrate(run.userId, run.itemId, 'prepare');
+        this.note(run.userId, run.itemId, 'Conflict recovery prepared a fresh result. Retest this version before approving its merge.');
+      } catch (error) {
+        if (this.db.prepare('select id from codex_runs where item_id=? order by rowid desc limit 1').get(run.itemId)?.id !== run.id) return;
+        this.update(run.id, { status: 'needs_input', summary: `Conflict recovery could not prepare the result. ${error.message}`, attention: null });
+        this.note(run.userId, run.itemId, `Conflict recovery needs your input. ${error.message}`);
+        this.handoff(run.userId, run.itemId, 'user');
+      }
+    }).catch(() => this.live.delete(run.id));
   }
   reply(userId, itemId, value) {
     const state = this.state(userId, itemId);
@@ -599,6 +642,10 @@ export class CodexRuns {
     if (pending.kind === 'approval' && value.decision === 'acceptRemembered') {
       this.db.prepare('insert into codex_command_approvals(user_id,project_id,cwd,command,created_at) values(?,?,?,?,?) on conflict do nothing')
         .run(userId, run.projectId, pending.params.cwd, pending.params.command, new Date().toISOString());
+    }
+    if (pending.kind !== 'approval') {
+      for (const answer of Object.values(result.answers))
+        answer.answers = answer.answers.map(answer => imageContext(this.workspace, userId, run.cwd, answer));
     }
     run.rpc.send({ id: pending.id, result });
     run.pending = run.pending.filter(request => request.id !== pending.id);

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, readFileSync, appendFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, realpathSync, readFileSync, appendFileSync, copyFileSync, writeFileSync, lstatSync, readlinkSync } from 'node:fs';
+import { join, dirname, relative, isAbsolute } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { fail } from './workspace.mjs';
 
 // Arguments are never interpreted by a shell. Hooks must not run implicitly as
@@ -8,16 +9,67 @@ import { fail } from './workspace.mjs';
 // Nested card worktrees can put tracked attachment paths beyond Windows MAX_PATH.
 export function git(cwd, ...args) {
   try {
-    return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', ...args], {
+    const output = execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', ...args], {
       cwd, encoding: 'utf8', windowsHide: true, timeout: 30000,
       maxBuffer: 4_000_000, stdio: ['ignore', 'pipe', 'pipe'],
-    }).trim();
+    });
+    return output.endsWith('\0') ? output : output.trim();
   } catch (error) {
     fail(409, `Git: ${String(error.stderr || error.message).trim().slice(0, 2000)}`);
   }
 }
 
 export class CardWorktrees {
+  conflicts(card) {
+    return git(card.path, 'diff', '--name-only', '--diff-filter=U', '-z').split('\0').filter(Boolean);
+  }
+  backupConflicts(card) {
+    this.validate(card);
+    const conflicts = this.conflicts(card);
+    if (!conflicts.length) fail(409, 'This card has no merge conflicts to resolve.');
+    const common = git(card.root, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+    const exclude = join(common, 'info', 'exclude');
+    mkdirSync(dirname(exclude), { recursive: true });
+    let ignores = ''; try { ignores = readFileSync(exclude, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (!ignores.split(/\r?\n/).includes('/.local/conflict-backups/')) appendFileSync(exclude, '\n/.local/conflict-backups/\n');
+    const path = join(card.root, '.local', 'conflict-backups', randomUUID());
+    mkdirSync(join(path, 'git'), { recursive: true });
+    const files = [...new Set([
+      ...git(card.path, 'diff', '--name-only', '-z', 'HEAD').split('\0'),
+      ...git(card.path, 'ls-files', '--others', '--exclude-standard', '-z').split('\0'),
+    ].filter(Boolean))];
+    const entries = [];
+    for (const file of files) {
+      const source = join(card.path, file), destination = join(path, 'files', file);
+      let ancestor = dirname(source);
+      for (;;) {
+        try { ancestor = realpathSync(ancestor); break; } catch (error) {
+          if (error.code !== 'ENOENT' || dirname(ancestor) === ancestor) throw error;
+          ancestor = dirname(ancestor);
+        }
+      }
+      const parent = relative(realpathSync(card.path), ancestor);
+      if (parent === '..' || parent.startsWith('..\\') || parent.startsWith('../') || isAbsolute(parent))
+        fail(409, 'Cannot back up a file outside the card worktree.');
+      let stat;
+      try { stat = lstatSync(source); } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        entries.push({ file, deleted: true }); continue;
+      }
+      if (stat.isSymbolicLink()) { entries.push({ file, symlink: readlinkSync(source) }); continue; }
+      if (!stat.isFile()) fail(409, 'Cannot back up a changed directory or submodule automatically.');
+      mkdirSync(dirname(destination), { recursive: true });
+      copyFileSync(source, destination);
+      entries.push({ file, mode: stat.mode });
+    }
+    for (const name of ['index', 'MERGE_HEAD', 'MERGE_MSG', 'MERGE_MODE', 'AUTO_MERGE']) {
+      const source = git(card.path, 'rev-parse', '--path-format=absolute', '--git-path', name);
+      try { copyFileSync(source, join(path, 'git', name)); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    writeFileSync(join(path, 'manifest.json'), JSON.stringify({ worktree: card.path, branch: card.branch,
+      head: git(card.path, 'rev-parse', 'HEAD'), merge_head: git(card.path, 'rev-parse', 'MERGE_HEAD'), conflicts, entries }, null, 2));
+    return { path, conflicts };
+  }
   create(folder, itemId, projectId) {
     if (![itemId, projectId].every(id => /^[a-zA-Z0-9-]+$/.test(id))) fail(400, 'Invalid card or project identifier.');
     const root = realpathSync(git(folder, 'rev-parse', '--show-toplevel'));

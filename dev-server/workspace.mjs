@@ -201,6 +201,11 @@ export class Workspace {
           v.next_action,
           JSON.stringify(v.acceptance_criteria),
         );
+    if (!id) {
+      const content = [v.description, ...v.acceptance_criteria.map(entry => entry.text)].join('\n');
+      for (const match of content.matchAll(/!\[[^\]\r\n]*\]\(\/api\/note-images\/([a-f0-9-]{36})\)/g))
+        this.db.prepare('update card_images set item_id=? where id=? and project_id=? and item_id is null').run(itemId, match[1], projectId);
+    }
     const item = this.item(itemId, userId);
     return item;
   }
@@ -237,7 +242,8 @@ export class Workspace {
   addNote(userId, itemId, body, author = "user", images = []) {
     this.item(itemId, userId);
     const attachments = prepareNoteImages(images);
-    const content = text(text(body, 10000) + attachments.map(image => `\n\n![${image.name}](/api/note-images/${image.id})`).join(''), 10000);
+    const noteText = attachments.length && typeof body === 'string' && !body.trim() ? '' : text(body, 10000);
+    const content = text(noteText + attachments.map(image => `\n\n![${image.name}](/api/note-images/${image.id})`).join(''), 10000);
     const write = () => {
       const id = randomUUID();
       this.db
@@ -249,11 +255,29 @@ export class Workspace {
     };
     return attachments.length ? this.asActor(author, write, userId) : write();
   }
+  uploadImages(userId, projectId, value) {
+    this.project(projectId, userId);
+    const itemId = value.item_id ?? null;
+    if (itemId !== null && (typeof itemId !== 'string' || this.item(itemId, userId).project_id !== projectId))
+      fail(404, 'Item not found in project.');
+    const attachments = prepareNoteImages(value.images);
+    return this.asActor('user', () => attachments.map(image => {
+      this.db.prepare('insert into card_images(id,project_id,item_id,name,mime_type,data) values(?,?,?,?,?,?)')
+        .run(image.id, projectId, itemId, image.name, image.mime_type, image.data);
+      return { id: image.id, name: image.name, url: `/api/note-images/${image.id}`, mime_type: image.mime_type, size: image.data.length };
+    }), userId);
+  }
   noteImage(userId, id) {
+    const attachment = this.db.prepare('select * from card_images where id=?').get(id);
+    if (attachment) {
+      this.project(attachment.project_id, userId);
+      if (attachment.item_id) this.item(attachment.item_id, userId);
+      return attachment;
+    }
     const image = this.db.prepare('select a.*,n.item_id from note_images a join notes n on n.id=a.note_id where a.id=?').get(id);
     if (!image) fail(404, 'Image not found.');
-    this.item(image.item_id, userId);
-    return image;
+    const item = this.item(image.item_id, userId);
+    return { ...image, project_id: item.project_id };
   }
   editableNote(userId, id) {
     const note = this.db.prepare("select * from notes where id=?").get(id);

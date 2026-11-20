@@ -9,6 +9,8 @@ import { DatePipe } from '@angular/common';
 import { NoteContent } from './note-content';
 import { BrainstormThread } from '../core/codex-runs';
 import { NoteDrafts } from '../core/note-drafts';
+import { CardImageUploads } from '../core/card-image-uploads';
+import { ImageDrafts } from '../core/image-drafts';
 import { CodexMessageField } from './codex-message-field';
 
 @Component({
@@ -93,8 +95,14 @@ import { CodexMessageField } from './codex-message-field';
               <p>Prepare the result, test it in this card’s preview, then approve its merge into {{workspace.target_branch}}.</p>
               <div class="codex-actions">
                 <button type="button" class="secondary" (click)="workspaceAction('prepare')" [disabled]="working() || active() || blocked()">Prepare for testing</button>
+                @if (workspace.conflicted) {
+                  <button type="button" class="secondary" (click)="start('', 'implementation', 'resolve_conflicts')" [disabled]="!canStart()">Resolve conflicts with Codex</button>
+                }
                 <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()">Leave branch for manual merge</button>
               </div>
+              @if (workspace.conflicted) {
+                <p>Codex will back up unfinished work, resolve compatible changes and run checks before preparing again. You will need to retest the result.</p>
+              }
               @if (workspace.status === 'prepared') {
                 <p>Preparation starts this card’s preview automatically. Once it is ready, open it and test this version before approving. Source or target changes require preparation and testing again.</p>
                 <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()">I tested this version, approve merge</button>
@@ -148,7 +156,7 @@ import { CodexMessageField } from './codex-message-field';
                 </div>
               }
             </div>
-            <dp-codex-message-field [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
+            <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
               fieldId="codex-followup" label="Reply to Codex" [rows]="3" [(text)]="followup"
               [disabled]="working()" [placeholder]="replyPlaceholder()" (confirm)="followup.trim() && start()" />
             @if (item().status === 'done' && followup.length > 0) {
@@ -189,7 +197,7 @@ import { CodexMessageField } from './codex-message-field';
               <h4>Codex needs your input</h4>
               @for (question of request.params.questions || []; track question.id) {
                 <label [for]="'codex-answer-' + answerKey(request, question.id)"><dp-card-text [text]="question.question" /></label>
-                <dp-codex-message-field [projectId]="item().project_id" [context]="drafts.context(item(), answerPurpose(request, question.id))"
+                <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), answerPurpose(request, question.id))"
                   [fieldId]="'codex-answer-' + answerKey(request, question.id)" [label]="question.question"
                   [text]="answer(request, question.id)" (textChange)="setAnswer(request, question.id, $event)"
                   [disabled]="working()" (confirm)="!working() && canAnswer(request) && respond(request)" />
@@ -206,7 +214,7 @@ import { CodexMessageField } from './codex-message-field';
         } @else if (!composer() && (run()?.status !== 'needs_input' || run()?.brainstorm_finished)) {
           @if (run() && run()?.status !== 'needs_input') {
             <label for="codex-general-followup">Follow-up for Codex <span class="muted">optional</span></label>
-            <dp-codex-message-field [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
+            <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
               fieldId="codex-general-followup" label="Follow-up for Codex" [(text)]="followup"
               [disabled]="working()" placeholder="Answer its question or describe the next change" (confirm)="start()" />
           }
@@ -291,7 +299,7 @@ export class CodexRunPanel implements OnChanges {
   readonly configured = signal(false);
   readonly error = signal('');
   readonly active = computed(() => ['starting', 'running', 'waiting'].includes(this.run()?.status ?? ''));
-  readonly canStart = computed(() => !!this.client && this.loaded() && this.configured() && !this.blocked() && !this.active() && !this.working() && !this.item().archived_at && this.item().status !== 'done');
+  readonly canStart = computed(() => !!this.client && this.loaded() && this.configured() && !this.imagePending() && !this.blocked() && !this.active() && !this.working() && !this.item().archived_at && this.item().status !== 'done');
   readonly attentionHeading = computed(() => this.run()?.attention?.kind === 'proposal' ? 'Review the proposal'
     : this.run()?.attention?.kind === 'action_required' ? 'Your action is needed' : 'Your reply is needed');
   readonly replyPlaceholder = computed(() => this.run()?.attention?.kind === 'proposal' ? 'Describe changes or add context to your approval'
@@ -311,6 +319,9 @@ export class CodexRunPanel implements OnChanges {
     return run ? { starting: 'Codex starting…', running: 'Codex working', waiting: 'Waiting for you', review: 'Ready for Review', needs_input: 'Waiting for you', failed: 'Codex failed', interrupted: 'Codex stopped' }[run.status] : '';
   });
   readonly drafts = inject(NoteDrafts);
+  readonly fieldUploads = inject(CardImageUploads);
+  private readonly imageDrafts = inject(ImageDrafts);
+  imagePending(): boolean { return this.fieldUploads.busy(this.item().project_id, this.item().id); }
   readonly followupPurpose = computed(() => this.run()?.status === 'needs_input' && !this.run()?.brainstorm_finished
     ? 'codex:reply' : 'codex:followup');
   get followup(): string { return this.drafts.get(this.item(), this.followupPurpose()); }
@@ -372,6 +383,9 @@ export class CodexRunPanel implements OnChanges {
   async start(message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<boolean> {
     if (!this.canStart()) return false;
     const body = message ?? this.followup;
+    const draftItem = this.item();
+    const purpose = this.followupPurpose();
+    const imageDraftKey = this.imageDrafts.key(draftItem.project_id, draftItem.id, `codex:${this.drafts.context(draftItem, purpose)}`);
     // Explicit messages belong to another composer (for example, the notes field).
     const clearDraft = message === undefined
       ? this.drafts.clearOnSuccess(this.item(), body, this.followupPurpose()) : () => {};
@@ -379,6 +393,7 @@ export class CodexRunPanel implements OnChanges {
     await this.act(async item => {
       const run = await this.client!.start(item.id, body, mode, action);
       clearDraft();
+      if (message === undefined && !this.drafts.get(draftItem, purpose)) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
       return run;
     }, run => {
       this.run.set(run); started = true;
@@ -421,14 +436,21 @@ export class CodexRunPanel implements OnChanges {
   answerPurpose(request: CodexRequest, id: string): string { return `codex:answer:${this.answerKey(request, id)}`; }
   answer(request: CodexRequest, id: string): string { return this.drafts.get(this.item(), this.answerPurpose(request, id)); }
   setAnswer(request: CodexRequest, id: string, body: string): void { this.drafts.set(this.item(), body, this.answerPurpose(request, id)); }
-  canAnswer(request: CodexRequest): boolean { return (request.params.questions ?? []).every(q => !!this.answer(request, q.id).trim()); }
+  canAnswer(request: CodexRequest): boolean { return !this.imagePending() && (request.params.questions ?? []).every(q => !!this.answer(request, q.id).trim()); }
   async respond(request: CodexRequest, decision?: 'accept' | 'acceptRemembered' | 'decline'): Promise<void> {
+    if (!decision && this.imagePending()) return;
     const answers = Object.fromEntries((request.params.questions ?? []).map(q => [q.id, this.answer(request, q.id)]));
+    const draftItem = this.item();
+    const purposes = (request.params.questions ?? []).map(q => this.answerPurpose(request, q.id));
+    const imageDraftKeys = purposes.map(purpose => this.imageDrafts.key(draftItem.project_id, draftItem.id, `codex:${this.drafts.context(draftItem, purpose)}`));
     const clearDrafts = decision ? [] : (request.params.questions ?? []).map(q =>
       this.drafts.clearOnSuccess(this.item(), answers[q.id], this.answerPurpose(request, q.id)));
     await this.act(async item => {
       const run = await this.client!.reply(item.id, { request_id: request.id, ...(decision ? { decision } : { answers }) });
       for (const clear of clearDrafts) clear();
+      if (!decision) purposes.forEach((purpose, index) => {
+        if (!this.drafts.get(draftItem, purpose)) void this.imageDrafts.save(imageDraftKeys[index], undefined).catch(() => {});
+      });
       return run;
     }, run => this.run.set(run));
   }

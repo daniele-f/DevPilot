@@ -1,9 +1,10 @@
-import { afterEveryRender, DestroyRef, Directive, ElementRef, inject, input, NgZone } from '@angular/core';
+import { afterEveryRender, DestroyRef, Directive, ElementRef, inject, input, NgZone, output } from '@angular/core';
 import { Editor, Extension } from '@tiptap/core';
-import { Plugin } from '@tiptap/pm/state';
+import { Plugin, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { CardReferences } from './card-references';
 import { referenceHref, referenceParts } from './card-reference-text';
+import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { MARKDOWN_RICH_MODE } from './markdown-mode';
 import { richMarkdownExtensions } from './rich-markdown';
 import { editorReferenceAtPoint } from './editor-reference-probe';
@@ -14,6 +15,8 @@ let nextEditorId = 0;
 @Directive({ selector: 'textarea[dpRichMarkdown]' })
 export class RichMarkdownEditor {
   readonly contextKey = input<unknown>('', { alias: 'richMarkdownKey' });
+  readonly imageAttachments = input(false, { alias: 'richMarkdownImageAttachments' });
+  readonly imageDrop = output<DragEvent>({ alias: 'richMarkdownImageDrop' });
   private readonly source = inject<ElementRef<HTMLTextAreaElement>>(ElementRef).nativeElement;
   private readonly richMode = inject(MARKDOWN_RICH_MODE);
   private readonly zone = inject(NgZone);
@@ -30,17 +33,108 @@ export class RichMarkdownEditor {
   private disposed = false;
   private labels: HTMLLabelElement[] = [];
   private initialFocus = false;
+  private dragResetTimer?: ReturnType<typeof setTimeout>;
+  private textDropCaret?: HTMLDivElement;
   private readonly editorId = `formatted-markdown-${++nextEditorId}`;
 
   constructor() {
     afterEveryRender(() => this.sync());
+    const document = this.source.ownerDocument;
+    // Capture document drags so the input is discoverable before it is hovered.
+    document.addEventListener('dragenter', this.highlightImageDrop, true);
+    document.addEventListener('dragover', this.highlightImageDrop, true);
+    document.addEventListener('dragleave', this.leaveImagePage, true);
+    document.addEventListener('drop', this.finishImageDrag, true);
+    document.addEventListener('dragend', this.resetImageDrop, true);
     this.destroyRef.onDestroy(() => {
       this.disposed = true;
       this.releaseReferences?.();
+      document.removeEventListener('dragenter', this.highlightImageDrop, true);
+      document.removeEventListener('dragover', this.highlightImageDrop, true);
+      document.removeEventListener('dragleave', this.leaveImagePage, true);
+      document.removeEventListener('drop', this.finishImageDrag, true);
+      document.removeEventListener('dragend', this.resetImageDrop, true);
+      this.resetImageDrop();
       this.editor?.destroy();
       this.container?.remove();
       this.status?.remove();
     });
+  }
+
+  private readonly highlightImageDrop = (event: DragEvent): void => {
+    if (!this.imageAttachments() || this.source.disabled || !event.dataTransfer?.types.includes('Files')) {
+      this.resetImageDrop();
+      this.showTextDropCaret(event);
+      return;
+    }
+    this.clearTextDropCaret();
+    const target = event.target;
+    const overInput = target instanceof Node && (this.container?.contains(target) || target === this.source);
+    for (const element of [this.container, this.source]) {
+      element?.classList.add('note-image-drop-ready');
+      element?.classList.toggle('note-image-drop-active', !!overInput);
+    }
+    // Prevent a file dropped elsewhere in this page from navigating away.
+    if (event.type === 'dragover') {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = this.enabledDropTarget(event.target) ? 'copy' : 'none';
+    }
+    clearTimeout(this.dragResetTimer);
+    this.dragResetTimer = setTimeout(this.resetImageDrop, 1500);
+  };
+
+  private readonly leaveImagePage = (event: DragEvent): void => {
+    if (!(event.relatedTarget instanceof Node) || !this.container?.contains(event.relatedTarget)) this.clearTextDropCaret();
+    if (!event.relatedTarget && (event.clientX <= 0 || event.clientY <= 0 ||
+        event.clientX >= this.source.ownerDocument.documentElement.clientWidth ||
+        event.clientY >= this.source.ownerDocument.documentElement.clientHeight)) this.resetImageDrop();
+  };
+
+  private readonly finishImageDrag = (event: DragEvent): void => {
+    // Every editor observes the document. Recognize all enabled image inputs,
+    // so one field cannot swallow a different field's ProseMirror drop event.
+    if (this.imageAttachments() && event.dataTransfer?.files.length && !this.enabledDropTarget(event.target)) event.preventDefault();
+    this.resetImageDrop();
+  };
+
+  private enabledDropTarget(target: EventTarget | null): Element | null {
+    const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+    return element?.closest('.image-attachment-target') ?? null;
+  }
+
+  private readonly resetImageDrop = (): void => {
+    clearTimeout(this.dragResetTimer);
+    this.clearTextDropCaret();
+    for (const element of [this.container, this.source]) {
+      element?.classList.remove('note-image-drop-ready', 'note-image-drop-active');
+    }
+  };
+
+  private textDropPosition(event: DragEvent): number | undefined {
+    const view = this.editor?.view;
+    const position = view?.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+    if (!view || position === undefined) return undefined;
+    const selection = TextSelection.near(view.state.doc.resolve(position));
+    return selection.$from.parent.inlineContent ? selection.from : undefined;
+  }
+
+  private showTextDropCaret(event: DragEvent): void {
+    if (this.source.disabled || !this.richMode() || !this.editor ||
+        event.dataTransfer?.types.includes('Files') || !event.dataTransfer?.types.includes('text/plain') ||
+        !(event.target instanceof Node) || !this.container?.contains(event.target)) return;
+    const position = this.textDropPosition(event);
+    if (position === undefined) return;
+    const coordinates = this.editor.view.coordsAtPos(position);
+    const caret = this.textDropCaret = this.source.ownerDocument.createElement('div');
+    caret.className = 'rich-markdown-text-drop-caret';
+    caret.setAttribute('aria-hidden', 'true');
+    Object.assign(caret.style, { left: `${coordinates.left}px`, top: `${coordinates.top}px`, height: `${Math.max(12, coordinates.bottom - coordinates.top)}px` });
+    this.source.ownerDocument.body.append(caret);
+  }
+
+  private clearTextDropCaret(): void {
+    this.textDropCaret?.remove();
+    this.textDropCaret = undefined;
   }
 
   private sync(): void {
@@ -62,6 +156,7 @@ export class RichMarkdownEditor {
       this.destroyRef.onDestroy(() => this.source.removeEventListener('focus', this.forwardFocus));
     }
     if (this.lastContext !== this.contextKey()) {
+      this.resetImageDrop();
       this.replacing = true;
       this.releaseReferences?.();
       this.editor?.destroy();
@@ -70,6 +165,9 @@ export class RichMarkdownEditor {
       this.lastContext = this.contextKey();
     }
     const rich = this.richMode();
+    const canAttach = this.imageAttachments() && !this.source.disabled;
+    this.source.classList.toggle('image-attachment-target', canAttach && !rich);
+    this.container.classList.toggle('image-attachment-target', canAttach && rich);
     if (rich && (!this.editor || this.lastSource !== this.source.value)) {
       // Recreate on external changes (rewrite, draft restore, another story,
       // successful submission), so undo cannot restore a different document.
@@ -106,6 +204,7 @@ export class RichMarkdownEditor {
   };
 
   private replaceEditor(): void {
+    this.resetImageDrop();
     this.replacing = true;
     this.releaseReferences?.();
     this.editor?.destroy();
@@ -166,6 +265,12 @@ export class RichMarkdownEditor {
           'data-placeholder': this.source.placeholder,
         },
         handleDOMEvents: {
+          dragover: (_view, event) => {
+            if (!this.imageAttachments() || !event.dataTransfer?.types.includes('Files')) return false;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = this.source.disabled ? 'none' : 'copy';
+            return true;
+          },
           keydown: (_view, event) => {
             if (event.key !== 'Enter' || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return false;
             event.preventDefault();
@@ -177,6 +282,12 @@ export class RichMarkdownEditor {
           },
         },
         handlePaste: (_view, event) => {
+          // Let the surrounding note composer receive files without also pasting
+          // their text/HTML representation into the Markdown editor.
+          if (this.imageAttachments() && event.clipboardData?.files.length) {
+            event.preventDefault();
+            return true;
+          }
           const text = event.clipboardData?.getData('text/plain');
           if (text === undefined) return false;
           event.preventDefault();
@@ -189,8 +300,48 @@ export class RichMarkdownEditor {
           return true;
         },
         clipboardTextSerializer: slice => thisEditor.markdown!.serialize({ type: 'doc', content: slice.content.toJSON() }),
-        handleDrop: (_view, event) => {
-          if (event.dataTransfer?.files.length || event.dataTransfer?.getData('text/html')) {
+        handleDrop: (view, event, _slice, moved) => {
+          if (this.imageAttachments() && event.dataTransfer?.files.length) {
+            event.preventDefault();
+            this.zone.run(() => this.imageDrop.emit(event));
+            return true;
+          }
+          if (event.dataTransfer?.files.length) {
+            event.preventDefault();
+            return true;
+          }
+          // ProseMirror already knows how to move this editor's own selection
+          // without duplicating it or deleting the wrong range.
+          if (moved) return false;
+          const text = event.dataTransfer?.getData('text/plain');
+          if (text) {
+            event.preventDefault();
+            const position = this.textDropPosition(event);
+            if (position === undefined || this.source.disabled) return true;
+            const target = view.state.doc.resolve(position);
+            if (target.parent.type.spec.code) {
+              const transaction = view.state.tr.insertText(text, position, position);
+              transaction.setSelection(TextSelection.near(transaction.doc.resolve(position + text.length)));
+              view.dispatch(transaction.scrollIntoView().setMeta('uiEvent', 'drop'));
+            } else {
+              // A drop is literal selected text, not a Markdown document. Inline
+              // hard breaks preserve newlines without introducing paragraphs.
+              const nodes: ProseMirrorNode[] = [];
+              const lines = text.replace(/\r\n?/g, '\n').split('\n');
+              const marks = target.marks();
+              lines.forEach((line, index) => {
+                if (index) nodes.push(view.state.schema.nodes['hardBreak'].create(null, null, marks));
+                if (line) nodes.push(view.state.schema.text(line, marks));
+              });
+              const content = Fragment.fromArray(nodes);
+              const transaction = view.state.tr.replaceWith(position, position, content);
+              transaction.setSelection(TextSelection.near(transaction.doc.resolve(position + content.size)));
+              view.dispatch(transaction.scrollIntoView().setMeta('uiEvent', 'drop'));
+            }
+            thisEditor.commands.focus();
+            return true;
+          }
+          if (event.dataTransfer?.getData('text/html')) {
             event.preventDefault();
             return true;
           }

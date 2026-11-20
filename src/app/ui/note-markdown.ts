@@ -23,7 +23,7 @@ renderer.image = ({ href, text }) => {
   if (!noteImagePath.test(href)) return escapeHtml(`![${text}](${href})`);
   const source = escapeHtml(href);
   const caption = escapeHtml(text);
-  return `<a href="${source}" target="_blank" rel="noopener noreferrer"><img src="${source}" alt="${caption}"></a><span class="note-image-caption">${caption}</span>`;
+  return `<a class="note-image-link" href="${source}" target="_blank" rel="noopener noreferrer" title="Open image in a new tab" aria-label="${caption || 'Image'} — open in a new tab"><img src="${source}" alt="${caption}"><span class="note-image-open-hint" aria-hidden="true">Open in new tab ↗</span></a><span class="note-image-caption">${caption}</span>`;
 };
 
 // Angular's HTML sanitizer removes inputs. Accessible, noninteractive checkbox

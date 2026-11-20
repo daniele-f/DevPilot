@@ -1,5 +1,7 @@
 // Test-only App Server peer. Exercises real stdio framing and RPC ordering.
 import { createInterface } from 'node:readline';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 const send = value => process.stdout.write(JSON.stringify(value) + '\n');
 let initialized = false;
 let mode;
@@ -10,8 +12,8 @@ let brainstormProposalPolicy = false;
 const checks = [{ text: 'Acceptance example', completed: false, evidence: '' }, { text: 'API rejects invalid input', completed: false, evidence: '' }, { text: 'Mobile layout is readable', completed: false, evidence: '' }];
 const threadId = 'fixture-thread';
 const turnId = 'fixture-turn';
-function finish(outcome = 'review', attention, acceptance_criteria = null) {
-  send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'final', type: 'agentMessage', phase: 'final_answer', text: JSON.stringify({ outcome, acceptance_criteria, summary: outcome === 'review' ? 'Implemented and checked the change. Test the story action.' : 'Which color should the button use?', ...(attention === undefined ? {} : { attention }) }) } } });
+function finish(outcome = 'review', attention, acceptance_criteria = null, extra = {}) {
+  send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'final', type: 'agentMessage', phase: 'final_answer', text: JSON.stringify({ outcome, acceptance_criteria, ...extra, summary: outcome === 'review' ? 'Implemented and checked the change. Test the story action.' : 'Which color should the button use?', ...(attention === undefined ? {} : { attention }) }) } } });
   send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
 }
 for await (const line of createInterface({ input: process.stdin })) {
@@ -44,7 +46,20 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     send({ id: message.id, result: { turn: { id: turnId, status: 'inProgress' } } });
     send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'progress', type: 'agentMessage', phase: 'commentary', text: 'Reading the project code.' } } });
-    if (mode === 'checklist' || mode === 'checklistbrainstorm' || mode === 'checklistall') {
+    if (mode?.startsWith('conflict') && text.includes('CONFLICT RECOVERY:')) {
+      if (resumed || !text.includes('Backup:') || !text.includes('latest story')) process.exit(40);
+      if (mode === 'conflicthold') {
+        send({ id: 801, method: 'item/tool/requestUserInput', params: { threadId, turnId, questions: [{ id: 'choice', header: 'Conflict', question: 'Which behavior should win?' }] } });
+        continue;
+      }
+      if (mode === 'conflictquestion') { finish('needs_input'); continue; }
+      if (mode !== 'conflictunresolved') {
+        const files = execFileSync('git', ['diff', '--name-only', '--diff-filter=U', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+        for (const file of files) writeFileSync(file, 'target\ncard\n');
+        if (mode !== 'conflictunstaged') execFileSync('git', ['add', '--all']);
+      }
+      finish('review', null, null, { conflict_checks_passed: mode !== 'conflictfailed' });
+    } else if (mode === 'checklist' || mode === 'checklistbrainstorm' || mode === 'checklistall') {
       if (mode === 'checklistall') checks.splice(0, checks.length, { text: 'API rejects invalid input', completed: false, evidence: '' });
       if (!message.params.outputSchema.properties.acceptance_criteria || (brainstorming ? checklistPolicy : !checklistPolicy)) process.exit(31);
       send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'criteria', type: 'agentMessage', phase: 'commentary', text: JSON.stringify({ acceptance_criteria: checks }) } } });
