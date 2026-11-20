@@ -94,8 +94,14 @@ import { CodexMessageField } from './codex-message-field';
               <p>Prepare the result, test it in this card’s preview, then approve its merge into {{workspace.target_branch}}.</p>
               <div class="codex-actions">
                 <button type="button" class="secondary" (click)="workspaceAction('prepare')" [disabled]="working() || active() || blocked()">Prepare for testing</button>
+                @if (workspace.conflicted) {
+                  <button type="button" class="secondary" (click)="start('', 'implementation', 'resolve_conflicts')" [disabled]="!canStart()">Resolve conflicts with Codex</button>
+                }
                 <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()">Leave branch for manual merge</button>
               </div>
+              @if (workspace.conflicted) {
+                <p>Codex will back up unfinished work, resolve compatible changes and run checks before preparing again. You will need to retest the result.</p>
+              }
               @if (workspace.status === 'prepared') {
                 <p>Preparation starts this card’s preview automatically. Once it is ready, open it and test this version before approving. Source or target changes require preparation and testing again.</p>
                 <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()">I tested this version, approve merge</button>

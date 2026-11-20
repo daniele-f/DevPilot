@@ -613,6 +613,33 @@ test('remembered approvals survive restart for the same worktree and do not cros
   assert.equal((await wait(next.id, r => r?.status === 'waiting')).pending[0].canRemember, true);
 });
 
+test('conflict recovery backs up before launch and prepares only staged compatible resolutions', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const story = await item('conflictrecovery'), base = `/items/${story.id}/codex`;
+  assert.equal((await request(base, 'POST', { action: 'resolve_conflicts' })).status, 409);
+  await request(base, 'POST');
+  const run = await wait(story.id, r => r?.status === 'review');
+  const file = `conflict-${story.id}.txt`;
+  await writeFile(join(run.cwd, file), 'card\n');
+  await writeFile(join(cwd, file), 'target\n'); git('add', file); git('commit', '-m', 'target for recovery');
+  assert.equal((await request(`${base}/prepare`, 'POST', {})).status, 409);
+  const head = git('rev-parse', 'HEAD');
+  const conflicted = (await request(base)).body;
+  assert.equal(conflicted.worktree.conflicted, true);
+  const started = await request(base, 'POST', { mode: 'implementation', action: 'resolve_conflicts' });
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  const prepared = await wait(story.id, r => r?.worktree?.status === 'prepared');
+  assert.equal(prepared.status, 'review');
+  assert.equal(git('rev-parse', 'HEAD'), head, 'recovery never merges main');
+  const notes = (await request(`/items/${story.id}/notes`)).body;
+  assert.ok(notes.some(n => n.author === 'codex' && n.body.includes('Conflict recovery backup:')));
+  assert.equal((await request(base, 'POST', { action: 'resolve_conflicts' })).status, 409);
+  assert.equal((await request('/items/not-owned/codex', 'POST', { action: 'resolve_conflicts' })).status, 404);
+  const saved = (await request(`/projects/${project.id}/items`)).body.find(i => i.id === story.id);
+  assert.equal(saved.status, 'testing'); assert.equal(saved.next_actor, 'user');
+});
+
 test('integration API requires explicit approval and completes the card after merging', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex/permissions`, 'PUT', { auto_approve: true });
@@ -1137,4 +1164,78 @@ test('a fully verified Codex checklist still requires user acceptance', async t 
   assert.ok(result.acceptance_criteria.length && result.acceptance_criteria.every(c => c.completed));
   assert.equal(result.status, 'testing');
   assert.equal(result.next_actor, 'user');
+});
+
+
+for (const mode of ['conflictquestion', 'conflictunresolved', 'conflictunstaged', 'conflictfailed']) {
+  test('conflict recovery stops without preparing: ' + mode, async t => {
+    const { request, project, item, wait } = await setup(t);
+    await request('/projects/' + project.id + '/codex', 'PUT', { cwd });
+    const story = await item(mode), base = '/items/' + story.id + '/codex';
+    await request(base, 'POST');
+    const run = await wait(story.id, r => r?.status === 'review');
+    const file = 'conflict-' + story.id + '.txt';
+    await writeFile(join(run.cwd, file), 'card');
+    await writeFile(join(cwd, file), 'target'); git('add', file); git('commit', '-m', 'target');
+    assert.equal((await request(base + '/prepare', 'POST', {})).status, 409);
+    await request(base + '/manual', 'POST', {});
+    assert.equal((await request(base, 'POST', { action: 'resolve_conflicts' })).status, 409);
+    await request(base + '/managed', 'POST', {});
+    const head = git('rev-parse', 'HEAD');
+    assert.equal((await request(base, 'POST', { action: 'resolve_conflicts' })).status, 200);
+    const stopped = await wait(story.id, r => r?.status === 'needs_input');
+    assert.equal(stopped.worktree.status, 'working');
+    assert.equal(stopped.worktree.review_head, null);
+    assert.equal(git('rev-parse', 'HEAD'), head);
+  });
+}
+
+
+test('active recovery rejects duplicate starts and interruption never prepares', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request('/projects/' + project.id + '/codex', 'PUT', { cwd });
+  const story = await item('conflicthold'), base = '/items/' + story.id + '/codex';
+  await request(base, 'POST'); const run = await wait(story.id, r => r?.status === 'review');
+  const file = 'conflict-' + story.id + '.txt';
+  await writeFile(join(run.cwd, file), 'card');
+  await writeFile(join(cwd, file), 'target'); git('add', file); git('commit', '-m', 'target');
+  await request(base + '/prepare', 'POST', {});
+  await request(base, 'POST', { action: 'resolve_conflicts' });
+  await wait(story.id, r => r?.status === 'waiting');
+  assert.equal((await request(base, 'POST', { action: 'resolve_conflicts' })).status, 409);
+  await request(base + '/stop', 'POST', {});
+  const stopped = await wait(story.id, r => r?.status === 'interrupted');
+  assert.equal(stopped.worktree.status, 'working');
+  assert.equal(stopped.worktree.review_head, null);
+  const notes = (await request('/items/' + story.id + '/notes')).body;
+  assert.equal(notes.filter(n => n.body.startsWith('Conflict recovery backup:')).length, 1);
+});
+
+
+test('superseded recovery failure cannot hand a newer active run back to the user', async t => {
+  const db = new DatabaseSync(':memory:');
+  for (const name of (await readdir(new URL('./migrations/', import.meta.url))).filter(n => n.endsWith('.sql')).sort())
+    db.exec(await readFile(new URL('./migrations/' + name, import.meta.url), 'utf8'));
+  db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
+  const workspace = new Workspace(db), runs = new CodexRuns(db, workspace, command);
+  t.after(async () => { runs.live.clear(); await runs.close(); db.close(); });
+  const project = workspace.createProject('owner', 'Project');
+  const story = workspace.saveItem('owner', project.id, { title: 'Story', description: '', type: 'task', priority: 'medium', status: 'in_progress', next_actor: 'codex' });
+  const card = runs.ensureWorktree('owner', story, cwd);
+  const insert = (id, status) => db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values(?,?,?,?,?,?,?)')
+    .run(id, story.id, project.id, card.path, status, 'now', 'now');
+  insert('old', 'running');
+  const run = { id: 'old', userId: 'owner', itemId: story.id, projectId: project.id, cwd: card.path,
+    mode: 'implementation', validSummary: true, resolvingConflicts: true, done: false, resolveFinished() {}, rpc: { close: () => Promise.resolve() } };
+  runs.live.set('old', run);
+  runs.releaseFinished = async () => {
+    insert('new', 'running');
+    runs.live.set('new', { itemId: story.id, done: false });
+    runs.handoff('owner', story.id, 'codex', 'in_progress');
+  };
+  runs.finish(run, 'review', 'Checked compatible resolution.');
+  for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(workspace.item(story.id, 'owner').next_actor, 'codex');
+  assert.equal(runs.state('owner', story.id).id, 'new');
+  assert.equal(db.prepare('select status from codex_runs where id=?').get('old').status, 'review');
 });
