@@ -53,7 +53,7 @@ import { REPOSITORY } from "../core/repository";
 import { NoteEvent, applyNoteEvent } from "../core/note-events";
 import { message } from "../core/store";
 import { Icon } from "./icon";
-import { storyTimeline, activityAuthor, activityAction } from "../core/activity";
+import { storyTimeline, activityAuthor, activityAction, previewActivityUrl } from "../core/activity";
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
@@ -89,7 +89,7 @@ import { CodexRunPanel } from './codex-run-panel';
         @if (!item()) { <span class="eyebrow">NEW STORY</span> }
         @if (item()?.card_number; as number) {
           <button type="button" class="card-number-copy" (click)="copyCardNumber()"
-            [attr.aria-label]="'Copy DP #'+number+' and title to clipboard'" title="Copy story ID and title">DP #{{number}}</button>
+            [attr.aria-label]="'Copy #'+number+' and title to clipboard'" title="Copy story ID and title">#{{number}}</button>
           <span class="muted card-copy-status" role="status">{{numberCopied() ? 'Copied' : ''}}</span>
         }
         @if (codexPanel(); as panel) {
@@ -322,6 +322,9 @@ import { CodexRunPanel } from './codex-run-panel';
                     <time [attr.datetime]="entry.created_at">{{ entry.created_at | date: "MMM d, y · HH:mm" }}</time>
                     @if (entry.activity.kind === 'note_deleted') {
                       <span class="story-activity-private">Only visible to me</span>
+                    }
+                    @if (previewActivityUrl(entry.activity); as url) {
+                      <a [href]="url" target="_blank" rel="noopener noreferrer">Open preview</a>
                     }
                   </dp-activity-tooltip>
                   @if (entry.activity.kind === 'note_deleted' && entry.activity.actor === 'user') {
@@ -677,6 +680,7 @@ export class ItemPanel implements OnInit, OnChanges {
   });
   readonly activityAuthor = activityAuthor;
   readonly activityAction = activityAction;
+  readonly previewActivityUrl = previewActivityUrl;
   private activityRequest = 0;
   readonly notesLoading = signal(false);
   readonly notesError = signal("");
@@ -956,7 +960,7 @@ export class ItemPanel implements OnInit, OnChanges {
     const item = this.item();
     const number = item?.card_number;
     if (!item || number == null) return;
-    const value = `DP #${number} - ${item.title}`;
+    const value = `#${number} - ${item.title}`;
     this.copyError.set("");
     this.numberCopied.set(false);
     let copied = false;

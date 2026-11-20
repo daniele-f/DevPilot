@@ -1,6 +1,6 @@
 # Note Markdown Implementation Plan
 
-> Implement inline in the existing DevPilot worktree using executing-plans. Design approved on DP #10000061.
+> Implement inline in the existing DevPilot worktree using executing-plans. Design approved on #10000061.
 
 **Goal:** Render the approved Markdown set in story notes and Codex messages without changing the editor or stored source.
 

@@ -1,6 +1,6 @@
 # Brainstorm threads implementation plan
 
-Approved scope: DP #10000032 story notes, approved by the user before implementation.
+Approved scope: #10000032 story notes, approved by the user before implementation.
 
 - [x] Persist linked brainstorm threads and messages separately from notes. Reuse the existing Codex runner and permissions.
 - [x] Route Brainstorm exchanges to the open thread, include its transcript in model context, and isolate new conversations after closure.

@@ -1,6 +1,6 @@
 # Preview Startup Implementation Plan
 
-**Goal:** Reduce avoidable preview startup work for DP #10000072.
+**Goal:** Reduce avoidable preview startup work for #10000072.
 
 **Architecture:** Keep dependencies and Angular caches private to each worktree. Override CI only for the DevPilot frontend child so Angular can reuse its default local cache; retain CI for installation and generic preview scripts. Prefer npm's download cache without preventing network fallback.
 

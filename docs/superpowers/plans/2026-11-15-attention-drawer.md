@@ -1,6 +1,6 @@
 # Need attention drawer implementation plan
 
-Goal: Replace the bland activity dropdown with the right-side drawer requested in DP #10000068 feedback.
+Goal: Replace the bland activity dropdown with the right-side drawer requested in #10000068 feedback.
 
 Design: A 390px drawer, narrower than the 570px story panel, with a subtle backdrop and slide/fade entrance and exit. Nonempty groups contain accented story cards with project, number, status and compact existing actions. Hover or keyboard focus reveals a detail card to the left; touch users use Details. On narrow screens the detail card fits inside the viewport. Outside click and Escape close the drawer. Reduced motion removes travel animation.
 

@@ -36,6 +36,7 @@ export class CardPreviews {
     if (['starting', 'running', 'stopping'].includes(this.entries.get(id)?.status)) fail(409, 'This card already has a preview.');
     const entry = { status: 'starting', error: '', cancelled: false };
     this.entries.set(id, entry);
+    this.changed(id);
     try {
       let number;
       do { number = await port(this.host); } while ([...this.entries.values()].some(other => other !== entry && other.port === number && ['starting', 'running', 'stopping'].includes(other.status)));

@@ -1,6 +1,6 @@
 # Floating preview Codex status
 
-Approved spec: DP #10000064 description and approved brainstorm supplied with the task.
+Approved spec: #10000064 description and approved brainstorm supplied with the task.
 
 Reuse the existing Angular story pill and global CSS. Keep preview content isolated in its snapshot; expose only the source card's latest run status through an authenticated endpoint reading the live workspace database already used for preview sessions. Poll every two seconds, with cleanup and no overlapping requests. Mount the floating component outside the app shell so scroll containers cannot clip it. Use the browser top layer to keep it over dialogs as well as ordinary content.
 
