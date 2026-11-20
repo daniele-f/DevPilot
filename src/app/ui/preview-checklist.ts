@@ -10,6 +10,7 @@ import { PreviewPreferences } from '../core/preview-preferences';
   template: `
     @if (context(); as preview) {
       <section #panel popover="manual" class="checklist" [class.on-left]="atLeft()" [class.minimized]="minimized()"
+        (keydown)="$event.stopPropagation()" (wheel)="$event.stopPropagation()"
         [attr.aria-label]="'Acceptance checklist for preview #' + preview.cardNumber">
         <header>
           <button type="button" class="heading" (click)="toggleMinimized()"
@@ -60,7 +61,7 @@ import { PreviewPreferences } from '../core/preview-preferences';
       bottom: max(16px, env(safe-area-inset-bottom)); margin: 0; padding: 0;
       width: 340px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px);
       border: 1px solid var(--border); border-radius: 10px; background: var(--panel);
-      color: var(--text); box-shadow: var(--shadow-compact); overflow: auto; }
+      color: var(--text); box-shadow: var(--shadow-compact); overflow: auto; overscroll-behavior: contain; }
     .checklist.on-left { right: auto; left: max(16px, env(safe-area-inset-left)); }
     .checklist.minimized { width: max-content; }
     .minimized header { gap: 4px; padding: 4px; }
@@ -74,7 +75,7 @@ import { PreviewPreferences } from '../core/preview-preferences';
     .heading span { font-weight: 400; margin-left: 6px; }
     .icon-button { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; padding: 0; }
     .lowered { transform: translateY(4px); }
-    .body { padding: 0 12px 12px; max-height: min(50dvh, 420px); overflow: auto; font-size: 13px; }
+    .body { padding: 0 12px 12px; max-height: min(50dvh, 420px); overflow: auto; overscroll-behavior: contain; font-size: 13px; }
     .source { opacity: .7; margin-top: 0; }
     label { display: flex; flex-direction: row; align-items: center; gap: 9px; padding: 10px;
       border: 1px solid var(--border); border-radius: 6px; background: var(--raised);

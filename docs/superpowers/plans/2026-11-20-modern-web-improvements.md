@@ -21,6 +21,12 @@
 
 Check Settings section links, keyboard skip navigation, project/shortcut dialogs, nested discard confirmation, story editing and Markdown rendering, attachment loading/scroll stability, and status refresh after switching tabs or going offline. Native modal focus/stacking and screen-reader background isolation need user acceptance.
 
+## Follow-up: checklist access with an open story
+
+The preview checklist was outside the story focus trap and explicitly inert while a story was open. Render the checklist through a projection slot inside the story dialog while it is open, and in its existing workspace location otherwise. Keep its manual popover positioning, left docking beside the side panel, fullscreen docking preference, and saved minimize state. Nested confirmations continue to isolate the story and its checklist together. Stop checklist keyboard/wheel events from invoking story dismissal and scroll handlers, and contain native scroll chaining. Verify with production build, static typing and diff checks; pointer, keyboard and fullscreen behavior remain user checks.
+
+Follow-up verification passed: production build and separation check, TypeScript static checking of test sources, diff whitespace check, and all nine backend image tests. Initial bundle is 742.87 kB with the existing 650 kB warning. Browser and frontend suites were not run. User review: open a story in the preview, reach the Acceptance checklist by click and Tab, change a criterion, minimize/restore it, and repeat after expanding the story to fullscreen. Check that scrolling the checklist does not scroll the story, and that nested discard confirmation still blocks the underlying controls.
+
 ## Verification in the story workspace
 
 - Recovered the previously implemented, uncommitted story files from the original checkout into this isolated story workspace; the branch alone did not contain them. The original checkout was left unchanged.

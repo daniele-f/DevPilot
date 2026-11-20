@@ -20,7 +20,9 @@
 <dp-auth />
 } @else {
 <dp-preview-status [attr.inert]="panel() || liveConnectionProject() || activityOpen() ? '' : null" [workspace]="previewWorkspace" />
-<dp-preview-checklist [attr.inert]="panel() || liveConnectionProject() || activityOpen() ? '' : null" [sidePanelOpen]="previewChecklistSidePanelOpen()" />
+@if (!panel()) {
+<dp-preview-checklist [attr.inert]="liveConnectionProject() || activityOpen() ? '' : null" [sidePanelOpen]="previewChecklistSidePanelOpen()" />
+}
 <a class="skip-link" href="#workspace-content" [inert]="!!panel() || !!liveConnectionProject() || activityOpen()">Skip to workspace</a>
 <div class="app-shell" [inert]="!!panel() || !!liveConnectionProject() || activityOpen()" [class.sidebar-collapsed]="sidebarCollapsed() && !settingsOpen() && !accountMenuOpen()">
   @if(mobileNav() && !settingsOpen()){<button
@@ -514,7 +516,9 @@
   (saved)="saveItem($event)"
   (archived)="archiveItem()"
   (deleted)="deleteItem()"
-/>}
+>
+  <dp-preview-checklist [attr.inert]="liveConnectionProject() || activityOpen() ? '' : null" [sidePanelOpen]="!itemPanel.fullscreen()" />
+</dp-item-panel>}
 }
 } @loading (after 100ms) {
   <div class="toast" role="status">Loading story editor…</div>

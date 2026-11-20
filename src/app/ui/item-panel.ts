@@ -549,6 +549,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           {{ busy() ? "Saving…" : "Create story" }}
         </button> }
       </footer>
+      <!-- Floating preview tools belong to the story's modal and focus boundary. -->
+      <ng-content select="dp-preview-checklist" />
     </section>
   `,
 })
