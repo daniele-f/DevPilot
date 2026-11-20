@@ -9,6 +9,7 @@ import { NoteContent } from './note-content';
 import { BrainstormThread } from '../core/codex-runs';
 import { NoteDrafts } from '../core/note-drafts';
 import { CardImageUploads } from '../core/card-image-uploads';
+import { ImageDrafts } from '../core/image-drafts';
 import { CodexMessageField } from './codex-message-field';
 
 @Component({
@@ -312,6 +313,7 @@ export class CodexRunPanel implements OnChanges {
   });
   readonly drafts = inject(NoteDrafts);
   readonly fieldUploads = inject(CardImageUploads);
+  private readonly imageDrafts = inject(ImageDrafts);
   imagePending(): boolean { return this.fieldUploads.busy(this.item().project_id, this.item().id); }
   readonly followupPurpose = computed(() => this.run()?.status === 'needs_input' && !this.run()?.brainstorm_finished
     ? 'codex:reply' : 'codex:followup');
@@ -374,6 +376,9 @@ export class CodexRunPanel implements OnChanges {
   async start(message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<boolean> {
     if (!this.canStart()) return false;
     const body = message ?? this.followup;
+    const draftItem = this.item();
+    const purpose = this.followupPurpose();
+    const imageDraftKey = this.imageDrafts.key(draftItem.project_id, draftItem.id, `codex:${this.drafts.context(draftItem, purpose)}`);
     // Explicit messages belong to another composer (for example, the notes field).
     const clearDraft = message === undefined
       ? this.drafts.clearOnSuccess(this.item(), body, this.followupPurpose()) : () => {};
@@ -381,6 +386,7 @@ export class CodexRunPanel implements OnChanges {
     await this.act(async item => {
       const run = await this.client!.start(item.id, body, mode, action);
       clearDraft();
+      if (message === undefined && !this.drafts.get(draftItem, purpose)) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
       return run;
     }, run => {
       this.run.set(run); started = true;
@@ -427,11 +433,17 @@ export class CodexRunPanel implements OnChanges {
   async respond(request: CodexRequest, decision?: 'accept' | 'acceptRemembered' | 'decline'): Promise<void> {
     if (!decision && this.imagePending()) return;
     const answers = Object.fromEntries((request.params.questions ?? []).map(q => [q.id, this.answer(request, q.id)]));
+    const draftItem = this.item();
+    const purposes = (request.params.questions ?? []).map(q => this.answerPurpose(request, q.id));
+    const imageDraftKeys = purposes.map(purpose => this.imageDrafts.key(draftItem.project_id, draftItem.id, `codex:${this.drafts.context(draftItem, purpose)}`));
     const clearDrafts = decision ? [] : (request.params.questions ?? []).map(q =>
       this.drafts.clearOnSuccess(this.item(), answers[q.id], this.answerPurpose(request, q.id)));
     await this.act(async item => {
       const run = await this.client!.reply(item.id, { request_id: request.id, ...(decision ? { decision } : { answers }) });
       for (const clear of clearDrafts) clear();
+      if (!decision) purposes.forEach((purpose, index) => {
+        if (!this.drafts.get(draftItem, purpose)) void this.imageDrafts.save(imageDraftKeys[index], undefined).catch(() => {});
+      });
       return run;
     }, run => this.run.set(run));
   }

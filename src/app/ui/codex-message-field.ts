@@ -14,7 +14,7 @@ import { TextareaFit } from './textarea-fit';
   imports: [CardImageField, FormsModule, MarkdownField, QuickAccept, RewriteText, RichMarkdownEditor, TextareaFit],
   template: `
     <dp-card-image-field [projectId]="projectId()" [itemId]="itemId()" [context]="context()"
-      [body]="text()" (bodyChange)="textChange.emit($event)" [disabled]="disabled()">
+      [draftKey]="'codex:'+context()" [body]="text()" (bodyChange)="textChange.emit($event)" [disabled]="disabled()">
     <dp-markdown-field [label]="label()">
       <dp-rewrite-text [projectId]="projectId()" [context]="context()" field="note"
         [label]="label()" [text]="text()" [disabled]="disabled()" (accepted)="textChange.emit($event)">

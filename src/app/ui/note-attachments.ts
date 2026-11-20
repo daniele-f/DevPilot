@@ -67,6 +67,7 @@ export interface ImagePreview {
 export class NoteAttachments {
   readonly contextKey = input.required<string>();
   readonly disabled = input(false);
+  readonly persistImages = input<((images: ImagePreview[]) => Promise<void>) | null>(null);
   readonly images = model<ImagePreview[]>([]);
   readonly reading = model(false);
   readonly error = signal('');
@@ -89,10 +90,22 @@ export class NoteAttachments {
     this.reading.set(false);
   }
 
-  remove(image: ImagePreview): void {
+  async remove(image: ImagePreview): Promise<void> {
     if (this.disabled() || this.reading()) return;
-    this.images.update(images => images.filter(value => value !== image));
-    this.error.set('');
+    const images = this.images().filter(value => value !== image);
+    const generation = this.generation;
+    const context = this.contextKey();
+    this.reading.set(true);
+    try {
+      await this.persistImages()?.(images);
+      if (generation !== this.generation || context !== this.contextKey()) return;
+      this.images.set(images);
+      this.error.set('');
+    } catch {
+      if (generation === this.generation && context === this.contextKey()) this.error.set('Unable to update the image draft. Try again.');
+    } finally {
+      if (generation === this.generation && context === this.contextKey()) this.reading.set(false);
+    }
   }
 
   selectFiles(input: HTMLInputElement): void {
@@ -147,7 +160,11 @@ export class NoteAttachments {
         reader.readAsDataURL(file);
       })));
       if (generation !== this.generation || context !== this.contextKey()) return;
-      this.images.update(images => [...images, ...uploads.map((upload, index) => ({ upload, size: files[index].size, url: `data:${upload.mime_type};base64,${upload.data_base64}` }))]);
+      const images = [...this.images(), ...uploads.map((upload, index) => ({ upload, size: files[index].size, url: `data:${upload.mime_type};base64,${upload.data_base64}` }))];
+      if (images.length > 3) { this.error.set('Use up to three images per field.'); return; }
+      await this.persistImages()?.(images);
+      if (generation !== this.generation || context !== this.contextKey()) return;
+      this.images.set(images);
     } catch {
       if (generation === this.generation && context === this.contextKey()) this.error.set('Unable to read the selected image. Try again.');
     } finally {

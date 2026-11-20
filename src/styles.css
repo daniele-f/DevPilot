@@ -1675,6 +1675,7 @@
   .note-composer { position: relative; width: 100%; }
   dp-markdown-field .description-toggle { display: none; }
   .rich-markdown-container { width: 100%; min-width: 0; }
+  .rich-markdown-text-drop-caret { position: fixed; width: 2px; background: var(--accent); pointer-events: none; z-index: 10000; }
   /* Attachment thumbnails live in the shared row below these fields. Keep
      Markdown image nodes in the document without duplicating their display. */
   .field-image-previews-enabled .rich-markdown-input img { display: none; }

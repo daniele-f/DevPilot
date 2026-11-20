@@ -1,6 +1,7 @@
 import { afterEveryRender, DestroyRef, Directive, ElementRef, inject, input, NgZone, output } from '@angular/core';
 import { Editor, Extension } from '@tiptap/core';
 import { Plugin, TextSelection } from '@tiptap/pm/state';
+import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { MARKDOWN_RICH_MODE } from './markdown-mode';
 import { richMarkdownExtensions } from './rich-markdown';
 
@@ -26,6 +27,7 @@ export class RichMarkdownEditor {
   private labels: HTMLLabelElement[] = [];
   private initialFocus = false;
   private dragResetTimer?: ReturnType<typeof setTimeout>;
+  private textDropCaret?: HTMLDivElement;
   private readonly editorId = `formatted-markdown-${++nextEditorId}`;
 
   constructor() {
@@ -54,8 +56,10 @@ export class RichMarkdownEditor {
   private readonly highlightImageDrop = (event: DragEvent): void => {
     if (!this.imageAttachments() || this.source.disabled || !event.dataTransfer?.types.includes('Files')) {
       this.resetImageDrop();
+      this.showTextDropCaret(event);
       return;
     }
+    this.clearTextDropCaret();
     const target = event.target;
     const overInput = target instanceof Node && (this.container?.contains(target) || target === this.source);
     for (const element of [this.container, this.source]) {
@@ -72,6 +76,7 @@ export class RichMarkdownEditor {
   };
 
   private readonly leaveImagePage = (event: DragEvent): void => {
+    if (!(event.relatedTarget instanceof Node) || !this.container?.contains(event.relatedTarget)) this.clearTextDropCaret();
     if (!event.relatedTarget && (event.clientX <= 0 || event.clientY <= 0 ||
         event.clientX >= this.source.ownerDocument.documentElement.clientWidth ||
         event.clientY >= this.source.ownerDocument.documentElement.clientHeight)) this.resetImageDrop();
@@ -91,10 +96,38 @@ export class RichMarkdownEditor {
 
   private readonly resetImageDrop = (): void => {
     clearTimeout(this.dragResetTimer);
+    this.clearTextDropCaret();
     for (const element of [this.container, this.source]) {
       element?.classList.remove('note-image-drop-ready', 'note-image-drop-active');
     }
   };
+
+  private textDropPosition(event: DragEvent): number | undefined {
+    const view = this.editor?.view;
+    const position = view?.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+    if (!view || position === undefined) return undefined;
+    const selection = TextSelection.near(view.state.doc.resolve(position));
+    return selection.$from.parent.inlineContent ? selection.from : undefined;
+  }
+
+  private showTextDropCaret(event: DragEvent): void {
+    if (this.source.disabled || !this.richMode() || !this.editor ||
+        event.dataTransfer?.types.includes('Files') || !event.dataTransfer?.types.includes('text/plain') ||
+        !(event.target instanceof Node) || !this.container?.contains(event.target)) return;
+    const position = this.textDropPosition(event);
+    if (position === undefined) return;
+    const coordinates = this.editor.view.coordsAtPos(position);
+    const caret = this.textDropCaret = this.source.ownerDocument.createElement('div');
+    caret.className = 'rich-markdown-text-drop-caret';
+    caret.setAttribute('aria-hidden', 'true');
+    Object.assign(caret.style, { left: `${coordinates.left}px`, top: `${coordinates.top}px`, height: `${Math.max(12, coordinates.bottom - coordinates.top)}px` });
+    this.source.ownerDocument.body.append(caret);
+  }
+
+  private clearTextDropCaret(): void {
+    this.textDropCaret?.remove();
+    this.textDropCaret = undefined;
+  }
 
   private sync(): void {
     if (this.disposed || !this.source.isConnected) return;
@@ -115,6 +148,7 @@ export class RichMarkdownEditor {
       this.destroyRef.onDestroy(() => this.source.removeEventListener('focus', this.forwardFocus));
     }
     if (this.lastContext !== this.contextKey()) {
+      this.resetImageDrop();
       this.replacing = true;
       this.editor?.destroy();
       this.editor = undefined;
@@ -156,6 +190,7 @@ export class RichMarkdownEditor {
   };
 
   private replaceEditor(): void {
+    this.resetImageDrop();
     this.replacing = true;
     this.editor?.destroy();
     this.lastSource = this.source.value;
@@ -250,16 +285,27 @@ export class RichMarkdownEditor {
           const text = event.dataTransfer?.getData('text/plain');
           if (text) {
             event.preventDefault();
-            const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+            const position = this.textDropPosition(event);
             if (position === undefined || this.source.disabled) return true;
             const target = view.state.doc.resolve(position);
-            if (target.parent.type.spec.code || target.marks().some(mark => mark.type.spec.code)) {
+            if (target.parent.type.spec.code) {
               const transaction = view.state.tr.insertText(text, position, position);
               transaction.setSelection(TextSelection.near(transaction.doc.resolve(position + text.length)));
               view.dispatch(transaction.scrollIntoView().setMeta('uiEvent', 'drop'));
             } else {
-              // Match paste: accept Markdown/plain text, never clipboard HTML.
-              thisEditor.commands.insertContentAt(position, text, { contentType: 'markdown' });
+              // A drop is literal selected text, not a Markdown document. Inline
+              // hard breaks preserve newlines without introducing paragraphs.
+              const nodes: ProseMirrorNode[] = [];
+              const lines = text.replace(/\r\n?/g, '\n').split('\n');
+              const marks = target.marks();
+              lines.forEach((line, index) => {
+                if (index) nodes.push(view.state.schema.nodes['hardBreak'].create(null, null, marks));
+                if (line) nodes.push(view.state.schema.text(line, marks));
+              });
+              const content = Fragment.fromArray(nodes);
+              const transaction = view.state.tr.replaceWith(position, position, content);
+              transaction.setSelection(TextSelection.near(transaction.doc.resolve(position + content.size)));
+              view.dispatch(transaction.scrollIntoView().setMeta('uiEvent', 'drop'));
             }
             thisEditor.commands.focus();
             return true;

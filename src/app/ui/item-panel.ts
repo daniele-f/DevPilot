@@ -25,7 +25,9 @@ import {
   afterEveryRender,
   Injector,
   viewChild,
+  viewChildren,
   effect,
+  untracked,
   ElementRef,
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
@@ -38,10 +40,12 @@ import { NoteContent } from "./note-content";
 import { NoteAttachments, ImagePreview } from './note-attachments';
 import { CardImageField } from './card-image-field';
 import { CardImageUploads } from '../core/card-image-uploads';
+import { ImageDrafts } from '../core/image-drafts';
 import { MarkdownField } from './markdown-field';
 import { RichMarkdownEditor } from './rich-markdown-editor';
 import {
   Item,
+  AcceptanceCriterion,
   Activity,
   ItemDraft,
   Note,
@@ -200,7 +204,7 @@ import { CodexRunPanel } from './codex-run-panel';
           <div class="description-editor">
           <label class="description-label" for="item-description">Description <span class="muted">optional</span></label>
           <dp-card-image-field [projectId]="item()?.project_id || projectId()" [itemId]="item()?.id || ''"
-            [context]="item()?.id || 'new-description'" [(body)]="draft.description" [maximum]="20000" [disabled]="rewriteBlocked()">
+            draftKey="description" [context]="item()?.id || 'new-description'" [(body)]="draft.description" [maximum]="20000" [disabled]="rewriteBlocked()">
           <dp-markdown-field label="Description">
           <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description" [confirmedText]="confirmedAiDescription()"
             [generateTitle]="!draft.title.trim()" (acceptedTitle)="acceptGeneratedTitle($event)"
@@ -248,19 +252,25 @@ import { CodexRunPanel } from './codex-run-panel';
           </section>
           <details class="acceptance-section">
             <summary>Acceptance checklist <span class="muted">{{completedCriteria()}} / {{draft.acceptance_criteria?.length || 0}}</span></summary>
+            @if (criteriaDraftError()) { <p class="error" role="status">{{ criteriaDraftError() }}</p> }
+            @if (criteriaDraftConflict()) {
+              <p class="muted">A saved checklist image draft differs from the current checklist.</p>
+              <button type="button" class="text-button" (click)="restoreChecklistDraft()">Restore checklist draft</button>
+              <button type="button" class="text-button" (click)="discardChecklistDraft()">Discard checklist draft</button>
+            }
             <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes & activity. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
               <div class="acceptance-row">
                 <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="busy() || saving() || !!codexPanel()?.working()" />
                 <div class="criterion-editor">
                   <dp-card-image-field [projectId]="item()?.project_id || projectId()" [itemId]="item()?.id || ''"
-                    [context]="entry" [(body)]="entry.text" [maximum]="500" [disabled]="rewriteBlocked()" (settled)="saveFields(['acceptance_criteria'])">
+                    [draftKey]="'criterion:'+i" [context]="entry" [(body)]="entry.text" [maximum]="500" [disabled]="rewriteBlocked()" (settled)="saveFields(['acceptance_criteria'])" (draftActive)="rememberCriteriaDraft($event)">
                   <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
                   <textarea dpRichMarkdown [richMarkdownKey]="entry" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpTextareaFit="0" dpQuickAccept (quickAccept)="item() ? saveFields(['acceptance_criteria']) : save()" [name]="'criterionText'+i" [(ngModel)]="entry.text" (blur)="saveFields(['acceptance_criteria'])" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
                   </dp-markdown-field>
                   </dp-card-image-field>
                 </div>
-                <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="busy() || saving() || !!codexPanel()?.working()"><dp-icon name="close" /></button>
+                <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="busy() || saving() || !!codexPanel()?.working() || criteriaUploading()"><dp-icon name="close" /></button>
               </div>
             }
             <button type="button" class="text-button add-criterion" (click)="addCriterion()" [disabled]="busy() || (draft.acceptance_criteria?.length || 0)>=50"><dp-icon name="plus" /> Add criterion</button>
@@ -345,7 +355,7 @@ import { CodexRunPanel } from './codex-run-panel';
                   <form class="note-edit-form" dpQuickAccept (ngSubmit)="saveNote(note)">
                     <label class="sr-only" [for]="'edit-note-' + note.id">Edit your note</label>
                     <dp-card-image-field [projectId]="current.project_id" [itemId]="current.id" [context]="note.id"
-                      [(body)]="editNoteBody" [disabled]="rewriteBlocked() || noteBusy() || editedNoteRemoved()">
+                      [draftKey]="'note-edit:'+note.id" [(body)]="editNoteBody" [disabled]="rewriteBlocked() || noteBusy() || editedNoteRemoved()">
                     <dp-markdown-field label="Edit note">
                     <dp-rewrite-text [projectId]="current.project_id" [context]="note.id" field="note" label="note" [text]="editNoteBody"
                       [disabled]="rewriteBlocked() || noteBusy() || editedNoteRemoved()" (panelWheel)="onScrollWheel($event, true)" (accepted)="editNoteBody = $event">
@@ -394,6 +404,7 @@ import { CodexRunPanel } from './codex-run-panel';
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
               }
+              @if (noteImageDraftError()) { <p class="error" role="status">{{ noteImageDraftError() }}</p> }
               <label class="sr-only" for="note-body">Add a note</label>
               <dp-markdown-field label="New note">
               <dp-rewrite-text [projectId]="current.project_id" [context]="current.id" field="note" label="new note" [text]="noteBody"
@@ -415,13 +426,14 @@ import { CodexRunPanel } from './codex-run-panel';
               </dp-markdown-field>
               @if (repo.addNoteWithImages) {
                 <dp-note-attachments [contextKey]="current.id"
+                  [persistImages]="persistNoteImages"
                   [(images)]="noteImagePreviews" [(reading)]="noteImageReading"
-                  [disabled]="noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || removed()" />
+                  [disabled]="noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || removed() || !noteImageDraftReady()" />
               }
               <button
                 class="primary note-add"
                 [disabled]="
-                  noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || noteImageReading() || (!noteBody.trim() && !noteImagePreviews().length)
+                  noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || !noteImageDraftReady() || noteImageReading() || (!noteBody.trim() && !noteImagePreviews().length)
                 "
               >
                 {{ noteBusy() ? "Adding…" : "Add note" }}
@@ -546,8 +558,8 @@ export class ItemPanel implements OnInit, OnChanges {
     if (pending.action === 'archive' && !this.canFinish()) return;
     if (pending.action === 'delete' && (!this.item()?.archived_at || !this.canFinish())) return;
     this.confirmation.set(null);
-    if (pending.action === 'close') this.closed.emit();
-    else if (pending.action === 'tool-permissions') this.toolPermissionsSettings.emit(this.item()!.project_id);
+    if (pending.action === 'close') { this.discardAllImageDrafts(); this.closed.emit(); }
+    else if (pending.action === 'tool-permissions') { this.discardAllImageDrafts(); this.toolPermissionsSettings.emit(this.item()!.project_id); }
     else if (pending.action === 'archive') this.archived.emit();
     else if (pending.action === 'delete') this.deleted.emit();
     else {
@@ -562,6 +574,41 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly noteImages = viewChild(NoteAttachments);
   readonly noteImagePreviews = signal<ImagePreview[]>([]);
   readonly noteImageReading = signal(false);
+  readonly noteImageDraftReady = signal(false);
+  readonly noteImageDraftError = signal('');
+  private readonly imageDrafts = inject(ImageDrafts);
+  private readonly noteImageStorageKey = computed(() => {
+    const item = this.item();
+    return item ? this.imageDrafts.key(item.project_id, item.id, 'new-note') : '';
+  });
+  private noteImageDraftGeneration = 0;
+  private noteImageDraftWrite = 0;
+  private hadNoteImageDraft = false;
+  private readonly imageFields = viewChildren(CardImageField);
+  readonly criteriaDraftError = signal('');
+  readonly criteriaDraftConflict = signal<AcceptanceCriterion[] | undefined>(undefined);
+  private readonly criteriaStorageKey = computed(() => this.imageDrafts.key(this.item()?.project_id || this.projectId(), this.item()?.id || '', 'criterion-list'));
+  private criteriaDraftGeneration = 0;
+  private criteriaDraftReady = false;
+  private criteriaDraftActive = false;
+  private criteriaBaseline = '';
+  private lastCriteriaSnapshot = '';
+  private previousCriteriaProject = '';
+  private previousCriteriaItem: string | undefined;
+  private previousCriteriaKey = '';
+  private previousCriteriaFields: string[] = [];
+  readonly persistNoteImages = async (images: ImagePreview[]): Promise<void> => {
+    const key = this.noteImageStorageKey();
+    if (!key) return;
+    const pending = images.map(image => ({ upload: image.upload, size: image.size }));
+    this.hadNoteImageDraft = pending.length > 0;
+    try {
+      await this.imageDrafts.save(key, pending.length ? { body: this.noteBody, baseline: '', pending } : undefined);
+      if (key === this.noteImageStorageKey()) this.noteImageDraftError.set('');
+    } catch {
+      if (key === this.noteImageStorageKey()) this.noteImageDraftError.set('Image drafts could not be saved on this device. Keep this page open until you post or send your images.');
+    }
+  };
   readonly fullscreen = signal(false);
   readonly item = input<Item | null>(null);
   readonly projectId = input('');
@@ -605,7 +652,21 @@ export class ItemPanel implements OnInit, OnChanges {
     this.retryFields = fields;
     this.saveError.set('');
     this.saving.set(true);
-    try { await persist(validateItem(value)); }
+    const imageDraftKeys: string[] = [];
+    if (fields.includes('description')) imageDraftKeys.push(this.imageDrafts.key(item.project_id, item.id, 'description'));
+    if (fields.includes('acceptance_criteria')) (value.acceptance_criteria ?? []).forEach((_entry, index) => imageDraftKeys.push(this.imageDrafts.key(item.project_id, item.id, `criterion:${index}`)));
+    const criteriaManifestKey = this.criteriaStorageKey();
+    try {
+      await persist(validateItem(value));
+      for (const key of imageDraftKeys) void this.imageDrafts.save(key, undefined).catch(() => {});
+      if (fields.includes('acceptance_criteria')) {
+        if (this.criteriaStorageKey() === criteriaManifestKey) {
+          this.criteriaDraftActive = false;
+          this.lastCriteriaSnapshot = '';
+        }
+        void this.imageDrafts.save(criteriaManifestKey, undefined).catch(() => {});
+      }
+    }
     catch (error) { this.saveError.set(message(error)); }
     finally { this.saving.set(false); }
   }
@@ -645,7 +706,8 @@ export class ItemPanel implements OnInit, OnChanges {
   async requestWork(mode?: 'implementation' | 'brainstorm'): Promise<void> {
     const panel = this.codexPanel();
     const item = this.item();
-    if (!panel || !item || this.codexBlocked() || this.noteImageReading()) return;
+    const imageDraftKey = this.noteImageStorageKey();
+    if (!panel || !item || this.codexBlocked() || this.noteImageReading() || !this.noteImageDraftReady()) return;
     if (this.noteImagePreviews().length) {
       if (!this.repo.uploadCardImages) return;
       const body = this.noteBody;
@@ -657,6 +719,7 @@ export class ItemPanel implements OnInit, OnChanges {
         if (value.length > 10000) throw new Error('The message and image references must fit within 10,000 characters. Shorten it and retry.');
         if (this.item()?.id !== item.id) return;
         this.noteBody = value;
+        if (imageDraftKey) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
         this.noteImagePreviews.set([]);
         this.noteImages()?.clear();
       } catch (error) {
@@ -673,7 +736,7 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly priorities = PRIORITIES;
   readonly repo = inject(REPOSITORY);
   readonly fieldUploads = inject(CardImageUploads);
-  fieldImagesPending(): boolean { return this.fieldUploads.busy(this.item()?.project_id || this.projectId(), this.item()?.id || ''); }
+  fieldImagesPending(): boolean { return !this.criteriaDraftReady || !!this.criteriaDraftConflict() || this.fieldUploads.busy(this.item()?.project_id || this.projectId(), this.item()?.id || ''); }
   private readonly injector = inject(Injector);
   readonly editingTitle = signal(false);
   readonly headerTitleVisible = signal(false);
@@ -747,6 +810,82 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   constructor() {
     const destroyRef = inject(DestroyRef);
+    effect(() => {
+      const key = this.criteriaStorageKey();
+      untracked(() => {
+        const project = this.item()?.project_id || this.projectId();
+        const item = this.item()?.id || '';
+        if (this.previousCriteriaKey && this.previousCriteriaItem === '' && item && this.previousCriteriaProject === project) {
+          for (const oldKey of [this.previousCriteriaKey, ...this.previousCriteriaFields]) void this.imageDrafts.save(oldKey, undefined).catch(() => {});
+        }
+        this.previousCriteriaProject = project;
+        this.previousCriteriaItem = item;
+        this.previousCriteriaKey = key;
+        this.previousCriteriaFields = Array.from({ length: 50 }, (_, index) => this.imageDrafts.key(project, item, `criterion:${index}`));
+        const generation = ++this.criteriaDraftGeneration;
+        this.criteriaDraftReady = false;
+        this.criteriaDraftActive = false;
+        this.criteriaDraftConflict.set(undefined);
+        this.criteriaDraftError.set('');
+        this.criteriaBaseline = this.criteriaBody(this.item()?.acceptance_criteria ?? []);
+        this.lastCriteriaSnapshot = '';
+        void this.imageDrafts.load(key).then(saved => {
+          if (generation !== this.criteriaDraftGeneration || this.destroyed || !saved) return;
+          const entries = this.parseCriteria(saved.body);
+          if (!entries) return;
+          if (this.criteriaBody(this.draft.acceptance_criteria ?? []) === this.criteriaBaseline &&
+              (saved.baseline === this.criteriaBaseline || saved.body === this.criteriaBaseline)) {
+            this.draft.acceptance_criteria = entries;
+            this.criteriaDraftActive = true;
+            this.lastCriteriaSnapshot = saved.body;
+          } else this.criteriaDraftConflict.set(entries);
+        }).catch(() => {
+          if (generation === this.criteriaDraftGeneration && !this.destroyed) this.criteriaDraftError.set('Checklist image draft storage is unavailable. Keep this page open until you save your images.');
+        }).finally(() => {
+          if (generation === this.criteriaDraftGeneration && !this.destroyed) { this.criteriaDraftReady = true; this.changeDetector.markForCheck(); }
+        });
+      });
+    });
+    afterEveryRender(() => this.persistCriteriaDraft());
+    effect(() => {
+      const key = this.noteImageStorageKey();
+      untracked(() => {
+        const generation = ++this.noteImageDraftGeneration;
+        this.noteImageDraftReady.set(false);
+        this.noteImageDraftError.set('');
+        this.noteImagePreviews.set([]);
+        this.hadNoteImageDraft = false;
+        if (!key) { this.noteImageDraftReady.set(true); return; }
+        void this.imageDrafts.load(key).then(draft => {
+          if (generation !== this.noteImageDraftGeneration || this.destroyed) return;
+          this.hadNoteImageDraft = !!draft;
+          this.noteImagePreviews.set((draft?.pending ?? []).map(image => ({ ...image,
+            url: `data:${image.upload.mime_type};base64,${image.upload.data_base64}` })));
+        }).catch(() => {
+          if (generation === this.noteImageDraftGeneration && !this.destroyed) this.noteImageDraftError.set('Image draft storage is unavailable. Keep this page open until you post or send your images.');
+        }).finally(() => {
+          if (generation === this.noteImageDraftGeneration && !this.destroyed) this.noteImageDraftReady.set(true);
+        });
+      });
+    });
+    effect(() => {
+      const key = this.noteImageStorageKey();
+      const ready = this.noteImageDraftReady();
+      const reading = this.noteImageReading();
+      const body = this.noteBody;
+      const pending = this.noteImagePreviews().map(image => ({ upload: image.upload, size: image.size }));
+      if (!key || !ready || reading) return;
+      untracked(() => {
+        if (!pending.length && !this.hadNoteImageDraft) return;
+        this.hadNoteImageDraft = pending.length > 0;
+        const write = ++this.noteImageDraftWrite;
+        void this.imageDrafts.save(key, pending.length ? { body, baseline: '', pending } : undefined).then(() => {
+          if (!this.destroyed && key === this.noteImageStorageKey() && write === this.noteImageDraftWrite) this.noteImageDraftError.set('');
+        }).catch(() => {
+          if (!this.destroyed && key === this.noteImageStorageKey() && write === this.noteImageDraftWrite) this.noteImageDraftError.set('Image drafts could not be saved on this device. Keep this page open until you post or send your images.');
+        });
+      });
+    });
     afterNextRender(() => {
       this.updateScrollPosition();
       const root = this.scrollArea()?.nativeElement;
@@ -1197,6 +1336,85 @@ export class ItemPanel implements OnInit, OnChanges {
     if (this.busy() || (this.draft.acceptance_criteria?.length ?? 0) >= 50) return;
     this.draft.acceptance_criteria = [...(this.draft.acceptance_criteria ?? []), { text: "", completed: false }];
   }
+
+  private criteriaBody(entries: AcceptanceCriterion[]): string {
+    return JSON.stringify(entries.map(entry => ({ text: entry.text, completed: entry.completed,
+      ...(entry.checked_by ? { checked_by: entry.checked_by } : {}) })));
+  }
+
+  private parseCriteria(body: string): AcceptanceCriterion[] | undefined {
+    try {
+      const value: unknown = JSON.parse(body);
+      if (!Array.isArray(value) || value.length > 50 || !value.every(entry => entry && typeof entry.text === 'string' && entry.text.length <= 500 && typeof entry.completed === 'boolean')) return undefined;
+      return value.map(entry => ({ text: entry.text, completed: entry.completed,
+        ...(['user', 'codex'].includes(entry.checked_by) ? { checked_by: entry.checked_by } : {}) }));
+    } catch { return undefined; }
+  }
+
+  rememberCriteriaDraft(active: boolean): void {
+    if (!active) return;
+    this.criteriaDraftActive = true;
+    this.persistCriteriaDraft();
+  }
+
+  private persistCriteriaDraft(): void {
+    if (!this.criteriaDraftReady || !this.criteriaDraftActive || this.criteriaDraftConflict() || this.destroyed) return;
+    const body = this.criteriaBody(this.draft.acceptance_criteria ?? []);
+    if (body === this.lastCriteriaSnapshot) return;
+    const key = this.criteriaStorageKey();
+    this.lastCriteriaSnapshot = body;
+    void this.imageDrafts.save(key, { body, baseline: this.criteriaBaseline, pending: [] }).then(() => {
+      if (!this.destroyed && key === this.criteriaStorageKey() && this.lastCriteriaSnapshot === body) this.criteriaDraftError.set('');
+    }).catch(() => {
+      if (!this.destroyed && key === this.criteriaStorageKey() && this.lastCriteriaSnapshot === body) {
+        this.lastCriteriaSnapshot = '';
+        this.criteriaDraftError.set('Checklist image drafts could not be saved. Keep this page open until you save the checklist.');
+      }
+    });
+  }
+
+  restoreChecklistDraft(): void {
+    if (this.rewriteBlocked()) return;
+    const entries = this.criteriaDraftConflict();
+    if (!entries) return;
+    this.draft.acceptance_criteria = entries;
+    this.criteriaDraftConflict.set(undefined);
+    this.criteriaDraftActive = true;
+    this.lastCriteriaSnapshot = '';
+    this.persistCriteriaDraft();
+  }
+
+  private clearCriteriaSnapshots(): void {
+    this.criteriaDraftActive = false;
+    this.lastCriteriaSnapshot = '';
+    this.criteriaDraftConflict.set(undefined);
+    const project = this.item()?.project_id || this.projectId();
+    const item = this.item()?.id || '';
+    for (const key of [this.criteriaStorageKey(), ...Array.from({ length: 50 }, (_, index) => this.imageDrafts.key(project, item, `criterion:${index}`))]) {
+      void this.imageDrafts.save(key, undefined).catch(() => {});
+    }
+  }
+
+  discardChecklistDraft(): void {
+    if (this.rewriteBlocked()) return;
+    for (const field of this.imageFields()) if (field.draftKey().startsWith('criterion:')) field.discardDraft();
+    this.clearCriteriaSnapshots();
+    this.draft.acceptance_criteria = (this.item()?.acceptance_criteria ?? []).map(entry => ({ ...entry }));
+  }
+
+  private discardAllImageDrafts(): void {
+    for (const field of this.imageFields()) field.discardDraft();
+    this.clearCriteriaSnapshots();
+    this.hadNoteImageDraft = false;
+    this.noteImagePreviews.set([]);
+    this.noteImages()?.clear();
+    const key = this.noteImageStorageKey();
+    if (key) void this.imageDrafts.save(key, undefined).catch(() => {});
+  }
+
+  criteriaUploading(): boolean {
+    return !this.criteriaDraftReady || !!this.criteriaDraftConflict() || this.imageFields().some(field => field.draftKey().startsWith('criterion:') && (!field.draftReady() || !!field.pendingRestore() || field.reading() || field.uploading()));
+  }
   checkCriterion(index: number): void {
     const entry = this.draft.acceptance_criteria?.[index];
     if (!entry) return;
@@ -1205,7 +1423,23 @@ export class ItemPanel implements OnInit, OnChanges {
     void this.saveFields(["acceptance_criteria"]);
   }
   removeCriterion(index: number): void {
-    if (!this.busy()) { this.draft.acceptance_criteria = this.draft.acceptance_criteria?.filter((_, i) => i !== index); void this.saveFields(["acceptance_criteria"]); }
+    if (this.busy() || this.saving() || this.criteriaUploading()) return;
+    const entries = this.draft.acceptance_criteria ?? [];
+    const project = this.item()?.project_id || this.projectId();
+    const item = this.item()?.id || '';
+    const keys = entries.map((_entry, i) => this.imageDrafts.key(project, item, `criterion:${i}`));
+    const snapshots = keys.map(key => this.imageDrafts.peek(key));
+    this.imageFields().find(field => field.draftKey() === `criterion:${index}`)?.discardDraft();
+    const nextEntries = entries.filter((_, i) => i !== index);
+    const nextSnapshots = snapshots.filter((_, i) => i !== index);
+    keys.forEach((key, i) => {
+      const saved = nextSnapshots[i];
+      void this.imageDrafts.save(key, saved ? { ...saved, body: nextEntries[i].text } : undefined).catch(() => {});
+    });
+    this.draft.acceptance_criteria = nextEntries;
+    this.lastCriteriaSnapshot = '';
+    this.persistCriteriaDraft();
+    void this.saveFields(['acceptance_criteria']);
   }
   completedCriteria(): number {
     return this.draft.acceptance_criteria?.filter(entry => entry.completed).length ?? 0;
@@ -1244,7 +1478,7 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   private canFinish(): boolean {
     if (this.removed()) return false;
-    if (this.busy() || this.noteBusy() || this.fieldImagesPending()) return false;
+    if (this.busy() || this.noteBusy() || this.fieldImagesPending() || (this.item() && !this.noteImageDraftReady())) return false;
     if (this.editingNote() !== null) {
       this.validationError.set("Save or cancel your note edit before saving, archiving or deleting this story.");
       return false;
@@ -1319,11 +1553,13 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   async addNote(): Promise<void> {
     const item = this.item();
+    const imageDraftKey = this.noteImageStorageKey();
     if (
       !item || this.removed() ||
       this.noteBusy() || this.codexPanel()?.working() ||
       this.notesLoading() ||
       this.busy() ||
+      !this.noteImageDraftReady() ||
       this.noteImageReading() ||
       (!this.noteBody.trim() && !this.noteImagePreviews().length)
     )
@@ -1338,6 +1574,7 @@ export class ItemPanel implements OnInit, OnChanges {
         ? await this.repo.addNoteWithImages(item.id, this.noteBody, images)
         : await this.repo.addNote(item.id, this.noteBody);
       this.acknowledgeNote(note, startedAt);
+      if (imageDraftKey) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
       // A late response must not clear another story's composer.
       this.noteDrafts.set(item, '');
       if (this.item()?.id === item.id) {
@@ -1359,6 +1596,7 @@ export class ItemPanel implements OnInit, OnChanges {
     this.editedNoteRemoved.set(false);
   }
   cancelNoteEdit(): void {
+    for (const field of this.imageFields()) if (field.draftKey().startsWith('note-edit:')) field.discardDraft();
     if (this.editedNoteRemoved()) this.notes.update(notes => notes.filter(note => note.id !== this.editingNote()));
     this.editingNote.set(null);
     this.editedNoteRemoved.set(false);
@@ -1366,11 +1604,14 @@ export class ItemPanel implements OnInit, OnChanges {
   async saveNote(note: Note): Promise<void> {
     if (this.removed() || this.editedNoteRemoved() || note.author !== "user" || this.editingNote() !== note.id || this.noteBusy() || this.busy() || this.fieldImagesPending() || !this.editNoteBody.trim()) return;
     this.noteBusy.set(true);
+    const item = this.item()!;
+    const imageDraftKey = this.imageDrafts.key(item.project_id, item.id, `note-edit:${note.id}`);
     this.noteMutation++;
     const startedAt = this.noteEventSerial;
     this.notesError.set("");
     try {
       const saved = await this.repo.editNote(note.id, this.editNoteBody);
+      void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
       this.acknowledgeNote(saved, startedAt);
       if (!this.editedNoteRemoved()) this.editingNote.set(null);
     } catch (e) {
