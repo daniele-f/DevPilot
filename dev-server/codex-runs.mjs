@@ -419,7 +419,7 @@ export class CodexRuns {
         return { id: saved.id, created_at: saved.created_at, closed_at: saved.closed_at,
           messages: saved.messages.map(({ author, body, created_at }) => ({ author, body, created_at })) };
       }) : undefined;
-    const context = `Work on DP #${item.card_number} - ${item.title}.\n\nStory context (JSON):\n${JSON.stringify({ ...story, notes, history, discussion, brainstorm_threads })}\n\n${message ? `User follow-up:\n${message}` : 'Begin work on this story.'}`;
+    const context = `Work on #${item.card_number} - ${item.title}.\n\nStory context (JSON):\n${JSON.stringify({ ...story, notes, history, discussion, brainstorm_threads })}\n\n${message ? `User follow-up:\n${message}` : 'Begin work on this story.'}`;
     const turn = await rpc.request('turn/start', { threadId: run.threadId, cwd: run.cwd, input: [{ type: 'text', text: context }], outputSchema });
     if (run.done) return;
     this.confirmRecovery(run);

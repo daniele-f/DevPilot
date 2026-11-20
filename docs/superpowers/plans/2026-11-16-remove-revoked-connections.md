@@ -1,6 +1,6 @@
 # Permanently remove revoked connections
 
-**Goal:** Implement DP #10000060's approved permanent revocation, cleanup, token rejection, and empty-list copy.
+**Goal:** Implement #10000060's approved permanent revocation, cleanup, token rejection, and empty-list copy.
 
 **Architecture:** Keep the existing SQLite schema and foreign-key cascades. Delete connection rows on explicit revocation and OAuth refresh replay; add a numbered startup migration to delete historical revoked rows. Preserve active rows and permissions.
 

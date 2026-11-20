@@ -363,7 +363,7 @@
                       >{{item.type==='bug'?'⊗':item.type==='idea'?'✧':item.type==='feature'?'◇':'□'}}</span
                     >{{item.type}}</span
                   ><span class="item-code"
-                    >DP #{{item.card_number}}</span
+                    >#{{item.card_number}}</span
                   >
                 </div>
                 <h3>{{item.title}}</h3>
@@ -436,7 +436,7 @@
               @if (noteDrafts.get(item).trim()) { <span class="note-draft-badge"><dp-icon name="note" /> Note draft</span> }
               @if (codexWorking(item.id)) { <dp-codex-status-pill status="running" /> }
               @else if (codexWaiting(item.id)) { <span class="codex-work-indicator codex-work-waiting">Needs your attention</span> }
-              <small>{{item.type | titlecase}} @if(item.card_number){<span class="item-code"> · DP #{{item.card_number}}</span>}</small><dp-workflow-summary [item]="item" /></span
+              <small>{{item.type | titlecase}} @if(item.card_number){<span class="item-code"> · #{{item.card_number}}</span>}</small><dp-workflow-summary [item]="item" /></span
             ></button
           ><label class="status-select"
             ><span class="sr-only">Status for {{item.title}}</span

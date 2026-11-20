@@ -1,6 +1,6 @@
 # Note images implementation plan
 
-Goal: attach the three sidebar suggestions to DP #10000000 as Codex notes.
+Goal: attach the three sidebar suggestions to #10000000 as Codex notes.
 
 Use the existing local workspace and preserve its uncommitted changes. Store validated PNG/JPEG/WebP bytes in SQLite with a cascading note reference. Add optional images to the local add-note API and MCP tool. Keep note bodies compatible by appending image references; render only the protected internal image-reference syntax, leaving all other content plain text. This does not add production uploads or a user upload composer.
 

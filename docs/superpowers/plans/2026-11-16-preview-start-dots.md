@@ -1,6 +1,6 @@
 # Preview startup dots implementation plan
 
-**Goal:** Implement the approved DP #10000080 description and brainstorm decisions.
+**Goal:** Implement the approved #10000080 description and brainstorm decisions.
 
 **Architecture:** Keep request-pending state in CodexRunPanel and combine it with the server's starting status. Render three decorative animated dots beside an accessible status label. Preserve existing success and failure handling.
 

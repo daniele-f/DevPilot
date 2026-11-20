@@ -1,6 +1,6 @@
 # Custom confirmations implementation plan
 
-**Goal:** Replace the three browser confirmations using the approved DP #10000055 requirements.
+**Goal:** Replace the three browser confirmations using the approved #10000055 requirements.
 
 **Architecture:** A reusable Angular confirmation component uses existing modal styles and CDK focus capture. ItemPanel retains the pending action and rechecks busy guards before proceeding. Its underlying sheet is inert while the confirmation is open.
 
