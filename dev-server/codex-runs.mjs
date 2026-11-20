@@ -110,8 +110,14 @@ export class CodexRuns {
     this.db = db; this.workspace = workspace; this.command = command;
     this.previews = new CardPreviews({ db, ...previewOptions, onChange: (id, state) => {
       const item = db.prepare('select p.owner_id from items i join projects p on p.id=i.project_id where i.id=?').get(id);
-      if (item) this.note(item.owner_id, id, state.status === 'running' ? `Card preview ready: ${state.url}`
-        : state.status === 'failed' ? `Card preview stopped: ${state.error}` : 'Card preview stopped.');
+      if (item && ['starting', 'running', 'stopped', 'failed'].includes(state.status)) {
+        const message = state.status === 'starting' ? 'Starting a card preview.'
+          : state.status === 'running' ? `Card preview ready: ${state.url}`
+          : state.status === 'failed' ? `Card preview failed: ${state.error}` : 'Card preview stopped.';
+        this.workspace.asActor('codex', () => db.prepare(
+          "insert into item_activity(item_id,actor,kind,field,new_value) values(?,'codex','preview',?,?)"
+        ).run(id, state.status, JSON.stringify(message)), item.owner_id);
+      }
     } });
     // An API restart cannot keep a stdio connection or its pending approvals.
     for (const row of db.prepare("select r.*,p.owner_id from codex_runs r join projects p on p.id=r.project_id where r.status in ('starting','running','waiting')").all()) {
@@ -132,7 +138,6 @@ export class CodexRuns {
     if (action === 'start-preview') {
       if (card.status === 'merged') fail(409, 'This card workspace has already been merged.');
       this.worktrees.validate(card);
-      this.note(userId, itemId, `Starting a preview of ${card.branch}.`);
       await this.previews.start(itemId, card);
     } else if (action === 'stop-preview') await this.previews.stop(itemId);
     else fail(400, 'Unknown preview action.');
@@ -420,7 +425,7 @@ export class CodexRuns {
         return { id: saved.id, created_at: saved.created_at, closed_at: saved.closed_at,
           messages: saved.messages.map(({ author, body, created_at }) => ({ author, body, created_at })) };
       }) : undefined;
-    const context = `Work on DP #${item.card_number} - ${item.title}.\n\nStory context (JSON):\n${JSON.stringify({ ...story, notes, history, discussion, brainstorm_threads })}\n\n${message ? `User follow-up:\n${message}` : 'Begin work on this story.'}`;
+    const context = `Work on #${item.card_number} - ${item.title}.\n\nStory context (JSON):\n${JSON.stringify({ ...story, notes, history, discussion, brainstorm_threads })}\n\n${message ? `User follow-up:\n${message}` : 'Begin work on this story.'}`;
     const turn = await rpc.request('turn/start', { threadId: run.threadId, cwd: run.cwd, input: [{ type: 'text', text: imageContext(this.workspace, run.userId, run.cwd, context) }], outputSchema });
     if (run.done) return;
     this.confirmRecovery(run);

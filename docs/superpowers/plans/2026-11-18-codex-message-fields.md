@@ -8,7 +8,7 @@
 
 **Tech Stack:** Angular 21, TypeScript, existing browser-local draft storage.
 
-**Spec:** DP #10000127's current description and the approved proposal in its notes.
+**Spec:** #10000127's current description and the approved proposal in its notes.
 
 ## Global Constraints
 

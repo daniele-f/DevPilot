@@ -1,6 +1,6 @@
 # Auto-approve tool permissions
 
-DP #10000074 adds a persistent, off-by-default card toggle and a Tool permissions section with a matching navigation link in the improved Settings page. Show the selected project and keep the project switch scoped to it, following the page's AI connections pattern. Do not place the switch in the rename-project dialog. Naming is provisional: use “Auto-approve tool permissions”.
+#10000074 adds a persistent, off-by-default card toggle and a Tool permissions section with a matching navigation link in the improved Settings page. Show the selected project and keep the project switch scoped to it, following the page's AI connections pattern. Do not place the switch in the rename-project dialog. Naming is provisional: use “Auto-approve tool permissions”.
 
 Project auto-approval forces every existing and future card toggle on and disables editing it. Disabling the project setting restores each card's saved choice and unlocks its toggle. Keep these preferences in the local backend with ownership validation; changing settings must not require a configured code folder.
 

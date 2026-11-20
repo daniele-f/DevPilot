@@ -8,7 +8,7 @@
 
 **Tech Stack:** Node.js backend, SQLite, Angular/TypeScript.
 
-**Spec:** User-approved design in DP #10000124: explain the need, show Start brainstorming, retain the lane until approval, preserve ticket context, and keep ordinary replies and implementation approvals working.
+**Spec:** User-approved design in #10000124: explain the need, show Start brainstorming, retain the lane until approval, preserve ticket context, and keep ordinary replies and implementation approvals working.
 
 ## Global Constraints
 

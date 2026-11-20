@@ -6,7 +6,7 @@
 
 **Tech Stack:** Angular, TypeScript, Node HTTP API, SQLite, Supabase/Postgres.
 
-**Spec:** User-approved proposal on DP #10000066: archived stories only; irreversible confirmation; cancel preserves data; success closes the panel; remove notes, attachments, activity and Codex records; preserve archive/restore.
+**Spec:** User-approved proposal on #10000066: archived stories only; irreversible confirmation; cancel preserves data; success closes the panel; remove notes, attachments, activity and Codex records; preserve archive/restore.
 
 ## Constraints
 

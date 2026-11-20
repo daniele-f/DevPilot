@@ -33,6 +33,7 @@ import { SettingsPage, type SettingsSection } from "./ui/settings-page";
 import { WorkflowSummary } from "./ui/workflow-summary";
 import { PreviewBadge } from './ui/preview-badge';
 import { PreviewStatus } from './ui/preview-status';
+import { PreviewChecklist } from './ui/preview-checklist';
 import { CodexStatusPill } from './ui/codex-status-pill';
 import { PREVIEW_CONTEXT } from './core/preview-context';
 import { DETAILS_SEPARATOR, errorInfo } from './core/error-info';
@@ -54,6 +55,7 @@ import { Title } from '@angular/platform-browser';
     WorkflowSummary,
     PreviewBadge,
     PreviewStatus,
+    PreviewChecklist,
     CodexStatusPill,
   ],
   templateUrl: "./app.html",
@@ -114,6 +116,8 @@ export class App {
   }
   private readonly codex = inject(CODEX_RUNS, { optional: true });
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
+  readonly previewChecklistSidePanelOpen = computed(() =>
+    this.activityOpen() || (!!this.panel() && !this.itemPanel()?.fullscreen()));
   private readonly settingsPage = viewChild(SettingsPage);
   readonly codexRuns = signal<CodexOverview[]>([]);
   readonly codexSyncError = signal('');
@@ -604,7 +608,7 @@ export class App {
         this.attentionRequest.update(value => value + 1);
         return;
       }
-      if (current()) this.error.set(`Source story DP #${number} is unavailable or you do not have access to it.`);
+      if (current()) this.error.set(`Source story #${number} is unavailable or you do not have access to it.`);
     } catch (error) {
       if (current()) this.error.set(`The source story could not be opened: ${message(error)}`);
     }

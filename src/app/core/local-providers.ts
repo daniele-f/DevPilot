@@ -4,12 +4,16 @@ import { LocalApi, LocalAuth, LocalRepository } from "./local";
 import { AI_CONNECTIONS } from "./connections";
 import { LocalConnections } from "./local-connections";
 import { CODEX_RUNS, LocalCodexRuns } from './codex-runs';
-import { PREVIEW_CONTEXT, PREVIEW_STATUS, PreviewContext } from './preview-context';
+import { PREVIEW_CONTEXT, PREVIEW_STATUS, PREVIEW_CHECKLIST, PreviewContext } from './preview-context';
 import { effect, signal } from '@angular/core';
 export function localProviders() {
   const api = new LocalApi();
   const auth = new LocalAuth(api);
   return [
+    { provide: PREVIEW_CHECKLIST, useValue: {
+      read: () => api.call('/preview-checklist'),
+      update: (change: { index: number; completed: boolean; revision: string }) => api.call('/preview-checklist', 'PATCH', change),
+    } },
     { provide: PREVIEW_STATUS, useValue: () => api.call('/preview-status') },
     { provide: PREVIEW_CONTEXT, useFactory: () => {
       const context = signal<PreviewContext | null>(null);
