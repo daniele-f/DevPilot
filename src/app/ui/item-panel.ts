@@ -261,19 +261,35 @@ import { CodexRunPanel } from './codex-run-panel';
             <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes & activity. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
               <div class="acceptance-row">
-                <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="busy() || saving() || !!codexPanel()?.working()" />
+                <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="!editingCriteria() || rewriteBlocked()" />
                 <div class="criterion-editor">
+                  @if (editingCriteria()) {
                   <dp-card-image-field [projectId]="item()?.project_id || projectId()" [itemId]="item()?.id || ''"
-                    [draftKey]="'criterion:'+i" [context]="entry" [(body)]="entry.text" [maximum]="500" [disabled]="rewriteBlocked()" (settled)="saveFields(['acceptance_criteria'])" (draftActive)="rememberCriteriaDraft($event)">
+                    [draftKey]="'criterion:'+i" [context]="entry" [(body)]="entry.text" [maximum]="500" [disabled]="rewriteBlocked()" (draftActive)="rememberCriteriaDraft($event)">
                   <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
-                  <textarea dpRichMarkdown [richMarkdownKey]="entry" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpTextareaFit="0" dpQuickAccept (quickAccept)="item() ? saveFields(['acceptance_criteria']) : save()" [name]="'criterionText'+i" [(ngModel)]="entry.text" (blur)="saveFields(['acceptance_criteria'])" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
+                  <textarea dpRichMarkdown [richMarkdownKey]="entry" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpTextareaFit="0" dpQuickAccept (quickAccept)="saveCriteria()" [name]="'criterionText'+i" [(ngModel)]="entry.text" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
                   </dp-markdown-field>
                   </dp-card-image-field>
+                  } @else {
+                    <dp-note-content [body]="entry.text" />
+                  }
                 </div>
-                <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="busy() || saving() || !!codexPanel()?.working() || criteriaUploading()"><dp-icon name="close" /></button>
+                @if (editingCriteria()) {
+                <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="rewriteBlocked() || criteriaUploading()"><dp-icon name="close" /></button>
+                }
               </div>
             }
-            <button type="button" class="text-button add-criterion" (click)="addCriterion()" [disabled]="busy() || (draft.acceptance_criteria?.length || 0)>=50"><dp-icon name="plus" /> Add criterion</button>
+            @if (editingCriteria()) {
+              <button type="button" class="text-button add-criterion" (click)="addCriterion()" [disabled]="rewriteBlocked() || (draft.acceptance_criteria?.length || 0)>=50"><dp-icon name="plus" /> Add criterion</button>
+            }
+            <div class="editor-actions">
+              @if (editingCriteria()) {
+                <button type="button" class="text-button" (click)="cancelCriteriaEditing()" [disabled]="rewriteBlocked()">Cancel</button>
+                <button type="button" class="primary editor-save" (click)="saveCriteria()" [disabled]="rewriteBlocked() || criteriaUploading()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+              } @else {
+                <button type="button" class="secondary editor-save" (click)="editingCriteria.set(true)" [disabled]="rewriteBlocked()">Edit</button>
+              }
+            </div>
           </details>
           @if (error() || validationError()) {
             <dp-error-notice context="Story action failed." [error]="error() || validationError()" />
@@ -642,11 +658,12 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly saving = signal(false);
   readonly saveError = signal('');
   private retryFields: Array<keyof ItemDraft> = [];
-  async saveFields(fields: Array<keyof ItemDraft>): Promise<void> {
+  async saveFields(fields: Array<keyof ItemDraft>): Promise<boolean> {
     const item = this.item();
     const persist = this.persist();
-    if (!item || !persist || this.removed() || this.busy() || this.saving() || this.fieldImagesPending()) return;
-    if (this.saveError()) fields = [...new Set([...this.retryFields, ...fields])];
+    if (!item || !persist || this.removed() || this.busy() || this.saving() || this.fieldImagesPending()) return false;
+    // Checklist edits are committed only through their own Save action.
+    if (this.saveError()) fields = [...new Set([...this.retryFields.filter(key => key !== 'acceptance_criteria'), ...fields])];
     const value: ItemDraft = { ...item };
     for (const key of fields) Object.assign(value, { [key]: this.draft[key] });
     this.retryFields = fields;
@@ -666,11 +683,16 @@ export class ItemPanel implements OnInit, OnChanges {
         }
         void this.imageDrafts.save(criteriaManifestKey, undefined).catch(() => {});
       }
+      return true;
     }
-    catch (error) { this.saveError.set(message(error)); }
+    catch (error) { this.saveError.set(message(error)); return false; }
     finally { this.saving.set(false); }
   }
-  retrySave(): void { void this.saveFields(this.retryFields); }
+  retrySave(): void {
+    if (this.retryFields.includes('acceptance_criteria')) void this.saveCriteria();
+    else void this.saveFields(this.retryFields);
+  }
+  readonly editingCriteria = signal(false);
   readonly statusSelect = viewChild<ElementRef<HTMLSelectElement>>('statusSelect');
   private readonly headerTitle = viewChild<ElementRef<HTMLElement>>('headerTitle');
   private readonly changeDetector = inject(ChangeDetectorRef);
@@ -836,6 +858,7 @@ export class ItemPanel implements OnInit, OnChanges {
           if (this.criteriaBody(this.draft.acceptance_criteria ?? []) === this.criteriaBaseline &&
               (saved.baseline === this.criteriaBaseline || saved.body === this.criteriaBaseline)) {
             this.draft.acceptance_criteria = entries;
+    this.editingCriteria.set(true);
             this.criteriaDraftActive = true;
             this.lastCriteriaSnapshot = saved.body;
           } else this.criteriaDraftConflict.set(entries);
@@ -1160,6 +1183,7 @@ export class ItemPanel implements OnInit, OnChanges {
     }
   }
   ngOnInit(): void {
+    this.editingCriteria.set(false);
     const item = this.item();
     this.draft = item
       ? {
@@ -1333,7 +1357,7 @@ export class ItemPanel implements OnInit, OnChanges {
     else this.closed.emit();
   }
   addCriterion(): void {
-    if (this.busy() || (this.draft.acceptance_criteria?.length ?? 0) >= 50) return;
+    if (!this.editingCriteria() || this.rewriteBlocked() || (this.draft.acceptance_criteria?.length ?? 0) >= 50) return;
     this.draft.acceptance_criteria = [...(this.draft.acceptance_criteria ?? []), { text: "", completed: false }];
   }
 
@@ -1416,14 +1440,14 @@ export class ItemPanel implements OnInit, OnChanges {
     return !this.criteriaDraftReady || !!this.criteriaDraftConflict() || this.imageFields().some(field => field.draftKey().startsWith('criterion:') && (!field.draftReady() || !!field.pendingRestore() || field.reading() || field.uploading()));
   }
   checkCriterion(index: number): void {
+    if (!this.editingCriteria() || this.rewriteBlocked()) return;
     const entry = this.draft.acceptance_criteria?.[index];
     if (!entry) return;
     if (entry.completed) entry.checked_by = "user";
     else delete entry.checked_by;
-    void this.saveFields(["acceptance_criteria"]);
   }
   removeCriterion(index: number): void {
-    if (this.busy() || this.saving() || this.criteriaUploading()) return;
+    if (!this.editingCriteria() || this.rewriteBlocked() || this.criteriaUploading()) return;
     const entries = this.draft.acceptance_criteria ?? [];
     const project = this.item()?.project_id || this.projectId();
     const item = this.item()?.id || '';
@@ -1439,7 +1463,24 @@ export class ItemPanel implements OnInit, OnChanges {
     this.draft.acceptance_criteria = nextEntries;
     this.lastCriteriaSnapshot = '';
     this.persistCriteriaDraft();
-    void this.saveFields(['acceptance_criteria']);
+  }
+  cancelCriteriaEditing(): void {
+    if (this.rewriteBlocked()) return;
+    this.discardChecklistDraft();
+    const saved = JSON.parse(this.initial) as ItemDraft;
+    this.draft.acceptance_criteria = (saved.acceptance_criteria ?? []).map(entry => ({ ...entry }));
+    this.retryFields = this.retryFields.filter(key => key !== 'acceptance_criteria');
+    if (!this.retryFields.length) this.saveError.set('');
+    this.conflicts.update(fields => fields.filter(field => field !== 'acceptance criteria'));
+    this.editingCriteria.set(false);
+  }
+  async saveCriteria(): Promise<void> {
+    if (!this.editingCriteria() || this.rewriteBlocked() || this.criteriaUploading()) return;
+    if (!this.item()) {
+      this.editingCriteria.set(false);
+      return;
+    }
+    if (await this.saveFields(['acceptance_criteria'])) this.editingCriteria.set(false);
   }
   completedCriteria(): number {
     return this.draft.acceptance_criteria?.filter(entry => entry.completed).length ?? 0;
