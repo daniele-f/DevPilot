@@ -14,12 +14,12 @@ it('shows safe inline titles only for matching note references and refreshes the
   references.items.set([target]);
   fixture.detectChanges();
   expect(element.querySelectorAll('.card-reference-title')).toHaveLength(1);
-  expect(element.querySelector('.card-reference-title')?.textContent).toBe(' - Fix <script> & markup');
+  expect(element.querySelector('.card-reference-title')?.textContent).toBe('Fix <script> & markup');
   expect(element.querySelector('script, code .card-reference-title, a .card-reference-title')).toBeNull();
   expect(fixture.componentInstance.body()).toBe(body);
   references.items.set([{ ...target, title: 'Renamed story' }]);
   fixture.detectChanges();
-  expect(element.querySelector('.card-reference-title')?.textContent).toBe(' - Renamed story');
+  expect(element.querySelector('.card-reference-title')?.textContent).toBe('Renamed story');
   references.items.set([]);
   fixture.detectChanges();
   expect(element.querySelector('.card-reference-title')).toBeNull();

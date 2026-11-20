@@ -71,3 +71,11 @@ Shared-mode verification: production build/separation, app/spec TypeScript check
 - [x] Update frontend regression specs without executing frontend suites; run build/static checks and obtain focused review.
 
 Bidirectional-mode/hint verification: production build/separation, app/spec TypeScript checks, and diff checks passed. Initial bundle 764.51 kB exceeds the 650 kB warning budget. Focused static review found no substantive issues. Frontend specs were type-checked, not executed. User checks: start a side-panel A -> B -> C chain, switch both modes repeatedly, verify drafts survive, then return using Back/X/outside clicks. Inspect the hyphen and hint badge in saved notes and confirm hints disappear while editing.
+
+## Editable cursor and hint separator follow-up
+
+- [x] Override reference pointer styling within editable content with the text cursor; native fields retain their normal cursor and preview handling remains unchanged.
+- [x] Render title-only hint text, retaining badge styling and display-only behavior; update existing serialization expectations.
+- [x] Verify production build, application/spec TypeScript, and whitespace checks. Frontend cursor/preview and saved-note visual checks remain with the user.
+
+Verification passed: production build/separation, app/spec TypeScript, and git diff --check. Existing bundle warning: 764.66 kB against 650 kB. Frontend suites were not run. User check: hover references in native inputs and rich editors, confirm text cursor and preview; check title-only badges in saved notes and no hints while editing.

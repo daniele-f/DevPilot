@@ -205,7 +205,7 @@ export class CardReferences {
         if (title) {
           const hint = this.document.createElement('span');
           hint.className = 'card-reference-title';
-          hint.textContent = ` - ${title}`;
+          hint.textContent = title;
           fragment.append(hint);
         }
       }
