@@ -1,14 +1,18 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { PREVIEW_CONTEXT } from './preview-context';
+import { PreviewPreferences } from './preview-preferences';
 
 const STORAGE_KEY = 'devpilot-timeline-preferences';
 
-/** Browser-local display choices shared by every story panel. */
+/** Display choices shared by every story panel; previews persist order on the host. */
 @Injectable({ providedIn: 'root' })
 export class TimelinePreferences {
+  private readonly preview = inject(PREVIEW_CONTEXT);
+  private readonly preferences = inject(PreviewPreferences);
   private readonly order = signal(false);
   private readonly activities = signal(true);
   private readonly notes = signal(true);
-  readonly newestFirst = this.order.asReadonly();
+  readonly newestFirst = computed(() => this.preview() ? this.preferences.newestFirst() : this.order());
   readonly showActivities = this.activities.asReadonly();
   readonly showNotes = this.notes.asReadonly();
 
@@ -24,6 +28,10 @@ export class TimelinePreferences {
   }
 
   toggleOrder(): void {
+    if (this.preview()) {
+      this.preferences.set('newestFirst', !this.newestFirst());
+      return;
+    }
     this.order.update(value => !value);
     this.save();
   }

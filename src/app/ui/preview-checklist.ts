@@ -2,6 +2,7 @@ import { CardText } from './card-references';
 import { Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { PREVIEW_CHECKLIST, PREVIEW_CONTEXT, PreviewChecklistValue } from '../core/preview-context';
 import { Icon } from './icon';
+import { PreviewPreferences } from '../core/preview-preferences';
 
 @Component({
   selector: 'dp-preview-checklist',
@@ -11,7 +12,7 @@ import { Icon } from './icon';
       <section #panel popover="manual" class="checklist" [class.on-left]="atLeft()" [class.minimized]="minimized()"
         [attr.aria-label]="'Acceptance checklist for preview #' + preview.cardNumber">
         <header>
-          <button type="button" class="heading" (click)="minimized.set(!minimized())"
+          <button type="button" class="heading" (click)="toggleMinimized()"
             [attr.aria-expanded]="!minimized()" aria-controls="preview-checklist-body"
             [attr.title]="minimized() ? 'Restore checklist' : 'Minimize checklist'">
             Acceptance <span>{{completed()}}/{{value()?.criteria?.length ?? 0}}</span>
@@ -23,7 +24,7 @@ import { Icon } from './icon';
             <dp-icon [name]="atLeft() ? 'dock-right' : 'dock-left'" />
           </button>
           }
-          <button type="button" class="icon-button" (click)="minimized.set(!minimized())"
+          <button type="button" class="icon-button" (click)="toggleMinimized()"
             [attr.aria-label]="minimized() ? 'Restore checklist' : 'Minimize checklist'"
             [attr.title]="minimized() ? 'Restore checklist' : 'Minimize checklist'">
             <dp-icon [name]="minimized() ? 'plus' : 'minimise'" [class.lowered]="!minimized()" />
@@ -91,10 +92,11 @@ export class PreviewChecklist {
   readonly context = inject(PREVIEW_CONTEXT);
   private readonly api = inject(PREVIEW_CHECKLIST);
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
-  readonly left = signal(false);
+  private readonly preferences = inject(PreviewPreferences);
+  readonly left = this.preferences.checklistLeft.asReadonly();
   readonly sidePanelOpen = input(false);
   readonly atLeft = computed(() => this.sidePanelOpen() || this.left());
-  readonly minimized = signal(false);
+  readonly minimized = this.preferences.checklistMinimized.asReadonly();
   readonly saving = signal(false);
   readonly value = signal<PreviewChecklistValue | null>(null);
   readonly loadError = signal('');
@@ -103,7 +105,11 @@ export class PreviewChecklist {
   private version = 0;
 
   switchSide(): void {
-    if (!this.sidePanelOpen()) this.left.update(left => !left);
+    if (!this.sidePanelOpen()) this.preferences.set('checklistLeft', !this.left());
+  }
+
+  toggleMinimized(): void {
+    this.preferences.set('checklistMinimized', !this.minimized());
   }
 
   constructor() {

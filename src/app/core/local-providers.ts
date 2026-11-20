@@ -6,10 +6,15 @@ import { LocalConnections } from "./local-connections";
 import { CODEX_RUNS, LocalCodexRuns } from './codex-runs';
 import { PREVIEW_CONTEXT, PREVIEW_STATUS, PREVIEW_CHECKLIST, PreviewContext } from './preview-context';
 import { effect, signal } from '@angular/core';
+import { PREVIEW_PREFERENCES, PreviewDisplayPreferences } from './preview-preferences';
 export function localProviders() {
   const api = new LocalApi();
   const auth = new LocalAuth(api);
   return [
+    { provide: PREVIEW_PREFERENCES, useValue: {
+      read: () => api.call('/preview-preferences'),
+      update: (change: Partial<PreviewDisplayPreferences>) => api.call('/preview-preferences', 'PATCH', change),
+    } },
     { provide: PREVIEW_CHECKLIST, useValue: {
       read: () => api.call('/preview-checklist'),
       update: (change: { index: number; completed: boolean; revision: string }) => api.call('/preview-checklist', 'PATCH', change),
