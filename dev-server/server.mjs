@@ -322,6 +322,8 @@ export async function startLocalServer({
           else if (method === 'POST') result = workspace.recordStoryView(userId, match[1], (await body(request)).item_id);
           else fail(404, 'Route not found.');
         }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/images$/)) && method === 'POST')
+          result = workspace.uploadImages(userId, match[1], await body(request, 22000000));
         else if (path === "/api/projects" && method === "GET")
           result = workspace.projects(userId);
         else if (path === "/api/projects" && method === "POST")

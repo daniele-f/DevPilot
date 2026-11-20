@@ -36,6 +36,8 @@ import { TextareaFit } from "./textarea-fit";
 import { CardScrollState } from './card-scroll-state';
 import { NoteContent } from "./note-content";
 import { NoteAttachments, ImagePreview } from './note-attachments';
+import { CardImageField } from './card-image-field';
+import { CardImageUploads } from '../core/card-image-uploads';
 import { MarkdownField } from './markdown-field';
 import { RichMarkdownEditor } from './rich-markdown-editor';
 import {
@@ -58,7 +60,7 @@ import { storyTimeline, activityAuthor, activityAction } from "../core/activity"
 import { CodexRunPanel } from './codex-run-panel';
 @Component({
   selector: "dp-item-panel",
-  imports: [CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, MarkdownField, RichMarkdownEditor, CodexRunPanel],
+  imports: [CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
   template: `
     @if (missingTitle()) {
       <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description" [creating]="!item()"
@@ -197,12 +199,14 @@ import { CodexRunPanel } from './codex-run-panel';
           </div>
           <div class="description-editor">
           <label class="description-label" for="item-description">Description <span class="muted">optional</span></label>
+          <dp-card-image-field [projectId]="item()?.project_id || projectId()" [itemId]="item()?.id || ''"
+            [context]="item()?.id || 'new-description'" [(body)]="draft.description" [maximum]="20000" [disabled]="rewriteBlocked()">
           <dp-markdown-field label="Description">
           <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description" [confirmedText]="confirmedAiDescription()"
             [generateTitle]="!draft.title.trim()" (acceptedTitle)="acceptGeneratedTitle($event)"
             [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="acceptDescriptionRewrite($event)"><span class="quick-accept-field"><textarea dpTextareaFit
               #descriptionFit="textareaFit" [collapseAfter]="item() ? 8 : 0" [collapseKey]="item()?.id ?? null"
-              dpRichMarkdown [richMarkdownKey]="item()?.id ?? 'new'"
+              dpRichMarkdown [richMarkdownKey]="item()?.id ?? 'new'" [richMarkdownImageAttachments]="!!repo.uploadCardImages"
               [class.description-with-toggle]="descriptionFit.collapsible()"
               [class.description-collapsed]="descriptionFit.collapsible() && !descriptionFit.expanded()"
               [attr.cdkFocusInitial]="!item() ? '' : null"
@@ -223,10 +227,11 @@ import { CodexRunPanel } from './codex-run-panel';
             </button>
           }
           </dp-markdown-field>
+          </dp-card-image-field>
           @if (item()) {
             @if (draft.description !== item()?.description) {
               <div class="editor-actions description-actions">
-                <button type="button" class="primary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+                <button type="button" class="primary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving() || fieldImagesPending()">{{ saving() ? 'Saving…' : 'Save' }}</button>
               </div>
             }
           }
@@ -248,9 +253,12 @@ import { CodexRunPanel } from './codex-run-panel';
               <div class="acceptance-row">
                 <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="busy() || saving() || !!codexPanel()?.working()" />
                 <div class="criterion-editor">
+                  <dp-card-image-field [projectId]="item()?.project_id || projectId()" [itemId]="item()?.id || ''"
+                    [context]="entry" [(body)]="entry.text" [maximum]="500" [disabled]="rewriteBlocked()" (settled)="saveFields(['acceptance_criteria'])">
                   <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
-                  <textarea dpRichMarkdown [richMarkdownKey]="entry" dpTextareaFit="0" dpQuickAccept (quickAccept)="item() ? saveFields(['acceptance_criteria']) : save()" [name]="'criterionText'+i" [(ngModel)]="entry.text" (blur)="saveFields(['acceptance_criteria'])" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
+                  <textarea dpRichMarkdown [richMarkdownKey]="entry" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpTextareaFit="0" dpQuickAccept (quickAccept)="item() ? saveFields(['acceptance_criteria']) : save()" [name]="'criterionText'+i" [(ngModel)]="entry.text" (blur)="saveFields(['acceptance_criteria'])" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
                   </dp-markdown-field>
+                  </dp-card-image-field>
                 </div>
                 <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="busy() || saving() || !!codexPanel()?.working()"><dp-icon name="close" /></button>
               </div>
@@ -333,14 +341,17 @@ import { CodexRunPanel } from './codex-run-panel';
                 @if (editingNote() === note.id) {
                   <form class="note-edit-form" dpQuickAccept (ngSubmit)="saveNote(note)">
                     <label class="sr-only" [for]="'edit-note-' + note.id">Edit your note</label>
+                    <dp-card-image-field [projectId]="current.project_id" [itemId]="current.id" [context]="note.id"
+                      [(body)]="editNoteBody" [disabled]="rewriteBlocked() || noteBusy() || editedNoteRemoved()">
                     <dp-markdown-field label="Edit note">
                     <dp-rewrite-text [projectId]="current.project_id" [context]="note.id" field="note" label="note" [text]="editNoteBody"
                       [disabled]="rewriteBlocked() || noteBusy() || editedNoteRemoved()" (panelWheel)="onScrollWheel($event, true)" (accepted)="editNoteBody = $event">
-                      <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="note.id" dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
+                      <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="note.id" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
                     </dp-rewrite-text>
                     </dp-markdown-field>
+                    </dp-card-image-field>
                     <div class="editor-actions">
-                      <button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || !editNoteBody.trim()">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
+                      <button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || fieldImagesPending() || !editNoteBody.trim()">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
                       <button class="text-button" type="button" (click)="cancelNoteEdit()" [disabled]="noteBusy() || !!codexPanel()?.working()">Cancel</button>
                     </div>
                   </form>
@@ -459,7 +470,7 @@ import { CodexRunPanel } from './codex-run-panel';
             type="button"
             class="text-button muted"
             (click)="archive()"
-            [disabled]="busy() || noteBusy()"
+            [disabled]="busy() || noteBusy() || fieldImagesPending()"
           >
             <dp-icon name="archive" />
             {{ current.archived_at ? "Restore story" : "Archive story" }}
@@ -584,7 +595,7 @@ export class ItemPanel implements OnInit, OnChanges {
   async saveFields(fields: Array<keyof ItemDraft>): Promise<void> {
     const item = this.item();
     const persist = this.persist();
-    if (!item || !persist || this.removed() || this.busy() || this.saving()) return;
+    if (!item || !persist || this.removed() || this.busy() || this.saving() || this.fieldImagesPending()) return;
     if (this.saveError()) fields = [...new Set([...this.retryFields, ...fields])];
     const value: ItemDraft = { ...item };
     for (const key of fields) Object.assign(value, { [key]: this.draft[key] });
@@ -629,12 +640,27 @@ export class ItemPanel implements OnInit, OnChanges {
     try { select.showPicker?.(); } catch { /* The browser may restrict native pickers. */ }
   }
   async requestWork(mode?: 'implementation' | 'brainstorm'): Promise<void> {
-    if (this.noteImageReading() || this.noteImagePreviews().length) {
-      this.notesError.set('Post your image attachments as a note, or remove them before starting Codex.');
-      return;
-    }
     const panel = this.codexPanel();
-    if (!panel || this.codexBlocked()) return;
+    const item = this.item();
+    if (!panel || !item || this.codexBlocked() || this.noteImageReading()) return;
+    if (this.noteImagePreviews().length) {
+      if (!this.repo.uploadCardImages) return;
+      const body = this.noteBody;
+      this.noteBusy.set(true);
+      this.notesError.set('');
+      try {
+        const images = await this.repo.uploadCardImages(item.project_id, item.id, this.noteImagePreviews().map(image => image.upload));
+        const value = [body.trimEnd(), ...images.map(image => `![${image.name.replace(/[\\\[\]\r\n]/g, ' ')}](${image.url})`)].filter(Boolean).join('\n\n');
+        if (value.length > 10000) throw new Error('The message and image references must fit within 10,000 characters. Shorten it and retry.');
+        if (this.item()?.id !== item.id) return;
+        this.noteBody = value;
+        this.noteImagePreviews.set([]);
+        this.noteImages()?.clear();
+      } catch (error) {
+        this.notesError.set(message(error));
+        return;
+      } finally { this.noteBusy.set(false); }
+    }
     if (await panel.start(this.noteBody, mode)) { this.noteBody = ''; void this.loadNotes(true); }
   }
   readonly archived = output<void>();
@@ -643,6 +669,8 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly types = TYPES;
   readonly priorities = PRIORITIES;
   readonly repo = inject(REPOSITORY);
+  readonly fieldUploads = inject(CardImageUploads);
+  fieldImagesPending(): boolean { return this.fieldUploads.busy(this.item()?.project_id || this.projectId(), this.item()?.id || ''); }
   private readonly injector = inject(Injector);
   readonly editingTitle = signal(false);
   readonly headerTitleVisible = signal(false);
@@ -711,7 +739,7 @@ export class ItemPanel implements OnInit, OnChanges {
   private noteVersions = new Map<string, number>();
   private lastNoteDelivery = 0;
   codexBlocked(): boolean {
-    return this.busy() || this.saving() || this.noteBusy() || this.removed() || this.editingNote() !== null || this.initial !== JSON.stringify(this.draft);
+    return this.fieldImagesPending() || this.busy() || this.saving() || this.noteBusy() || this.removed() || this.editingNote() !== null || this.initial !== JSON.stringify(this.draft);
   }
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -1137,7 +1165,7 @@ export class ItemPanel implements OnInit, OnChanges {
       this.cancelTitleEditing(event);
     } else if (this.editingNote()) {
       const original = this.notes().find(note => note.id === this.editingNote());
-      if (this.editNoteBody !== original?.body) {
+      if (this.editNoteBody !== original?.body || this.fieldImagesPending()) {
         this.confirmation.set({ message: 'Discard your unsaved note edit?', action: 'note', note: document.activeElement?.closest('.note') });
         return;
       }
@@ -1154,7 +1182,7 @@ export class ItemPanel implements OnInit, OnChanges {
   requestClose(action: 'close' | 'tool-permissions' = 'close'): void {
     if (this.confirmation()) return;
     if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
-    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length) {
+    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length || this.fieldImagesPending()) {
       this.confirmation.set({ message: 'Discard your unsaved changes?', action });
       return;
     }
@@ -1212,7 +1240,7 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   private canFinish(): boolean {
     if (this.removed()) return false;
-    if (this.busy() || this.noteBusy()) return false;
+    if (this.busy() || this.noteBusy() || this.fieldImagesPending()) return false;
     if (this.editingNote() !== null) {
       this.validationError.set("Save or cancel your note edit before saving, archiving or deleting this story.");
       return false;
@@ -1332,7 +1360,7 @@ export class ItemPanel implements OnInit, OnChanges {
     this.editedNoteRemoved.set(false);
   }
   async saveNote(note: Note): Promise<void> {
-    if (this.removed() || this.editedNoteRemoved() || note.author !== "user" || this.editingNote() !== note.id || this.noteBusy() || this.busy() || !this.editNoteBody.trim()) return;
+    if (this.removed() || this.editedNoteRemoved() || note.author !== "user" || this.editingNote() !== note.id || this.noteBusy() || this.busy() || this.fieldImagesPending() || !this.editNoteBody.trim()) return;
     this.noteBusy.set(true);
     this.noteMutation++;
     const startedAt = this.noteEventSerial;

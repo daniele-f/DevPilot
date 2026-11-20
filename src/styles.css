@@ -1675,9 +1675,14 @@
   .note-composer { position: relative; width: 100%; }
   dp-markdown-field .description-toggle { display: none; }
   .rich-markdown-container { width: 100%; min-width: 0; }
+  /* Attachment thumbnails live in the shared row below these fields. Keep
+     Markdown image nodes in the document without duplicating their display. */
+  .field-image-previews-enabled .rich-markdown-input img { display: none; }
   .note-image-drop-ready { position: relative; outline: 2px dashed var(--accent); outline-offset: 3px; border-radius: 8px; }
   .rich-markdown-container.note-image-drop-ready::after { content: 'Drop images here'; position: absolute; right: 12px; top: 8px; padding: 4px 8px; border-radius: 5px; background: var(--accent); color: var(--panel); font-size: 12px; font-weight: 600; pointer-events: none; }
   .note-image-drop-active { outline-style: solid; animation: note-image-drop-glow .8s ease-in-out infinite alternate; }
+  .note-image-drop-active .rich-markdown-input { caret-color: transparent; }
+  .note-image-drop-active .ProseMirror-gapcursor { display: none; }
   @keyframes note-image-drop-glow {
     from { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent), 0 0 12px color-mix(in srgb, var(--accent) 20%, transparent); }
     to { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 32%, transparent), 0 0 24px color-mix(in srgb, var(--accent) 45%, transparent); }

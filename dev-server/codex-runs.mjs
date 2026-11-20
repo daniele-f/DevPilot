@@ -8,6 +8,7 @@ import { fail, text } from './workspace.mjs';
 import { CardWorktrees } from './card-worktrees.mjs';
 import { CardPreviews } from './card-previews.mjs';
 import { commandBlock } from './command-notes.mjs';
+import { imageContext } from './codex-images.mjs';
 
 // Only plain command requests can reuse a grant. Unknown permission context
 // fails closed, including new fields introduced by future App Server versions.
@@ -420,7 +421,7 @@ export class CodexRuns {
           messages: saved.messages.map(({ author, body, created_at }) => ({ author, body, created_at })) };
       }) : undefined;
     const context = `Work on DP #${item.card_number} - ${item.title}.\n\nStory context (JSON):\n${JSON.stringify({ ...story, notes, history, discussion, brainstorm_threads })}\n\n${message ? `User follow-up:\n${message}` : 'Begin work on this story.'}`;
-    const turn = await rpc.request('turn/start', { threadId: run.threadId, cwd: run.cwd, input: [{ type: 'text', text: context }], outputSchema });
+    const turn = await rpc.request('turn/start', { threadId: run.threadId, cwd: run.cwd, input: [{ type: 'text', text: imageContext(this.workspace, run.userId, run.cwd, context) }], outputSchema });
     if (run.done) return;
     this.confirmRecovery(run);
     run.turnId = turn.turn.id;
@@ -594,6 +595,10 @@ export class CodexRuns {
     if (pending.kind === 'approval' && value.decision === 'acceptRemembered') {
       this.db.prepare('insert into codex_command_approvals(user_id,project_id,cwd,command,created_at) values(?,?,?,?,?) on conflict do nothing')
         .run(userId, run.projectId, pending.params.cwd, pending.params.command, new Date().toISOString());
+    }
+    if (pending.kind !== 'approval') {
+      for (const answer of Object.values(result.answers))
+        answer.answers = answer.answers.map(answer => imageContext(this.workspace, userId, run.cwd, answer));
     }
     run.rpc.send({ id: pending.id, result });
     run.pending = run.pending.filter(request => request.id !== pending.id);

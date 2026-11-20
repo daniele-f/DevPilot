@@ -29,7 +29,7 @@ export interface ImagePreview {
                 </button>
               </div>
               <span>{{ image.upload.name }}</span>
-              <span class="muted">{{ formatSize(image.size) }}</span>
+              @if (image.size > 0) { <span class="muted">{{ formatSize(image.size) }}</span> }
             </li>
           }
         </ul>
@@ -40,7 +40,7 @@ export interface ImagePreview {
           (click)="files.click()"><dp-icon name="paperclip" /></button>
       </div>
     </div>
-    @if (reading()) { <p role="status">Reading images?</p> }
+    @if (reading()) { <p role="status">Reading images…</p> }
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
   `,
   styles: `
@@ -127,7 +127,7 @@ export class NoteAttachments {
     if (this.disabled() || this.reading() || !files.length) return;
     this.error.set('');
     if (this.images().length + files.length > 3) {
-      this.error.set('Use up to three images per note. Remove an image before adding more.');
+      this.error.set('Use up to three images per field. Remove an image before adding more.');
       return;
     }
     if (files.some(file => !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !file.size || file.size > 5242880)) {

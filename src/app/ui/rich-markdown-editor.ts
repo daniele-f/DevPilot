@@ -1,6 +1,6 @@
 import { afterEveryRender, DestroyRef, Directive, ElementRef, inject, input, NgZone, output } from '@angular/core';
 import { Editor, Extension } from '@tiptap/core';
-import { Plugin } from '@tiptap/pm/state';
+import { Plugin, TextSelection } from '@tiptap/pm/state';
 import { MARKDOWN_RICH_MODE } from './markdown-mode';
 import { richMarkdownExtensions } from './rich-markdown';
 
@@ -65,7 +65,7 @@ export class RichMarkdownEditor {
     // Prevent a file dropped elsewhere in this page from navigating away.
     if (event.type === 'dragover') {
       event.preventDefault();
-      event.dataTransfer.dropEffect = overInput ? 'copy' : 'none';
+      event.dataTransfer.dropEffect = this.enabledDropTarget(event.target) ? 'copy' : 'none';
     }
     clearTimeout(this.dragResetTimer);
     this.dragResetTimer = setTimeout(this.resetImageDrop, 1500);
@@ -78,13 +78,16 @@ export class RichMarkdownEditor {
   };
 
   private readonly finishImageDrag = (event: DragEvent): void => {
-    const target = event.target;
-    const overInput = target instanceof Node && (this.container?.contains(target) || target === this.source);
-    // Disabled ProseMirror views skip their drop handler, so protect them here
-    // while allowing enabled inputs to reach the attachment handler normally.
-    if (this.imageAttachments() && event.dataTransfer?.files.length && (!overInput || this.source.disabled)) event.preventDefault();
+    // Every editor observes the document. Recognize all enabled image inputs,
+    // so one field cannot swallow a different field's ProseMirror drop event.
+    if (this.imageAttachments() && event.dataTransfer?.files.length && !this.enabledDropTarget(event.target)) event.preventDefault();
     this.resetImageDrop();
   };
+
+  private enabledDropTarget(target: EventTarget | null): Element | null {
+    const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+    return element?.closest('.image-attachment-target') ?? null;
+  }
 
   private readonly resetImageDrop = (): void => {
     clearTimeout(this.dragResetTimer);
@@ -119,6 +122,9 @@ export class RichMarkdownEditor {
       this.lastContext = this.contextKey();
     }
     const rich = this.richMode();
+    const canAttach = this.imageAttachments() && !this.source.disabled;
+    this.source.classList.toggle('image-attachment-target', canAttach && !rich);
+    this.container.classList.toggle('image-attachment-target', canAttach && rich);
     if (rich && (!this.editor || this.lastSource !== this.source.value)) {
       // Recreate on external changes (rewrite, draft restore, another story,
       // successful submission), so undo cannot restore a different document.
@@ -228,13 +234,37 @@ export class RichMarkdownEditor {
           return true;
         },
         clipboardTextSerializer: slice => thisEditor.markdown!.serialize({ type: 'doc', content: slice.content.toJSON() }),
-        handleDrop: (_view, event) => {
+        handleDrop: (view, event, _slice, moved) => {
           if (this.imageAttachments() && event.dataTransfer?.files.length) {
             event.preventDefault();
             this.zone.run(() => this.imageDrop.emit(event));
             return true;
           }
-          if (event.dataTransfer?.files.length || event.dataTransfer?.getData('text/html')) {
+          if (event.dataTransfer?.files.length) {
+            event.preventDefault();
+            return true;
+          }
+          // ProseMirror already knows how to move this editor's own selection
+          // without duplicating it or deleting the wrong range.
+          if (moved) return false;
+          const text = event.dataTransfer?.getData('text/plain');
+          if (text) {
+            event.preventDefault();
+            const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+            if (position === undefined || this.source.disabled) return true;
+            const target = view.state.doc.resolve(position);
+            if (target.parent.type.spec.code || target.marks().some(mark => mark.type.spec.code)) {
+              const transaction = view.state.tr.insertText(text, position, position);
+              transaction.setSelection(TextSelection.near(transaction.doc.resolve(position + text.length)));
+              view.dispatch(transaction.scrollIntoView().setMeta('uiEvent', 'drop'));
+            } else {
+              // Match paste: accept Markdown/plain text, never clipboard HTML.
+              thisEditor.commands.insertContentAt(position, text, { contentType: 'markdown' });
+            }
+            thisEditor.commands.focus();
+            return true;
+          }
+          if (event.dataTransfer?.getData('text/html')) {
             event.preventDefault();
             return true;
           }

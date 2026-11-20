@@ -8,6 +8,7 @@ import { DatePipe } from '@angular/common';
 import { NoteContent } from './note-content';
 import { BrainstormThread } from '../core/codex-runs';
 import { NoteDrafts } from '../core/note-drafts';
+import { CardImageUploads } from '../core/card-image-uploads';
 import { CodexMessageField } from './codex-message-field';
 
 @Component({
@@ -147,7 +148,7 @@ import { CodexMessageField } from './codex-message-field';
                 </div>
               }
             </div>
-            <dp-codex-message-field [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
+            <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
               fieldId="codex-followup" label="Reply to Codex" [rows]="3" [(text)]="followup"
               [disabled]="working()" [placeholder]="replyPlaceholder()" (confirm)="followup.trim() && start()" />
             @if (item().status === 'done' && followup.length > 0) {
@@ -188,7 +189,7 @@ import { CodexMessageField } from './codex-message-field';
               <h4>Codex needs your input</h4>
               @for (question of request.params.questions || []; track question.id) {
                 <label [for]="'codex-answer-' + answerKey(request, question.id)">{{question.question}}</label>
-                <dp-codex-message-field [projectId]="item().project_id" [context]="drafts.context(item(), answerPurpose(request, question.id))"
+                <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), answerPurpose(request, question.id))"
                   [fieldId]="'codex-answer-' + answerKey(request, question.id)" [label]="question.question"
                   [text]="answer(request, question.id)" (textChange)="setAnswer(request, question.id, $event)"
                   [disabled]="working()" (confirm)="!working() && canAnswer(request) && respond(request)" />
@@ -205,7 +206,7 @@ import { CodexMessageField } from './codex-message-field';
         } @else if (!composer() && (run()?.status !== 'needs_input' || run()?.brainstorm_finished)) {
           @if (run() && run()?.status !== 'needs_input') {
             <label for="codex-general-followup">Follow-up for Codex <span class="muted">optional</span></label>
-            <dp-codex-message-field [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
+            <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
               fieldId="codex-general-followup" label="Follow-up for Codex" [(text)]="followup"
               [disabled]="working()" placeholder="Answer its question or describe the next change" (confirm)="start()" />
           }
@@ -290,7 +291,7 @@ export class CodexRunPanel implements OnChanges {
   readonly configured = signal(false);
   readonly error = signal('');
   readonly active = computed(() => ['starting', 'running', 'waiting'].includes(this.run()?.status ?? ''));
-  readonly canStart = computed(() => !!this.client && this.loaded() && this.configured() && !this.blocked() && !this.active() && !this.working() && !this.item().archived_at && this.item().status !== 'done');
+  readonly canStart = computed(() => !!this.client && this.loaded() && this.configured() && !this.imagePending() && !this.blocked() && !this.active() && !this.working() && !this.item().archived_at && this.item().status !== 'done');
   readonly attentionHeading = computed(() => this.run()?.attention?.kind === 'proposal' ? 'Review the proposal'
     : this.run()?.attention?.kind === 'action_required' ? 'Your action is needed' : 'Your reply is needed');
   readonly replyPlaceholder = computed(() => this.run()?.attention?.kind === 'proposal' ? 'Describe changes or add context to your approval'
@@ -310,6 +311,8 @@ export class CodexRunPanel implements OnChanges {
     return run ? { starting: 'Codex starting…', running: 'Codex working', waiting: 'Waiting for you', review: 'Ready for Review', needs_input: 'Waiting for you', failed: 'Codex failed', interrupted: 'Codex stopped' }[run.status] : '';
   });
   readonly drafts = inject(NoteDrafts);
+  readonly fieldUploads = inject(CardImageUploads);
+  imagePending(): boolean { return this.fieldUploads.busy(this.item().project_id, this.item().id); }
   readonly followupPurpose = computed(() => this.run()?.status === 'needs_input' && !this.run()?.brainstorm_finished
     ? 'codex:reply' : 'codex:followup');
   get followup(): string { return this.drafts.get(this.item(), this.followupPurpose()); }
@@ -420,8 +423,9 @@ export class CodexRunPanel implements OnChanges {
   answerPurpose(request: CodexRequest, id: string): string { return `codex:answer:${this.answerKey(request, id)}`; }
   answer(request: CodexRequest, id: string): string { return this.drafts.get(this.item(), this.answerPurpose(request, id)); }
   setAnswer(request: CodexRequest, id: string, body: string): void { this.drafts.set(this.item(), body, this.answerPurpose(request, id)); }
-  canAnswer(request: CodexRequest): boolean { return (request.params.questions ?? []).every(q => !!this.answer(request, q.id).trim()); }
+  canAnswer(request: CodexRequest): boolean { return !this.imagePending() && (request.params.questions ?? []).every(q => !!this.answer(request, q.id).trim()); }
   async respond(request: CodexRequest, decision?: 'accept' | 'acceptRemembered' | 'decline'): Promise<void> {
+    if (!decision && this.imagePending()) return;
     const answers = Object.fromEntries((request.params.questions ?? []).map(q => [q.id, this.answer(request, q.id)]));
     const clearDrafts = decision ? [] : (request.params.questions ?? []).map(q =>
       this.drafts.clearOnSuccess(this.item(), answers[q.id], this.answerPurpose(request, q.id)));

@@ -13,3 +13,4 @@ supabase/.temp/
 npm-audit.json
 .generated/
 .local/
+.codex-attachments/

@@ -84,6 +84,9 @@ export function richMarkdownExtensions(): Extensions {
   marked.lexer = (source, options) => new LiteralHtmlLexer(options ?? marked.defaults).lex(source);
   return [
     StarterKit.configure({
+      // The browser supplies the text insertion caret. Image attachments use
+      // the field highlight, so an extra block drop cursor is redundant.
+      dropcursor: false,
       link: { openOnClick: false, isAllowedUri: allowedMarkdownLink, HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' } },
       trailingNode: false,
       paragraph: false,
