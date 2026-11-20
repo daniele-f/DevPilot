@@ -6,6 +6,7 @@ import { CardReferences } from './card-references';
 import { referenceHref, referenceParts } from './card-reference-text';
 import { MARKDOWN_RICH_MODE } from './markdown-mode';
 import { richMarkdownExtensions } from './rich-markdown';
+import { editorReferenceAtPoint } from './editor-reference-probe';
 
 let nextEditorId = 0;
 
@@ -20,6 +21,7 @@ export class RichMarkdownEditor {
   private readonly references = inject(CardReferences);
   private referenceNumbers?: ReadonlySet<number>;
   private editor?: Editor;
+  private releaseReferences?: () => void;
   private container?: HTMLDivElement;
   private status?: HTMLParagraphElement;
   private lastSource = '';
@@ -34,6 +36,7 @@ export class RichMarkdownEditor {
     afterEveryRender(() => this.sync());
     this.destroyRef.onDestroy(() => {
       this.disposed = true;
+      this.releaseReferences?.();
       this.editor?.destroy();
       this.container?.remove();
       this.status?.remove();
@@ -60,6 +63,7 @@ export class RichMarkdownEditor {
     }
     if (this.lastContext !== this.contextKey()) {
       this.replacing = true;
+      this.releaseReferences?.();
       this.editor?.destroy();
       this.editor = undefined;
       this.replacing = false;
@@ -103,6 +107,7 @@ export class RichMarkdownEditor {
 
   private replaceEditor(): void {
     this.replacing = true;
+    this.releaseReferences?.();
     this.editor?.destroy();
     this.lastSource = this.source.value;
     this.status!.textContent = '';
@@ -206,6 +211,8 @@ export class RichMarkdownEditor {
       },
     });
     this.editor = thisEditor;
+    this.releaseReferences = this.references.registerEditor(thisEditor.view.dom,
+      (x, y) => editorReferenceAtPoint(thisEditor.view, this.references.numbers(), x, y));
     this.setEmptyState(thisEditor);
     this.replacing = false;
   }

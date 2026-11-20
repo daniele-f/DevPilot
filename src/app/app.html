@@ -487,7 +487,15 @@
   <div class="toast"><dp-error-notice error="Connections could not load. Reload the page and try again." /></div>
 }
 @defer (when panel()) {
+@for (visit of [referencePanelKey()]; track visit) {
 @if(panel();as current){<dp-item-panel #itemPanel
+  [canGoBack]="referenceHistory().length > 0"
+  [navigationBusy]="referenceNavigating()"
+  [referenceEntry]="referenceEntry()"
+  [initialPosition]="referencePosition()"
+  [initialContent]="referenceContent()"
+  (backRequested)="backToReference()"
+  (fullscreenChanged)="referenceFullscreenChanged($event)"
   [projectId]="store.project()?.id || ''"
   [item]="openPanelItem()"
   [removed]="openPanelRemoved()"
@@ -504,6 +512,7 @@
   (archived)="archiveItem()"
   (deleted)="deleteItem()"
 />}
+}
 } @loading (after 100ms) {
   <div class="toast" role="status">Loading story editor…</div>
 } @error {

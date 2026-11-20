@@ -32,6 +32,7 @@ const paths: Record<string, string> = {
   arrow: "M5 12h14m-6-6 6 6-6 6",
   'arrow-up': "M12 19V5m-6 6 6-6 6 6",
   'arrow-down': "M12 5v14m-6-6 6 6 6-6",
+  'arrow-left': "M19 12H5m6-6-6 6 6 6",
   'sort-ascending': "M4 6h4M4 12h7M4 18h10M18 18V6m-3 3 3-3 3 3",
   'sort-descending': "M4 6h10M4 12h7M4 18h4M18 6v12m-3-3 3 3 3-3",
   logout: "M9 4H4v16h5m5-13 5 5-5 5M8 12h12",

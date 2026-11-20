@@ -12,5 +12,5 @@ import { renderNoteMarkdown } from './note-markdown';
 export class NoteContent {
   readonly body = input.required<string>();
   private readonly references = inject(CardReferences);
-  readonly html = computed(() => this.references.linkHtml(renderNoteMarkdown(this.body())));
+  readonly html = computed(() => this.references.linkHtml(renderNoteMarkdown(this.body()), { titleHints: true }));
 }

@@ -7,7 +7,7 @@ import { ConfirmationOptions } from './ui/confirmation-options';
 import { NoteDrafts } from './core/note-drafts';
 import { readPanelState, writePanelState } from './core/panel-state';
 import { BoardKeyboard } from './ui/board-keyboard';
-import { Component, HostListener, Injector, afterNextRender, computed, effect, inject, signal, viewChild } from "@angular/core";
+import { Component, HostListener, Injector, afterEveryRender, afterNextRender, computed, effect, inject, signal, viewChild } from "@angular/core";
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
@@ -27,7 +27,7 @@ import { WorkspaceStore, message } from "./core/store";
 import { startLiveBoard } from "./core/live-board";
 import { Icon } from "./ui/icon";
 import { AuthPanel } from "./ui/auth-panel";
-import { ItemPanel } from "./ui/item-panel";
+import { ItemPanel, type ItemPanelContent, type ItemPanelPosition } from "./ui/item-panel";
 import { ConnectionsPanel } from "./ui/connections-panel";
 import { SettingsPage, type SettingsSection } from "./ui/settings-page";
 import { WorkflowSummary } from "./ui/workflow-summary";
@@ -42,6 +42,9 @@ import { DestroyRef, ElementRef, untracked } from '@angular/core';
 import { CardReferences, CardText } from './ui/card-references';
 import { CardReferencePreview } from './ui/card-reference-preview';
 import { BoardCardContent } from './ui/board-card-content';
+import { CardReferenceTransition } from './ui/card-reference-transition';
+
+interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
 @Component({
   selector: "app-root",
@@ -66,6 +69,7 @@ import { BoardCardContent } from './ui/board-card-content';
 })
 export class App {
   private readonly references = inject(CardReferences);
+  private readonly referenceTransition = inject(CardReferenceTransition);
   private readonly referenceHost = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
   cardDateFormat(createdAt: string): 'HH:mm' | 'MMM d' {
@@ -112,6 +116,7 @@ export class App {
   }
 
   closeItem(): void {
+    this.clearReferenceNavigation();
     this.panel.set(null);
     afterNextRender(() => {
       if (this.panel()) return;
@@ -352,6 +357,13 @@ export class App {
   }
   readonly theme = signal<"dark" | "light">("dark");
   readonly panel = signal<{ item: Item | null; status: Status } | null>(null);
+  readonly referenceHistory = signal<ReferenceVisit[]>([]);
+  readonly referenceNavigating = signal(false);
+  readonly referencePanelKey = signal(0);
+  readonly referenceEntry = signal(false);
+  readonly referencePosition = signal<ItemPanelPosition | null>(null);
+  readonly referenceContent = signal<ItemPanelContent | null>(null);
+  private referenceNavigationVersion = 0;
   readonly openPanelItem = computed(() => {
     const selected = this.panel()?.item;
     return selected ? this.store.items().find(card => card.id === selected.id) ?? selected : null;
@@ -388,6 +400,7 @@ export class App {
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
     this.destroyRef.onDestroy(this.references.attach(this.referenceHost.nativeElement));
+    this.destroyRef.onDestroy(() => this.referenceTransition.clear());
     const subscription = this.references.requested.subscribe(item => void this.openReference(item));
     this.destroyRef.onDestroy(() => subscription.unsubscribe());
     effect(onCleanup => {
@@ -396,7 +409,6 @@ export class App {
       const currentProject = this.store.projectId();
       const currentItems = this.store.items();
       this.store.refreshVersion();
-      this.references.close();
       const allowed = new Set(projects.map(project => project.id));
       const otherItems = untracked(() => this.references.items()).filter(item => item.project_id !== currentProject && allowed.has(item.project_id));
       this.references.items.set(userId ? [...currentItems, ...otherItems] : []);
@@ -484,6 +496,7 @@ export class App {
       this.view.set('board');
       this.archived.set(false);
       this.settingsOpen.set(false);
+      this.clearReferenceNavigation();
       this.panel.set(null);
       this.projectForm.set(null);
       this.connectionProject.set(null);
@@ -550,12 +563,13 @@ export class App {
     });
   }
 
-  async selectProject(id: string): Promise<void> {
+  async selectProject(id: string, fromReference = false): Promise<void> {
     if (!this.store.projects().some(project => project.id === id)) return;
+    if (!fromReference) this.clearReferenceNavigation();
     this.settingsOpen.set(false);
     this.connectionProject.set(null);
     this.mobileNav.set(false);
-    this.panel.set(null);
+    if (!fromReference) this.panel.set(null);
     this.archived.set(false);
     this.search.set("");
     this.error.set("");
@@ -642,12 +656,14 @@ export class App {
     }
   }
   openItem(item: Item | null = null, status: Status = "ideas"): void {
+    if (this.referenceNavigating()) return;
     if (this.panel()) {
       if (this.panel()?.item?.id === item?.id) return;
       this.itemPanel()?.requestClose();
       if (this.panel()) return;
     }
     this.settingsOpen.set(false);
+    this.clearReferenceNavigation();
     this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.panelLane = this.panelOpener?.closest('.board-column')?.querySelector('.lane-toggle')?.getAttribute('aria-controls') ?? null;
     this.panelError.set("");
@@ -660,14 +676,111 @@ export class App {
     this.openItem(item);
   }
   private async openReference(item: Item): Promise<void> {
-    if (this.panel()?.item?.id === item.id) return;
+    if (this.referenceNavigating() || this.panel()?.item?.id === item.id) return;
     if (this.panel()) {
-      this.itemPanel()?.requestReferenceNavigation(() => void this.openReference(item));
+      this.itemPanel()?.requestReferenceNavigation(() => void this.navigateReference(item));
       return;
     }
-    if (this.store.projectId() !== item.project_id) await this.selectProject(item.project_id);
-    const current = this.store.items().find(candidate => candidate.id === item.id);
-    if (current) { this.activityOpen.set(false); this.openItem(current); }
+    await this.navigateReference(item);
+  }
+  backToReference(): void {
+    const previous = this.referenceHistory().at(-1);
+    if (!previous || this.referenceNavigating()) return;
+    this.itemPanel()?.requestReferenceNavigation(() => void this.navigateReference(previous.item, previous),
+      'Discard your unsaved changes and return to the previous story?');
+  }
+  referenceFullscreenChanged(fullscreen: boolean): void {
+    this.referenceHistory.update(history => history.map((visit, index) => ({
+      ...visit, position: { ...visit.position, fullscreen, stacked: fullscreen && index > 0 },
+    })));
+    const position = this.itemPanel()?.visitPosition() ?? this.referencePosition();
+    if (position) this.referencePosition.set({ ...position, fullscreen, stacked: fullscreen && this.referenceHistory().length > 0 });
+    this.referenceTransition.setFullscreenMode(fullscreen);
+  }
+  private clearReferenceNavigation(): void {
+    this.referenceNavigationVersion++;
+    this.referenceHistory.set([]);
+    this.referenceNavigating.set(false);
+    this.referenceEntry.set(false);
+    this.referencePosition.set(null);
+    this.referenceContent.set(null);
+    this.referenceTransition.clear();
+  }
+  private showReference(item: Item, position: ItemPanelPosition | null, entering: boolean, content: ItemPanelContent | null = null): void {
+    this.settingsOpen.set(false);
+    this.activityOpen.set(false);
+    this.panelError.set('');
+    this.referenceEntry.set(entering);
+    this.referencePosition.set(position);
+    this.referenceContent.set(content);
+    // A new view prevents editor drafts and undo history crossing card identities.
+    this.referencePanelKey.update(key => key + 1);
+    this.panel.set({ item, status: item.status });
+    this.recordStoryOpening(item);
+  }
+  private referenceRendered(itemId: string, current: () => boolean): Promise<HTMLElement | null> {
+    return new Promise(resolve => {
+      const finish = (sheet: HTMLElement | null) => { clearTimeout(timeout); rendered.destroy(); resolve(sheet); };
+      const rendered = afterEveryRender(() => {
+        if (!current()) { finish(null); return; }
+        const panel = this.itemPanel();
+        if (panel?.item()?.id === itemId) finish(panel.referenceSheet());
+      }, { injector: this.injector });
+      // A failed deferred editor import must not leave navigation locked.
+      const timeout = setTimeout(() => finish(null), 10000);
+    });
+  }
+  private async navigateReference(target: Item, previous?: ReferenceVisit): Promise<void> {
+    if (this.referenceNavigating()) return;
+    const account = this.accountId();
+    const source = this.openPanelItem();
+    const sourcePanel = this.itemPanel();
+    const sourcePosition = sourcePanel?.visitPosition() ?? { scrollTop: 0, fullscreen: false, follow: null };
+    const version = ++this.referenceNavigationVersion;
+    const current = () => version === this.referenceNavigationVersion && account === this.accountId();
+    this.referenceNavigating.set(true);
+    this.references.close();
+    try {
+      if (!this.store.projects().some(project => project.id === target.project_id)) throw new Error('The target project is no longer available.');
+      const candidates = target.project_id === this.store.projectId() ? this.store.items() : await this.repo.items(target.project_id);
+      if (!current()) return;
+      if (!candidates.some(item => item.id === target.id)) throw new Error('This story is no longer available.');
+      const afterDelivery = this.store.noteEvents().at(-1)?.delivery ?? 0;
+      const [notes, activity] = await Promise.allSettled([
+        this.repo.notes(target.id), this.repo.activity?.(target.id) ?? Promise.resolve([]),
+      ]);
+      if (!current()) return;
+      const content: ItemPanelContent | null = notes.status === 'fulfilled' && activity.status === 'fulfilled'
+        ? { itemId: target.id, notes: notes.value, activity: activity.value, afterDelivery } : null;
+      await this.referenceTransition.run(previous ? 'back' : 'forward', sourcePanel?.referenceSheet() ?? null, async () => {
+        if (target.project_id !== this.store.projectId()) await this.selectProject(target.project_id, true);
+        if (!current()) return null;
+        const item = this.store.items().find(item => item.id === target.id);
+        if (!item) throw new Error(this.store.error() || 'This story is no longer available.');
+        if (previous) this.referenceHistory.update(history => history.slice(0, -1));
+        else if (source) this.referenceHistory.update(history => [...history.slice(-49), { item: source, position: sourcePosition }]);
+        else this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const position = previous?.position ?? { ...sourcePosition, scrollTop: 0, stacked: sourcePosition.fullscreen };
+        this.showReference(item, position, !previous, content);
+        return this.referenceRendered(item.id, current);
+      }, { stacked: !previous && sourcePosition.fullscreen });
+    } catch (error) {
+      if (!current()) return;
+      this.referenceTransition.cancel();
+      // A failed cross-project load must leave the original card recoverable.
+      if (source && this.store.projectId() !== source.project_id) {
+        await this.selectProject(source.project_id, true);
+        if (!current()) return;
+        this.showReference(this.store.items().find(item => item.id === source.id) ?? source, sourcePosition, false);
+      }
+      this.panelError.set(`Could not open the story: ${message(error)}`);
+      if (!this.panel()) this.notify(this.panelError());
+    } finally {
+      if (current()) {
+        this.referenceNavigating.set(false);
+        afterNextRender(() => { if (current()) this.itemPanel()?.focusReference(); }, { injector: this.injector });
+      }
+    }
   }
   private recordStoryOpening(item: Item): void {
     const userId = this.accountId();

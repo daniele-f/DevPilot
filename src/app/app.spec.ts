@@ -11,6 +11,7 @@ import { By } from "@angular/platform-browser";
 import { InteractivityChecker } from "@angular/cdk/a11y";
 import { CdkDropList } from "@angular/cdk/drag-drop";
 import { PanelState, readPanelState, writePanelState } from './core/panel-state';
+import { CardReferences } from './ui/card-references';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -63,6 +64,257 @@ async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient) {
   await fixture.whenStable();
   return { fixture, user, app: fixture.componentInstance };
 }
+
+describe('linked-card back navigation', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const linked = { ...item, id: 'linked', card_number: 10000028, title: 'Linked story' };
+
+  it('synchronizes both mode directions across a side-panel chain while preserving drafts and return history', async () => {
+    const third = { ...linked, id: 'third', card_number: 10000029 };
+    const fourth = { ...linked, id: 'fourth', card_number: 10000030 };
+    const { fixture, app } = await setup({ items: async () => [item, linked, third, fourth] });
+    const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const settled = async () => {
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(app.referenceNavigating()).toBe(false));
+      await fixture.whenStable();
+    };
+    app.openItem(item);
+    await settled();
+    TestBed.inject(CardReferences).requested.next(linked);
+    await settled();
+    TestBed.inject(CardReferences).requested.next(third);
+    await settled();
+    const current = panel();
+    current.draft.title = 'Unfinished title';
+    for (const fullscreen of [true, false, true]) {
+      const label = fullscreen ? 'Expand story to fullscreen' : 'Minimise story to side panel';
+      (fixture.nativeElement.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement).click();
+      await settled();
+      expect(panel()).toBe(current);
+      expect(panel().draft.title).toBe('Unfinished title');
+      expect(panel().fullscreen()).toBe(fullscreen);
+      expect(app.referenceHistory().map(visit => visit.position.fullscreen)).toEqual([fullscreen, fullscreen]);
+      expect(app.referenceHistory().map(visit => visit.position.stacked)).toEqual([false, fullscreen]);
+      expect(panel().initialPosition()?.stacked).toBe(fullscreen);
+      const parents = Array.from(document.querySelectorAll('.card-transition-underlay .item-sheet'));
+      expect(parents).toHaveLength(2);
+      expect(parents.every(parent => parent.classList.contains('item-sheet-fullscreen') === fullscreen)).toBe(true);
+    }
+    current.draft.title = third.title;
+    TestBed.inject(CardReferences).requested.next(fourth);
+    await settled();
+    expect(panel().fullscreen()).toBe(true);
+    app.backToReference();
+    await settled();
+    expect(app.panel()?.item?.id).toBe(third.id);
+    expect(panel().fullscreen()).toBe(true);
+    (fixture.nativeElement.querySelector('dp-item-panel [aria-label="Close story"]') as HTMLButtonElement).click();
+    await settled();
+    expect(app.panel()?.item?.id).toBe(linked.id);
+    expect(panel().fullscreen()).toBe(true);
+    (fixture.nativeElement.querySelector('dp-item-panel .sheet-backdrop') as HTMLElement).click();
+    await settled();
+    expect(app.panel()?.item?.id).toBe(item.id);
+    expect(panel().fullscreen()).toBe(true);
+    expect(panel().initialPosition()?.stacked).toBe(false);
+    app.closeItem();
+    expect(document.querySelector('.card-transition-layer')).toBeNull();
+  });
+
+  it('collapses the whole fullscreen chain without losing drafts and restores side panels through all return controls', async () => {
+    const third = { ...linked, id: 'third', card_number: 10000029 };
+    const fourth = { ...linked, id: 'fourth', card_number: 10000030 };
+    const { fixture, app } = await setup({ items: async () => [item, linked, third, fourth] });
+    const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const settled = async () => {
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(app.referenceNavigating()).toBe(false));
+      await fixture.whenStable();
+    };
+    app.openItem(item);
+    await settled();
+    panel().toggleFullscreen();
+    await settled();
+    TestBed.inject(CardReferences).requested.next(linked);
+    await settled();
+    TestBed.inject(CardReferences).requested.next(third);
+    await settled();
+    const current = panel();
+    current.draft.title = 'Unfinished title';
+    (fixture.nativeElement.querySelector('[aria-label="Minimise story to side panel"]') as HTMLButtonElement).click();
+    await settled();
+    expect(panel()).toBe(current);
+    expect(panel().draft.title).toBe('Unfinished title');
+    expect(panel().fullscreen()).toBe(false);
+    expect(app.referenceHistory().map(visit => visit.item.id)).toEqual([item.id, linked.id]);
+    expect(app.referenceHistory().every(visit => !visit.position.fullscreen && !visit.position.stacked)).toBe(true);
+    expect(document.querySelector('.card-transition-underlay .item-sheet-fullscreen')).toBeNull();
+    current.draft.title = third.title;
+    TestBed.inject(CardReferences).requested.next(fourth);
+    await settled();
+    expect(panel().fullscreen()).toBe(false);
+    app.backToReference();
+    await settled();
+    expect(app.panel()?.item?.id).toBe(third.id);
+    expect(panel().fullscreen()).toBe(false);
+    (fixture.nativeElement.querySelector('dp-item-panel [aria-label="Close story"]') as HTMLButtonElement).click();
+    await settled();
+    expect(app.panel()?.item?.id).toBe(linked.id);
+    expect(panel().fullscreen()).toBe(false);
+    (fixture.nativeElement.querySelector('dp-item-panel .sheet-backdrop') as HTMLElement).click();
+    await settled();
+    expect(app.panel()?.item?.id).toBe(item.id);
+    expect(panel().fullscreen()).toBe(false);
+  });
+
+  it('omits the inline title hint while a saved note is being edited', async () => {
+    const note = { id: 'n1', item_id: item.id, body: 'See #10000028', author: 'user' as const, created_at: item.created_at };
+    const { fixture, app } = await setup({ items: async () => [item, linked], notes: async () => [note] });
+    app.openItem(item);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const hint = () => fixture.nativeElement.querySelector('.notes .card-reference-title') as HTMLElement | null;
+    expect(hint()?.textContent).toContain(linked.title);
+    panel.editNote(note);
+    await fixture.whenStable();
+    expect(hint()).toBeNull();
+    expect(panel.editNoteBody).toBe(note.body);
+    expect(fixture.nativeElement.querySelector('.rich-markdown-container .card-reference-title')).toBeNull();
+    panel.cancelNoteEdit();
+    await fixture.whenStable();
+    expect(hint()?.textContent).toContain(linked.title);
+    expect(panel.notes()[0].body).toBe(note.body);
+  });
+
+  it('opens smaller fullscreen references repeatedly and restores each saved fullscreen presentation on Back', async () => {
+    const third = { ...linked, id: 'third', card_number: 10000029 };
+    const { fixture, app } = await setup({ items: async () => [item, linked, third] });
+    const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const settled = async () => {
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(app.referenceNavigating()).toBe(false));
+      await fixture.whenStable();
+    };
+    app.openItem(item);
+    await settled();
+    panel().fullscreen.set(true);
+    await settled();
+    TestBed.inject(CardReferences).requested.next(linked);
+    await settled();
+    expect(panel().fullscreen()).toBe(true);
+    expect(panel().initialPosition()?.stacked).toBe(true);
+    TestBed.inject(CardReferences).requested.next(third);
+    await settled();
+    expect(panel().initialPosition()?.stacked).toBe(true);
+    expect(app.referenceHistory().at(-1)?.position.stacked).toBe(true);
+    app.backToReference();
+    await settled();
+    expect(app.panel()?.item?.id).toBe(linked.id);
+    expect(panel().initialPosition()?.stacked).toBe(true);
+    app.backToReference();
+    await settled();
+    expect(app.panel()?.item?.id).toBe(item.id);
+    expect(panel().fullscreen()).toBe(true);
+    expect(panel().initialPosition()?.stacked).toBe(false);
+    app.closeItem();
+    expect(document.querySelector('.card-transition-underlay')).toBeNull();
+  });
+
+  it.each([
+    { control: 'top-right X', selector: '.sheet-header [aria-label="Close story"]' },
+    { control: 'outside click', selector: '.sheet-backdrop' },
+  ])('returns through $control, preserves unsaved-change choices, and closes the first card', async ({ selector }) => {
+    const { fixture, app } = await setup({ items: async () => [item, linked] });
+    const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const close = () => (fixture.nativeElement.querySelector(`dp-item-panel ${selector}`) as HTMLElement).click();
+    const settled = async () => {
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(app.referenceNavigating()).toBe(false));
+      await fixture.whenStable();
+    };
+    app.openItem(item);
+    await settled();
+    TestBed.inject(CardReferences).requested.next(linked);
+    await settled();
+    panel().draft.title = 'Unsaved change';
+    close();
+    expect(panel().confirmation()?.action).toBe('reference');
+    panel().cancelConfirmation(null);
+    await settled();
+    expect(app.panel()?.item?.id).toBe(linked.id);
+    close();
+    panel().discardConfirmed();
+    await settled();
+    expect(app.panel()?.item?.id).toBe(item.id);
+    expect(app.referenceHistory()).toHaveLength(0);
+    close();
+    await settled();
+    expect(app.panel()).toBeNull();
+  });
+
+  it('keeps nested reference visits separate and returns through them in order', async () => {
+    const third = { ...linked, id: 'third', card_number: 10000029 };
+    const { fixture, app } = await setup({ items: async () => [item, linked, third] });
+    const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    app.openItem(item);
+    await fixture.whenStable();
+    const originalPanel = panel();
+    TestBed.inject(CardReferences).requested.next(linked);
+    await fixture.whenStable();
+    expect(app.panel()?.item?.id).toBe(linked.id);
+    expect(panel()).not.toBe(originalPanel);
+    expect(panel().referenceEntry()).toBe(true);
+    expect(fixture.nativeElement.querySelector('[aria-label="Back to previous story"]')).not.toBeNull();
+    TestBed.inject(CardReferences).requested.next(third);
+    await fixture.whenStable();
+    app.backToReference();
+    await fixture.whenStable();
+    expect(app.panel()?.item?.id).toBe(linked.id);
+    expect(panel().referenceEntry()).toBe(false);
+    app.backToReference();
+    await fixture.whenStable();
+    expect(app.panel()?.item?.id).toBe(item.id);
+    expect(app.referenceHistory()).toHaveLength(0);
+    expect(panel().canGoBack()).toBe(false);
+    app.closeItem();
+    expect(app.referenceHistory()).toHaveLength(0);
+  });
+
+  it('keeps the current card and history when Back is cancelled, then returns after discard', async () => {
+    const { fixture, app } = await setup({ items: async () => [item, linked] });
+    const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    app.openItem(item);
+    await fixture.whenStable();
+    TestBed.inject(CardReferences).requested.next(linked);
+    await fixture.whenStable();
+    panel().draft.title = 'Unsaved edit';
+    app.backToReference();
+    expect(panel().confirmation()?.action).toBe('reference');
+    panel().cancelConfirmation(null);
+    expect(app.panel()?.item?.id).toBe(linked.id);
+    expect(app.referenceHistory()).toHaveLength(1);
+    app.backToReference();
+    panel().discardConfirmed();
+    await fixture.whenStable();
+    expect(app.panel()?.item?.id).toBe(item.id);
+    expect(app.referenceHistory()).toHaveLength(0);
+  });
+
+  it('retains the current card if its previous card was removed', async () => {
+    const { fixture, app } = await setup({ items: async () => [item, linked] });
+    app.openItem(item);
+    await fixture.whenStable();
+    TestBed.inject(CardReferences).requested.next(linked);
+    await fixture.whenStable();
+    app.store.items.set([linked]);
+    app.backToReference();
+    await fixture.whenStable();
+    expect(app.panel()?.item?.id).toBe(linked.id);
+    expect(app.referenceHistory()).toHaveLength(1);
+    expect(app.panelError()).toContain('no longer available');
+  });
+});
 describe('panel restoration after reload', () => {
   const saved: PanelState = {
     version: 1, projectId: 'p1', storyId: 'i1', settingsSection: null,

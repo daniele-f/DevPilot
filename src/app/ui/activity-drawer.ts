@@ -18,7 +18,7 @@ export interface ActivityGroup {
   selector: 'dp-activity-drawer',
   imports: [CardText, ErrorNotice, A11yModule, Icon],
   templateUrl: './activity-drawer.html',
-  styleUrl: './activity-drawer.css',
+  styleUrls: ['./activity-drawer.css', './story-open.css'],
   host: { '(keydown.escape)': 'escape($event)' },
 })
 export class ActivityDrawer {

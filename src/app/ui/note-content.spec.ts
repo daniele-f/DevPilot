@@ -6,6 +6,27 @@ import { Item } from '../core/models';
 
 afterEach(() => TestBed.resetTestingModule());
 
+it('shows safe inline titles only for matching note references and refreshes them on rename/delete', async () => {
+  const body = 'See #10000027, #10000028 and `#10000027`. [Existing](https://example.com/#10000027)';
+  const { fixture, element } = await render(body);
+  const references = TestBed.inject(CardReferences);
+  const target = { card_number: 10000027, id: 'target', title: 'Fix <script> & markup' } as Item;
+  references.items.set([target]);
+  fixture.detectChanges();
+  expect(element.querySelectorAll('.card-reference-title')).toHaveLength(1);
+  expect(element.querySelector('.card-reference-title')?.textContent).toBe(' - Fix <script> & markup');
+  expect(element.querySelector('script, code .card-reference-title, a .card-reference-title')).toBeNull();
+  expect(fixture.componentInstance.body()).toBe(body);
+  references.items.set([{ ...target, title: 'Renamed story' }]);
+  fixture.detectChanges();
+  expect(element.querySelector('.card-reference-title')?.textContent).toBe(' - Renamed story');
+  references.items.set([]);
+  fixture.detectChanges();
+  expect(element.querySelector('.card-reference-title')).toBeNull();
+  expect(element.textContent).toContain('#10000027');
+  expect(fixture.componentInstance.body()).toBe(body);
+});
+
 it('links matching references after sanitization, preserves links/code and reacts to deleted cards', async () => {
   const body = 'See #10000027 and #10000028. `#10000027` [Existing #10000027](https://example.com/#10000027)\n\n```text\n#10000027\n```';
   const { fixture, element } = await render(body);

@@ -3,22 +3,42 @@ import { Component, ElementRef, Injectable, computed, inject, input, signal, unt
 import { Subject } from 'rxjs';
 import { Item } from '../core/models';
 import { referenceHref, referenceParts } from './card-reference-text';
+import { FieldReferenceHit, fieldReferenceAtPoint } from './field-reference-probe';
 
 @Injectable({ providedIn: 'root' })
 export class CardReferences {
   readonly items = signal<readonly Item[]>([]);
   readonly byNumber = computed(() => new Map(this.items().filter(item => item.card_number).map(item => [item.card_number!, item])));
   readonly numbers = computed(() => new Set(this.byNumber().keys()));
-  readonly active = signal<{ number: number; origin: ElementRef<HTMLElement> } | null>(null);
+  readonly active = signal<{ number: number; origin: ElementRef<HTMLElement>; rect?: DOMRect } | null>(null);
   readonly preview = computed(() => this.byNumber().get(this.active()?.number ?? 0) ?? null);
   readonly requested = new Subject<Item>();
   private readonly document = inject(DOCUMENT);
   private timer?: ReturnType<typeof setTimeout>;
+  private readonly editors = new WeakMap<HTMLElement, (x: number, y: number) => FieldReferenceHit | null>();
+
+  registerEditor(element: HTMLElement, probe: (x: number, y: number) => FieldReferenceHit | null): () => void {
+    element.setAttribute('data-card-reference-editor', '');
+    this.editors.set(element, probe);
+    return () => {
+      this.editors.delete(element);
+      element.removeAttribute('data-card-reference-editor');
+      if (this.active()?.origin.nativeElement === element) this.close();
+    };
+  }
+
+  openPreview(): void {
+    const item = this.preview();
+    if (!item) return;
+    this.close();
+    this.requested.next(item);
+  }
 
   /** Capture before containing cards, rich editors and sheet shortcuts. */
   attach(root: HTMLElement): () => void {
     // CDK portals (including activity details) are outside app-root.
     const surface = this.document;
+    let hoverFrame: number | undefined;
     const reference = (event: Event): HTMLAnchorElement | null => {
       const element = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a.dp-card-reference') : null;
       return element && (root.contains(element) || element.closest('.cdk-overlay-container')) ? element : null;
@@ -28,14 +48,36 @@ export class CardReferences {
       const link = reference(event);
       if (!link || !this.byNumber().has(numberOf(link))) return;
       this.keepOpen();
-      if (this.active()?.origin.nativeElement === link) return;
-      this.active()?.origin.nativeElement.removeAttribute('aria-describedby');
-      this.active.set({ number: numberOf(link), origin: new ElementRef(link) });
-      link.setAttribute('aria-describedby', 'card-reference-preview');
+      this.show(numberOf(link), link);
+    };
+    const hover = (event: MouseEvent) => {
+      if (hoverFrame !== undefined) { surface.defaultView?.cancelAnimationFrame(hoverFrame); hoverFrame = undefined; }
+      const editor = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-card-reference-editor]') : null;
+      const probe = editor ? this.editors.get(editor) : null;
+      if (editor && probe) {
+        const hit = probe(event.clientX, event.clientY);
+        if (hit) this.show(hit.number, editor, hit.rect);
+        else this.scheduleClose();
+        return;
+      }
+      if (reference(event)) { show(event); return; }
+      const field = event.target;
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || !root.contains(field)) return;
+      hoverFrame = surface.defaultView?.requestAnimationFrame(() => {
+        hoverFrame = undefined;
+        if (!field.isConnected) return;
+        const hit = fieldReferenceAtPoint(field, this.numbers(), event.clientX, event.clientY);
+        if (hit) this.show(hit.number, field, hit.rect);
+        else this.scheduleClose();
+      });
     };
     const leave = (event: Event) => {
       const link = reference(event);
-      if (!link || (event instanceof MouseEvent && event.relatedTarget instanceof Node && link.contains(event.relatedTarget))) return;
+      const editor = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-card-reference-editor]') : null;
+      if (editor && event instanceof MouseEvent && event.relatedTarget instanceof Node && editor.contains(event.relatedTarget)) return;
+      const field = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement ? event.target : null;
+      if ((!link && !field && !editor) || (event instanceof MouseEvent && event.relatedTarget instanceof Node && link?.contains(event.relatedTarget))) return;
+      if (field && hoverFrame !== undefined) { surface.defaultView?.cancelAnimationFrame(hoverFrame); hoverFrame = undefined; }
       this.scheduleClose();
     };
     const activate = (event: Event) => {
@@ -57,6 +99,10 @@ export class CardReferences {
       if (event.key === 'Escape' && this.active()) {
         event.preventDefault(); event.stopPropagation(); this.close();
       }
+      if (event.key === 'ArrowDown' && this.active() && reference(event)) {
+        event.preventDefault(); event.stopPropagation();
+        this.document.querySelector<HTMLButtonElement>('#card-reference-preview .card-preview-open')?.focus();
+      }
       // Enter on an anchor generates its own click; keep parent buttons quiet.
       if (reference(event) && ['Enter', ' '].includes(event.key)) event.stopPropagation();
     };
@@ -68,6 +114,7 @@ export class CardReferences {
       if (!(event.target instanceof Element && event.target.closest('#card-reference-preview'))) this.close();
     };
     const resize = () => this.close();
+    const input = (event: Event) => { if (event.target === this.active()?.origin.nativeElement) this.close(); };
     surface.addEventListener('click', activate, true);
     surface.addEventListener('click', outside, true);
     surface.addEventListener('scroll', scroll, true);
@@ -75,7 +122,9 @@ export class CardReferences {
     surface.addEventListener('pointerdown', pointerdown, true);
     surface.addEventListener('mousedown', pointerdown, true);
     surface.addEventListener('touchstart', pointerdown, true);
-    surface.addEventListener('mouseover', show, true);
+    surface.addEventListener('mouseover', hover, true);
+    surface.addEventListener('mousemove', hover, true);
+    surface.addEventListener('input', input, true);
     surface.addEventListener('focusin', show, true);
     surface.addEventListener('mouseout', leave, true);
     surface.addEventListener('focusout', leave, true);
@@ -88,7 +137,10 @@ export class CardReferences {
       surface.removeEventListener('pointerdown', pointerdown, true);
       surface.removeEventListener('mousedown', pointerdown, true);
       surface.removeEventListener('touchstart', pointerdown, true);
-      surface.removeEventListener('mouseover', show, true);
+      surface.removeEventListener('mouseover', hover, true);
+      surface.removeEventListener('mousemove', hover, true);
+      surface.removeEventListener('input', input, true);
+      if (hoverFrame !== undefined) surface.defaultView?.cancelAnimationFrame(hoverFrame);
       surface.removeEventListener('focusin', show, true);
       surface.removeEventListener('mouseout', leave, true);
       surface.removeEventListener('focusout', leave, true);
@@ -98,20 +150,40 @@ export class CardReferences {
   }
 
   keepOpen(): void { clearTimeout(this.timer); }
+  private show(number: number, origin: HTMLElement, rect?: DOMRect): void {
+    this.keepOpen();
+    const active = this.active();
+    if (active?.origin.nativeElement === origin && active.number === number && !rect) return;
+    this.removeDescription(active?.origin.nativeElement);
+    this.active.set({ number, origin: new ElementRef(origin), ...(rect ? { rect } : {}) });
+    const descriptions = new Set((origin.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean));
+    descriptions.add('card-reference-preview');
+    origin.setAttribute('aria-describedby', [...descriptions].join(' '));
+  }
+  private removeDescription(origin?: HTMLElement): void {
+    if (!origin) return;
+    const descriptions = (origin.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(value => value && value !== 'card-reference-preview');
+    if (descriptions.length) origin.setAttribute('aria-describedby', descriptions.join(' '));
+    else origin.removeAttribute('aria-describedby');
+  }
   scheduleClose(): void {
     this.keepOpen();
     this.timer = setTimeout(() => {
-      if (this.document.activeElement !== this.active()?.origin.nativeElement) this.close();
+      const origin = this.active()?.origin.nativeElement;
+      if (this.document.getElementById('card-reference-preview')?.contains(this.document.activeElement)) return;
+      if (origin instanceof HTMLInputElement || origin instanceof HTMLTextAreaElement || this.document.activeElement !== origin) this.close();
     }, 150);
   }
   close(): void {
     this.keepOpen();
-    untracked(() => this.active()?.origin.nativeElement.removeAttribute('aria-describedby'));
+    const focusedInPreview = this.document.getElementById('card-reference-preview')?.contains(this.document.activeElement);
+    if (focusedInPreview) untracked(() => this.active()?.origin.nativeElement.focus({ preventScroll: true }));
+    untracked(() => this.removeDescription(this.active()?.origin.nativeElement));
     this.active.set(null);
   }
 
   /** Input is already safe Markdown HTML. Never modify attributes, anchors or code. */
-  linkHtml(html: string): string {
+  linkHtml(html: string, options: { titleHints?: boolean } = {}): string {
     const template = this.document.createElement('template');
     template.innerHTML = html;
     const walker = this.document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
@@ -129,6 +201,13 @@ export class CardReferences {
         link.href = referenceHref(part.number);
         link.textContent = part.text;
         fragment.append(link);
+        const title = options.titleHints ? this.byNumber().get(part.number)?.title?.trim() : '';
+        if (title) {
+          const hint = this.document.createElement('span');
+          hint.className = 'card-reference-title';
+          hint.textContent = ` - ${title}`;
+          fragment.append(hint);
+        }
       }
       node.replaceWith(fragment);
     }

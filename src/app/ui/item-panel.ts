@@ -56,6 +56,13 @@ import { message } from "../core/store";
 import { Icon } from "./icon";
 import { storyTimeline, activityAuthor, activityAction } from "../core/activity";
 import { CodexRunPanel } from './codex-run-panel';
+export interface ItemPanelPosition {
+  scrollTop: number;
+  fullscreen: boolean;
+  stacked?: boolean;
+  follow: 'top' | 'bottom' | null;
+}
+export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
   imports: [CardText, CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, MarkdownField, RichMarkdownEditor, CodexRunPanel],
@@ -71,14 +78,15 @@ import { CodexRunPanel } from './codex-run-panel';
         [confirmLabel]="pending.action === 'delete' ? 'Permanently delete story' : 'Discard changes'"
         (cancelled)="cancelConfirmation($event)" (discarded)="discardConfirmed()" />
     }
-    <div class="sheet-backdrop" [inert]="!!confirmation() || missingTitle()" (click)="requestClose()" (wheel)="onScrollWheel($event)"></div>
+    <div class="sheet-backdrop" [inert]="!!confirmation() || missingTitle() || navigationBusy()" (click)="requestPanelDismiss()" (wheel)="onScrollWheel($event)"></div>
     <section
       class="item-sheet"
       [class.item-sheet-fullscreen]="fullscreen()"
+      [class.item-sheet-stacked]="fullscreen() && initialPosition()?.stacked"
       role="dialog"
       aria-modal="true"
       [attr.aria-label]="item() ? draft.title : 'New story'"
-      [inert]="!!confirmation() || missingTitle()"
+      [inert]="!!confirmation() || missingTitle() || navigationBusy()"
       [cdkTrapFocus]="!confirmation() && !missingTitle()"
       [cdkTrapFocusAutoCapture]="true"
       (keydown.escape)="onEscape($event)"
@@ -107,7 +115,7 @@ import { CodexRunPanel } from './codex-run-panel';
           [attr.aria-label]="fullscreen() ? 'Minimise story to side panel' : 'Expand story to fullscreen'"
           [attr.title]="fullscreen() ? 'Minimise to side panel' : 'Expand to fullscreen'"
           [attr.aria-pressed]="fullscreen()"
-          (click)="fullscreen.set(!fullscreen())"
+          (click)="toggleFullscreen()"
         >
           <dp-icon [name]="fullscreen() ? 'minimise' : 'expand'" />
         </button>
@@ -115,8 +123,9 @@ import { CodexRunPanel } from './codex-run-panel';
           type="button"
           class="icon-button"
           aria-label="Close story"
-          (click)="requestClose()"
-          [disabled]="busy() || saving() || !!codexPanel()?.working()"
+          [title]="canGoBack() ? 'Return to previous story' : 'Close story'"
+          (click)="requestPanelDismiss()"
+          [disabled]="confirmationBusy()"
         >
           <dp-icon name="close" />
         </button>
@@ -433,8 +442,10 @@ import { CodexRunPanel } from './codex-run-panel';
         </div>
       </div>
       <footer class="sheet-footer">
-        @if (canScroll()) {
-          <div class="card-scroll-controls" role="group" aria-label="Story scrolling">
+        @if (canScroll() || canGoBack()) {
+          <div class="card-side-controls">
+            @if (canScroll()) {
+            <div class="card-scroll-controls" role="group" aria-label="Story scrolling">
             <button type="button" class="icon-button card-scroll-arrow" aria-label="Scroll to top"
               title="Scroll to top and keep following" [class.active]="autoScroll() === 'top'"
               [attr.aria-pressed]="autoScroll() === 'top'" (click)="startAutoScroll('top')">
@@ -445,6 +456,14 @@ import { CodexRunPanel } from './codex-run-panel';
               [attr.aria-pressed]="autoScroll() === 'bottom'" (click)="startAutoScroll('bottom')">
               <dp-icon name="arrow-down" />
             </button>
+            </div>
+            }
+            @if (canGoBack()) {
+              <button type="button" class="icon-button card-reference-back" aria-label="Back to previous story"
+                title="Back to previous story" [disabled]="confirmationBusy()" (click)="backRequested.emit()">
+                <dp-icon name="arrow-left" />
+              </button>
+            }
           </div>
         }
         @if (item(); as current) {
@@ -509,9 +528,16 @@ export class ItemPanel implements OnInit, OnChanges {
     }, { injector: this.injector });
   }
   private referenceNavigation?: () => void;
+  readonly canGoBack = input(false);
+  readonly navigationBusy = input(false);
+  readonly referenceEntry = input(false);
+  readonly initialPosition = input<ItemPanelPosition | null>(null);
+  readonly initialContent = input<ItemPanelContent | null>(null);
+  readonly backRequested = output<void>();
+  private restoringPosition = false;
   readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'delete' | 'tool-permissions' | 'reference'; note?: Element | null } | null>(null);
   confirmationBusy(): boolean {
-    return this.busy() || this.saving() || this.noteBusy() || !!this.codexPanel()?.working();
+    return this.navigationBusy() || this.busy() || this.saving() || this.noteBusy() || !!this.codexPanel()?.working();
   }
   cancelConfirmation(target: HTMLElement | null): void {
     this.referenceNavigation = undefined;
@@ -530,7 +556,6 @@ export class ItemPanel implements OnInit, OnChanges {
     if (pending.action === 'reference') {
       const navigate = this.referenceNavigation;
       this.referenceNavigation = undefined;
-      this.closed.emit();
       navigate?.();
     }
     else if (pending.action === 'close') this.closed.emit();
@@ -547,6 +572,12 @@ export class ItemPanel implements OnInit, OnChanges {
   private focusedAttention = '';
   readonly codexPanel = viewChild(CodexRunPanel);
   readonly fullscreen = signal(false);
+  readonly fullscreenChanged = output<boolean>();
+  toggleFullscreen(): void {
+    const fullscreen = !this.fullscreen();
+    this.fullscreen.set(fullscreen);
+    this.fullscreenChanged.emit(fullscreen);
+  }
   readonly item = input<Item | null>(null);
   readonly projectId = input('');
   rewriteBlocked(): boolean {
@@ -723,7 +754,14 @@ export class ItemPanel implements OnInit, OnChanges {
       destroyRef.onDestroy(() => observer.disconnect());
     });
     // Run after textarea fitting and other render writes have changed content height.
-    afterEveryRender({ read: () => this.followScrollEdge() });
+    afterEveryRender({ read: () => {
+      if (this.restoringPosition) {
+        const root = this.scrollArea()?.nativeElement;
+        if (root) root.scrollTop = this.initialPosition()?.scrollTop ?? 0;
+        if (!this.notesLoading()) this.restoringPosition = false;
+      }
+      this.followScrollEdge();
+    } });
     afterNextRender(() => {
       const root = this.scrollArea()?.nativeElement;
       const title = this.titleRow()?.nativeElement;
@@ -760,6 +798,13 @@ export class ItemPanel implements OnInit, OnChanges {
       this.noteRequest++;
       clearTimeout(this.copyTimer);
     });
+  }
+  visitPosition(): ItemPanelPosition {
+    return { scrollTop: this.scrollArea()?.nativeElement.scrollTop ?? 0, fullscreen: this.fullscreen(), stacked: !!this.initialPosition()?.stacked, follow: this.autoScroll() };
+  }
+  referenceSheet(): HTMLElement | null { return this.element.nativeElement.querySelector('.item-sheet'); }
+  focusReference(): void {
+    this.element.nativeElement.querySelector<HTMLElement>('.card-reference-back, #edit-item-title, #item-title')?.focus({ preventScroll: true });
   }
   updateScrollPosition(): void {
     const root = this.scrollArea()?.nativeElement;
@@ -983,6 +1028,12 @@ export class ItemPanel implements OnInit, OnChanges {
     }
   }
   ngOnInit(): void {
+    const position = this.initialPosition();
+    if (position) {
+      this.fullscreen.set(position.fullscreen);
+      this.autoScroll.set(position.follow);
+      this.restoringPosition = true;
+    }
     const item = this.item();
     this.draft = item
       ? {
@@ -1000,7 +1051,15 @@ export class ItemPanel implements OnInit, OnChanges {
     this.initialized = true;
     this.seenNoteEvents = new Set(this.noteEvents().map(event => event.id));
     this.lastNoteDelivery = this.noteEvents().at(-1)?.delivery ?? 0;
-    if (item) { void this.loadNotes(); void this.loadActivity(); }
+    const content = this.initialContent();
+    if (item && content?.itemId === item.id) {
+      let notes = content.notes;
+      for (const event of this.noteEvents()) {
+        if ((event.delivery ?? 0) > content.afterDelivery) notes = applyNoteEvent(notes, event, item.id);
+      }
+      this.acceptNotes(notes);
+      this.activity.set(content.activity);
+    } else if (item) { void this.loadNotes(); void this.loadActivity(); }
   }
   ngOnChanges(changes: SimpleChanges): void {
     const item = this.item();
@@ -1141,15 +1200,19 @@ export class ItemPanel implements OnInit, OnChanges {
     const note = (document.activeElement as HTMLElement | null)?.closest('.note');
     afterNextRender(() => note?.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
-  requestReferenceNavigation(navigate: () => void): void {
+  requestReferenceNavigation(navigate: () => void, message = 'Discard your unsaved changes and open the referenced story?'): void {
     if (this.confirmation() || this.confirmationBusy()) return;
     if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null) {
       this.referenceNavigation = navigate;
-      this.confirmation.set({ message: 'Discard your unsaved changes and open the referenced story?', action: 'reference' });
+      this.confirmation.set({ message, action: 'reference' });
       return;
     }
-    this.closed.emit();
     navigate();
+  }
+  requestPanelDismiss(): void {
+    if (this.confirmation() || this.confirmationBusy()) return;
+    if (this.canGoBack()) this.backRequested.emit();
+    else this.requestClose();
   }
   requestClose(action: 'close' | 'tool-permissions' = 'close'): void {
     if (this.confirmation()) return;
