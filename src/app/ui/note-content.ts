@@ -13,7 +13,7 @@ import { formatImageSize } from './image-size';
 export class NoteContent {
   readonly body = input.required<string>();
   private readonly references = inject(CardReferences);
-  readonly html = computed(() => this.references.linkHtml(renderNoteMarkdown(this.body()), { titleHints: true }));
+  readonly html = computed(() => this.references.linkHtml(renderNoteMarkdown(this.body(), true), { titleHints: true }));
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private renderedHtml?: string;
   private metadataRequest?: AbortController;
@@ -30,14 +30,35 @@ export class NoteContent {
         if (!path || !/^\/api\/note-images\/[a-f0-9-]{36}$/.test(path)) continue;
         const caption = link.nextElementSibling;
         if (!caption?.classList.contains('note-image-caption')) continue;
-        // HEAD returns the original file size without downloading image bytes.
-        // Existing notes gain size captions without rewriting their Markdown.
-        void fetch(path, { method: 'HEAD', signal: controller.signal }).then(response => {
+        const image = link.querySelector('img');
+        if (!image) continue;
+        const request = new AbortController();
+        const abort = () => request.abort();
+        controller.signal.addEventListener('abort', abort, { once: true });
+        const timeout = setTimeout(abort, 5000);
+        // Reserve the actual aspect ratio before assigning src. Metadata comes
+        // from stored bytes, so existing Markdown doesn't need to be rewritten.
+        void fetch(path, { method: 'HEAD', signal: request.signal }).then(response => {
+          if (!response.ok || controller.signal.aborted || !image.isConnected) return;
+          const width = Number(response.headers.get('x-image-width'));
+          const height = Number(response.headers.get('x-image-height'));
+          if ([width, height].every(value => Number.isInteger(value) && value > 0 && value <= 100000)) {
+            image.width = width;
+            image.height = height;
+          }
           const size = Number(response.headers.get('content-length'));
-          if (response.ok && size > 0 && size <= 5242880 && !controller.signal.aborted && caption.isConnected) {
+          if (size > 0 && size <= 5242880 && caption.isConnected) {
             caption.append(this.host.ownerDocument.createTextNode(` · ${formatImageSize(size)}`));
           }
-        }).catch(() => { /* Keep the note readable if metadata is unavailable. */ });
+        }).catch(() => { /* Still show the image when metadata is unavailable. */ }).finally(() => {
+          clearTimeout(timeout);
+          controller.signal.removeEventListener('abort', abort);
+          if (controller.signal.aborted || !image.isConnected) return;
+          const rect = link.getBoundingClientRect();
+          image.loading = rect.top < window.innerHeight && rect.bottom >= 0 ? 'eager' : 'lazy';
+          image.decoding = 'async';
+          image.src = path;
+        });
       }
     });
     inject(DestroyRef).onDestroy(() => this.metadataRequest?.abort());

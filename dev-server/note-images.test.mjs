@@ -1,8 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startLocalServer } from './server.mjs';
+import { noteImageDimensions } from './note-images.mjs';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+
+test('image metadata ignores malformed, unsupported and unreasonable dimensions', () => {
+  assert.deepEqual(noteImageDimensions(Buffer.from(png, 'base64')), { width: 1, height: 1 });
+  assert.equal(noteImageDimensions(Buffer.from('89504e470d0a1a0a', 'hex')), null);
+  assert.equal(noteImageDimensions(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')), null);
+  const enormous = Buffer.from(png, 'base64');
+  enormous.writeUInt32BE(100001, 16);
+  assert.equal(noteImageDimensions(enormous), null);
+});
 test('note images persist, require card access, reject invalid content and cascade on deletion', async () => {
   const server = await startLocalServer({ databasePath: ':memory:', port: 0 });
   let cookie = '';
@@ -29,6 +39,8 @@ test('note images persist, require card access, reject invalid content and casca
     assert.equal(metadata.status, 200);
     assert.equal(Number(metadata.headers.get('content-length')), Buffer.from(png, 'base64').length);
     assert.equal(metadata.headers.get('content-type'), 'image/png');
+    assert.equal(metadata.headers.get('x-image-width'), '1');
+    assert.equal(metadata.headers.get('x-image-height'), '1');
     assert.equal((await metadata.arrayBuffer()).byteLength, 0);
     assert.equal((await fetch(`${server.url}${imagePath}`, { method: 'HEAD' })).status, 401);
     assert.equal((await fetch(`${server.url}${imagePath}`)).status, 401);

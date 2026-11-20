@@ -19,9 +19,10 @@
 } @else if (!auth.user() || auth.recovery()) {
 <dp-auth />
 } @else {
-<dp-preview-status [workspace]="previewWorkspace" />
-<dp-preview-checklist [sidePanelOpen]="previewChecklistSidePanelOpen()" />
-<div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed() && !settingsOpen() && !accountMenuOpen()">
+<dp-preview-status [attr.inert]="panel() || liveConnectionProject() || activityOpen() ? '' : null" [workspace]="previewWorkspace" />
+<dp-preview-checklist [attr.inert]="panel() || liveConnectionProject() || activityOpen() ? '' : null" [sidePanelOpen]="previewChecklistSidePanelOpen()" />
+<a class="skip-link" href="#workspace-content" [inert]="!!panel() || !!liveConnectionProject() || activityOpen()">Skip to workspace</a>
+<div class="app-shell" [inert]="!!panel() || !!liveConnectionProject() || activityOpen()" [class.sidebar-collapsed]="sidebarCollapsed() && !settingsOpen() && !accountMenuOpen()">
   @if(mobileNav() && !settingsOpen()){<button
     class="nav-backdrop"
     aria-label="Close navigation"
@@ -150,7 +151,7 @@
     </header>
     <div class="workspace-frame" [class.preview-active]="previewContext() !== null">
     <div class="workspace-scroll">
-    <div class="workspace-content">
+    <div id="workspace-content" class="workspace-content" tabindex="-1">
       @if(error() && !projectForm()){
       <div class="error-banner">
         <dp-error-notice [error]="error()" /><button
@@ -169,7 +170,7 @@
       </div>
       } @if(settingsOpen()){
       @defer (on immediate) {
-      <dp-settings-page (sectionChanged)="settingsSection.set($event)" [initialSection]="settingsInitialSection()" [theme]="theme()" (themeChanged)="theme.set($event)"
+      <dp-settings-page #settingsPage (sectionChanged)="settingsSection.set($event)" [initialSection]="settingsInitialSection()" [theme]="theme()" (themeChanged)="theme.set($event)"
         [project]="settingsProject()" [projects]="store.projects()" [busy]="store.busy() || store.loading()"
         (projectChanged)="selectSettingsProject($event)" [local]="auth.local" [refreshVersion]="store.refreshVersion()" />
       } @loading (after 100ms) {
@@ -484,7 +485,9 @@
 } @loading (after 100ms) {
   <div class="toast" role="status">Loading connections…</div>
 } @error {
-  <div class="toast"><dp-error-notice error="Connections could not load. Reload the page and try again." /></div>
+  @if (liveConnectionProject()) {
+  <div class="toast"><dp-error-notice error="Connections could not load. Reload the page and try again." /><button type="button" class="secondary" (click)="connectionProject.set(null)">Close connections</button></div>
+  }
 }
 @defer (when panel()) {
 @for (visit of [referencePanelKey()]; track visit) {
@@ -516,18 +519,17 @@
 } @loading (after 100ms) {
   <div class="toast" role="status">Loading story editor…</div>
 } @error {
-  <div class="toast"><dp-error-notice error="The story editor could not load. Reload the page and try again." /></div>
+  @if (panel()) {
+  <div class="toast"><dp-error-notice error="The story editor could not load. Reload the page and try again." /><button type="button" class="secondary" (click)="closeItem()">Close story editor</button></div>
+  }
 }
 @if(projectForm();as mode){
-<div class="modal-backdrop">
-  <section
+  <dialog dpModalDialog
     class="project-modal"
-    role="dialog"
-    aria-modal="true"
     aria-labelledby="project-dialog-title"
-    cdkTrapFocus
-    [cdkTrapFocusAutoCapture]="true"
-    (keydown.escape)="!store.busy() && projectForm.set(null)"
+    [attr.closedby]="store.busy() ? 'none' : 'closerequest'"
+    (cancel)="$event.stopPropagation(); store.busy() && $event.preventDefault()"
+    (close)="projectForm.set(null)"
   >
     <header>
       <span class="modal-icon"><dp-icon name="folder" /></span
@@ -555,7 +557,7 @@
           required
           autocomplete="off"
           [disabled]="store.busy()"
-          cdkFocusInitial /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
+          autofocus /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
       >}@else{<label
         >Project name<span class="quick-accept-field"><input
           name="name"
@@ -564,7 +566,7 @@
           required
           placeholder="e.g. My next big thing"
           [disabled]="store.busy()"
-          cdkFocusInitial /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
+          autofocus /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
       >}@if(error()){
       <dp-error-notice [error]="error()" />
       }
@@ -585,11 +587,10 @@
         </button>
       </footer>
     </form>
-  </section>
-</div>
+  </dialog>
 }
 @if (codexSyncError()) {
-  <div class="codex-attention-toast">
+  <div class="codex-attention-toast" [inert]="!!panel() || !!liveConnectionProject() || activityOpen()">
     <dp-error-notice [error]="codexSyncError()" />
     @if (previewSourceStoryUrl(); as sourceStoryUrl) {
       <a class="secondary" [href]="sourceStoryUrl">Open source story</a>
@@ -600,11 +601,9 @@
 <div class="toast" role="status"><dp-icon name="check" />{{toast()}}</div>
 }
 @if(shortcutsOpen()) {
-  <div class="modal-backdrop shortcuts-backdrop" (click)="shortcutsOpen.set(false)">
-    <section class="project-modal shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title"
-      cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (click)="$event.stopPropagation()"
-      (keydown.escape)="$event.stopPropagation(); shortcutsOpen.set(false)">
-      <header><h2 id="shortcuts-title">Keyboard shortcuts</h2><button type="button" class="icon-button" aria-label="Close keyboard shortcuts" cdkFocusInitial (click)="shortcutsOpen.set(false)"><dp-icon name="close" /></button></header>
+    <dialog dpModalDialog class="project-modal shortcuts-modal" aria-labelledby="shortcuts-title" closedby="any"
+      (cancel)="$event.stopPropagation()" (close)="shortcutsOpen.set(false)">
+      <header><h2 id="shortcuts-title">Keyboard shortcuts</h2><button type="button" class="icon-button" aria-label="Close keyboard shortcuts" autofocus (click)="shortcutsOpen.set(false)"><dp-icon name="close" /></button></header>
       <dl class="shortcut-list">
         <dt><kbd>↑</kbd> / <kbd>↓</kbd></dt><dd>Focus the previous or next story in a board column.</dd>
         <dt><kbd>←</kbd> / <kbd>→</kbd></dt><dd>Focus the adjacent column, keeping the story position where possible. Navigation stops at the edges.</dd>
@@ -614,8 +613,7 @@
         <dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Confirm the current field or form: story title, description, acceptance criteria, notes, project forms and Codex messages where available.</dd>
         <dt><kbd>Tab</kbd> / <kbd>Shift</kbd> + <kbd>Tab</kbd></dt><dd>Move through controls normally. Arrow keys in fields keep their usual behavior.</dd>
       </dl>
-    </section>
-  </div>
+    </dialog>
 } }
 
 @defer (when activityOpen()) {
@@ -626,7 +624,10 @@
     [error]="activityError() || codexSyncError()" [canApprove]="activityCanApprove"
     (close)="activityOpen.set(false)" (openStory)="openCodexAttention($event)" (approve)="approveActivity($event)" />
 }
-
+} @error {
+  @if (activityOpen()) {
+    <div class="toast"><dp-error-notice error="Activity could not load. Reload the page and try again." /><button type="button" class="secondary" (click)="activityOpen.set(false)">Close activity</button></div>
+  }
 }
 
 <dp-card-reference-preview />

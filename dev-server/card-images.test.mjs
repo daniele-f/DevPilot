@@ -33,6 +33,8 @@ test('independent card images validate uploads, preserve notes, authorize reads 
       assert.equal(read.status, 200);
       assert.equal(read.headers.get('content-type'), 'image/png');
       assert.equal(Number(read.headers.get('content-length')), image.size);
+      assert.equal(read.headers.get('x-image-width'), '1');
+      assert.equal(read.headers.get('x-image-height'), '1');
       assert.equal((await read.arrayBuffer()).byteLength, method === 'HEAD' ? 0 : image.size);
       assert.equal((await fetch(`${server.url}${image.url}`, { method })).status, 401);
     }

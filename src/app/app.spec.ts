@@ -12,6 +12,9 @@ import { InteractivityChecker } from "@angular/cdk/a11y";
 import { CdkDropList } from "@angular/cdk/drag-drop";
 import { PanelState, readPanelState, writePanelState } from './core/panel-state';
 import { CardReferences } from './ui/card-references';
+import { installNativeDialogStub } from '../testing/native-dialog';
+
+installNativeDialogStub();
 
 afterEach(() => {
   vi.unstubAllGlobals();

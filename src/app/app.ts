@@ -43,12 +43,13 @@ import { CardReferences, CardText } from './ui/card-references';
 import { CardReferencePreview } from './ui/card-reference-preview';
 import { BoardCardContent } from './ui/board-card-content';
 import { CardReferenceTransition } from './ui/card-reference-transition';
+import { ModalDialog } from './ui/modal-dialog';
 
 interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
 @Component({
   selector: "app-root",
-  imports: [CardText, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [ModalDialog, CardText, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
     FormsModule,
     DatePipe,
     TitleCasePipe,
@@ -99,6 +100,7 @@ export class App {
   onGlobalKey(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing || event.repeat) return;
     if (event.key === 'Escape') {
+      if (event.target instanceof Element && event.target.closest('dialog[open]')) return;
       if (this.accountMenuOpen()) { event.preventDefault(); this.closeAccountMenu(); return; }
       if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
       else if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
@@ -131,7 +133,7 @@ export class App {
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
   readonly previewChecklistSidePanelOpen = computed(() =>
     this.activityOpen() || (!!this.panel() && !this.itemPanel()?.fullscreen()));
-  private readonly settingsPage = viewChild(SettingsPage);
+  private readonly settingsPage = viewChild<SettingsPage>('settingsPage');
   readonly codexRuns = signal<CodexOverview[]>([]);
   readonly codexSyncError = signal('');
   readonly activityOpen = signal(false);
@@ -324,6 +326,8 @@ export class App {
   }
   scrollSettings(section: SettingsSection): void {
     this.settingsSection.set(section);
+    // Preserve the latest request while the deferred component is loading.
+    this.settingsInitialSection.set(section);
     this.settingsPage()?.scrollToSection(section);
   }
   closeSettings(): void {
@@ -386,6 +390,11 @@ export class App {
   readonly filtered = computed(() =>
     visibleItems(this.store.items(), this.archived(), this.search()),
   );
+  private readonly lanes = computed(() => {
+    const lanes = new Map<Status, Item[]>(this.statuses.map(status => [status.id, []]));
+    for (const item of this.filtered()) lanes.get(item.status)?.push(item);
+    return lanes;
+  });
   readonly active = computed(() =>
     this.store.items().filter((i) => !i.archived_at),
   );
@@ -457,21 +466,42 @@ export class App {
       this.codexSyncError.set('');
       if (!userId || !this.codex?.overview) return;
       let stopped = false;
-      let timer: ReturnType<typeof setTimeout>;
+      let pending = false;
+      let failures = 0;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const available = () => !stopped && document.visibilityState !== 'hidden' && navigator.onLine !== false;
       const refresh = async () => {
+        clearTimeout(timer);
+        if (!available() || pending) return;
+        pending = true;
         try {
           const runs = await this.codex!.overview!();
+          failures = 0;
           if (!stopped) { this.codexRuns.set(runs); this.codexSyncError.set(''); }
         } catch (error) {
+          failures = Math.min(failures + 1, 5);
           if (!stopped) this.codexSyncError.set((preview
             ? 'This preview is no longer available. It may have been stopped or closed after approval. Open the source story in the main workspace to check the result or start a new preview.'
             : 'Codex status could not be refreshed. Check the local API connection; restart DevPilot after active work finishes if needed.')
             + DETAILS_SEPARATOR + errorInfo(message(error)).details);
         }
-        finally { if (!stopped) timer = setTimeout(() => void refresh(), 2000); }
+        finally {
+          pending = false;
+          if (available()) timer = setTimeout(() => void refresh(), Math.min(30000, 2000 * 2 ** failures));
+        }
       };
+      const resume = () => { clearTimeout(timer); if (available()) void refresh(); };
+      document.addEventListener('visibilitychange', resume);
+      window.addEventListener('online', resume);
+      window.addEventListener('offline', resume);
       void refresh();
-      onCleanup(() => { stopped = true; clearTimeout(timer); });
+      onCleanup(() => {
+        stopped = true;
+        clearTimeout(timer);
+        document.removeEventListener('visibilitychange', resume);
+        window.removeEventListener('online', resume);
+        window.removeEventListener('offline', resume);
+      });
     });
     try {
       const saved = localStorage.getItem("devpilot-theme");
@@ -529,7 +559,7 @@ export class App {
     });
   }
   column(status: Status): Item[] {
-    return this.filtered().filter((i) => i.status === status);
+    return this.lanes().get(status) ?? [];
   }
   laneCollapsed(status: Status): boolean {
     const projectId = this.store.projectId();

@@ -1,5 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { fail, text } from './workspace.mjs';
+import { imageSize } from 'image-size';
+
+/** Read stored bytes so old attachments get metadata without a schema migration. */
+export function noteImageDimensions(data) {
+  try {
+    const image = imageSize(data);
+    if (!['png', 'jpg', 'webp'].includes(image.type)) return null;
+    const rotated = image.orientation >= 5 && image.orientation <= 8;
+    const width = rotated ? image.height : image.width;
+    const height = rotated ? image.width : image.height;
+    if (![width, height].every(value => Number.isInteger(value) && value > 0 && value <= 100000)) return null;
+    return { width, height };
+  } catch { return null; } // Preserve downloads even if a legacy image has malformed metadata.
+}
 
 export function prepareNoteImages(images = []) {
   if (!Array.isArray(images) || images.length > 3) fail(400, 'Use up to three images per note.');

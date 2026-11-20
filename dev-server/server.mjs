@@ -15,6 +15,7 @@ import { TextRewrites } from './text-rewrites.mjs';
 import { previewWorkspaceMutation, previewIntegrationRequest } from './preview-guard.mjs';
 import { previewChecklist } from './preview-checklist.mjs';
 import { previewPreferences } from './preview-preferences.mjs';
+import { noteImageDimensions } from './note-images.mjs';
 
 async function body(request, limit = 256000) {
   if (!request.headers["content-type"]?.startsWith("application/json"))
@@ -182,6 +183,11 @@ export async function startLocalServer({
         const image = workspace.noteImage(userId, imageRequest[1]);
         response.setHeader('Content-Type', image.mime_type);
         response.setHeader('Content-Length', image.data.length);
+        const dimensions = noteImageDimensions(image.data);
+        if (dimensions) {
+          response.setHeader('X-Image-Width', dimensions.width);
+          response.setHeader('X-Image-Height', dimensions.height);
+        }
         response.end(method === 'HEAD' ? undefined : image.data);
         return;
       }

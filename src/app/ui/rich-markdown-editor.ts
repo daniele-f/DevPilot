@@ -36,9 +36,20 @@ export class RichMarkdownEditor {
   private dragResetTimer?: ReturnType<typeof setTimeout>;
   private textDropCaret?: HTMLDivElement;
   private readonly editorId = `formatted-markdown-${++nextEditorId}`;
+  private syncState: unknown[] = [];
 
   constructor() {
-    afterEveryRender(() => this.sync());
+    // ngModel writes the textarea value as a property, so an attribute observer
+    // cannot detect external rewrites. Read a cheap snapshot after rendering
+    // and only touch the editor DOM when relevant state actually changes.
+    afterEveryRender({ write: () => {
+      const state = [this.source.value, this.source.disabled, this.source.placeholder,
+        this.source.hasAttribute('cdkFocusInitial'), this.contextKey(), this.richMode(),
+        this.imageAttachments(), this.references.numbers()];
+      if (state.every((value, index) => value === this.syncState[index])) return;
+      this.syncState = state;
+      this.sync();
+    } });
     const document = this.source.ownerDocument;
     // Capture document drags so the input is discoverable before it is hovered.
     document.addEventListener('dragenter', this.highlightImageDrop, true);

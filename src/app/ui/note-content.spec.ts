@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { NoteContent } from './note-content';
 import { CardReferences } from './card-references';
 import { Item } from '../core/models';
 
-afterEach(() => TestBed.resetTestingModule());
+afterEach(() => { TestBed.resetTestingModule(); vi.unstubAllGlobals(); });
 
 it('shows safe inline titles only for matching note references and refreshes them on rename/delete', async () => {
   const body = 'See #10000027, #10000028 and `#10000027`. [Existing](https://example.com/#10000027)';
@@ -90,6 +90,7 @@ it('renders the approved formatting through the actual sanitized note binding', 
 });
 
 it('preserves uploaded images and escapes HTML while rejecting unsafe destinations', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Metadata unavailable')));
   const image = '/api/note-images/12345678-1234-1234-1234-123456789abc';
   const { element } = await render([
     `![Uploaded screenshot](${image})`, '',
@@ -99,6 +100,7 @@ it('preserves uploaded images and escapes HTML while rejecting unsafe destinatio
     '![External](https://example.com/tracker.png)', '',
     '[Safe](https://example.com "Example")',
   ].join('\n'));
+  await vi.waitFor(() => expect(element.querySelector('img')?.getAttribute('src')).toBe(image));
   expect(element.querySelectorAll('img')).toHaveLength(1);
   expect(element.querySelector('img')?.getAttribute('src')).toBe(image);
   expect(element.querySelector('img')?.getAttribute('alt')).toBe('Uploaded screenshot');
@@ -111,4 +113,36 @@ it('preserves uploaded images and escapes HTML while rejecting unsafe destinatio
   for (const anchor of Array.from(element.querySelectorAll('a'))) {
     expect(anchor.getAttribute('rel')).toBe('noopener noreferrer');
   }
+});
+
+it('reserves image dimensions before downloading bytes and labels the original size', async () => {
+  let metadata!: (response: Response) => void;
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { metadata = resolve; })));
+  const path = '/api/note-images/12345678-1234-1234-1234-123456789abc';
+  const { element } = await render(`![Screenshot](${path})`);
+  const image = element.querySelector('img')!;
+  expect(image.hasAttribute('src')).toBe(false);
+  metadata(new Response(null, { headers: { 'x-image-width': '1200', 'x-image-height': '800', 'content-length': '2048' } }));
+  await vi.waitFor(() => expect(image.getAttribute('src')).toBe(path));
+  expect(image.getAttribute('width')).toBe('1200');
+  expect(image.getAttribute('height')).toBe('800');
+  expect(image.decoding).toBe('async');
+  expect(element.querySelector('.note-image-caption')?.textContent).toContain('2 KB');
+});
+
+it('does not apply stale image metadata after the note changes', async () => {
+  let metadata!: (response: Response) => void;
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { metadata = resolve; })));
+  const { fixture, element } = await render('![Screenshot](/api/note-images/12345678-1234-1234-1234-123456789abc)');
+  const previous = element.querySelector('img')!;
+  fixture.componentRef.setInput('body', 'New note without images');
+  fixture.detectChanges();
+  metadata(new Response(null, { headers: { 'x-image-width': '1200', 'x-image-height': '800' } }));
+  // Drain the metadata handler and finally callback without running timers.
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(previous.hasAttribute('src')).toBe(false);
+  expect(element.querySelector('img')).toBeNull();
+  expect(element.textContent).toContain('New note without images');
 });
