@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 
 interface CardSnapshot { layer: HTMLElement; sheet: HTMLElement; }
 
-/** One live editor, with inert visual history underneath fullscreen references. */
+/** One live editor, with inert visual history underneath linked cards. */
 @Injectable({ providedIn: 'root' })
 export class CardReferenceTransition {
   private readonly document = inject(DOCUMENT);
@@ -25,23 +25,31 @@ export class CardReferenceTransition {
     this.motion = copy ?? undefined;
     let promotion: Keyframe[] | null = null;
     let expandedBounds: DOMRect | null = null;
-    if (layered && copy && source) {
+    if (direction === 'forward' && copy && source && (layered || !source.classList.contains('item-sheet-fullscreen'))) {
       const before = source.getBoundingClientRect();
       const wasSmaller = copy.sheet.classList.contains('item-sheet-stacked');
       copy.sheet.classList.remove('item-sheet-stacked');
+      copy.sheet.classList.add('item-sheet-side-parent');
       const after = copy.sheet.getBoundingClientRect();
       expandedBounds = after;
-      if (wasSmaller && !reduced && after.width && after.height) {
-        const transform = `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${before.width / after.width}, ${before.height / after.height})`;
-        copy.sheet.style.transformOrigin = 'top left';
-        copy.sheet.style.transform = transform;
-        promotion = [{ transform }, { transform: 'none' }];
+      if ((wasSmaller || !source.classList.contains('item-sheet-fullscreen')) && !reduced && after.width && after.height) {
+        if (!source.classList.contains('item-sheet-fullscreen')) {
+          copy.sheet.style.width = `${before.width}px`;
+          promotion = [{ width: `${before.width}px` }, { width: `${after.width}px` }];
+        } else {
+          const transform = `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${before.width / after.width}, ${before.height / after.height})`;
+          copy.sheet.style.transformOrigin = 'top left';
+          copy.sheet.style.transform = transform;
+          promotion = [{ transform }, { transform: 'none' }];
+        }
       }
     }
+    // Measure before render: returning to the first card removes the live
+    // child marker that makes the retained parent visible.
+    const parentBounds = direction === 'back' ? this.underlays.at(-1)?.sheet.getBoundingClientRect() : null;
     try {
       const target = await render();
       if (generation !== this.generation) return;
-      const parentBounds = direction === 'back' ? this.underlays.at(-1)?.sheet.getBoundingClientRect() : null;
       if (direction === 'back') {
         // The returning card becomes the small active card again; reveal its parent.
         this.returning = true;
@@ -57,13 +65,36 @@ export class CardReferenceTransition {
         if (enteringBounds) this.useTopLeftOrigin(moving);
         const frames = [{ transform: enteringTransform }, { transform: 'translateX(0)' }];
         motions.push(this.animate(moving, direction === 'forward' ? frames : [...frames].reverse()));
+        // Counter the incoming sheet's slide so its external controls only
+        // travel the small stack offset instead of sweeping across the board.
+        if (target && !target.classList.contains('item-sheet-fullscreen') &&
+            this.document.defaultView?.matchMedia?.('(min-width: 761px)').matches) {
+          const controls = target.querySelector<HTMLElement>('.card-side-controls');
+          if (controls) {
+            const sourceOffset = source?.classList.contains('item-sheet-reference-child') ? -24 : 0;
+            const targetOffset = target.classList.contains('item-sheet-reference-child') ? -24 : 0;
+            const resize = direction === 'back' && parentBounds ? parentBounds.width - target.getBoundingClientRect().width : 0;
+            const start = sourceOffset - targetOffset + resize - (direction === 'forward' ? distance : 0);
+            motions.push(this.animate(controls, [
+              { transform: `translate(${start}px, -50%)` },
+              { transform: 'translate(0, -50%)' },
+            ]));
+          }
+        }
         if (promotion && copy) motions.push(this.animate(copy.sheet, promotion));
-        if (direction === 'back' && target?.animate && target.classList.contains('item-sheet-stacked') && parentBounds?.width && parentBounds.height) {
-          this.useTopLeftOrigin(target);
-          motions.push(this.animate(target, [
-            { transform: this.fitTransform(parentBounds, target.getBoundingClientRect()) },
-            { transform: 'none' },
-          ]));
+        if (direction === 'back' && target?.animate && (target.classList.contains('item-sheet-stacked') || !target.classList.contains('item-sheet-fullscreen')) && parentBounds?.width && parentBounds.height) {
+          if (!target.classList.contains('item-sheet-fullscreen')) {
+            motions.push(this.animate(target, [
+              { width: `${parentBounds.width}px` },
+              { width: `${target.getBoundingClientRect().width}px` },
+            ]));
+          } else {
+            this.useTopLeftOrigin(target);
+            motions.push(this.animate(target, [
+              { transform: this.fitTransform(parentBounds, target.getBoundingClientRect()) },
+              { transform: 'none' },
+            ]));
+          }
         }
       }
       await Promise.all(motions);
@@ -74,6 +105,8 @@ export class CardReferenceTransition {
           copy.layer.className = 'card-transition-layer card-transition-underlay';
           copy.sheet.style.transform = '';
           copy.sheet.style.transformOrigin = '';
+          copy.sheet.style.width = '';
+          copy.sheet.classList.add('item-sheet-side-parent');
           this.underlays.push(copy);
           this.motion = undefined;
         } else this.underlays.push(null);
@@ -120,6 +153,7 @@ export class CardReferenceTransition {
     for (const snapshot of this.underlays) {
       snapshot?.sheet.classList.toggle('item-sheet-fullscreen', fullscreen);
       snapshot?.sheet.classList.remove('item-sheet-stacked');
+      snapshot?.sheet.classList.add('item-sheet-side-parent');
     }
   }
 

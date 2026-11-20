@@ -88,6 +88,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
     <div class="sheet-backdrop" [inert]="!!confirmation() || missingTitle() || navigationBusy()" (click)="requestPanelDismiss()" (wheel)="onScrollWheel($event)"></div>
     <section
       class="item-sheet"
+      [class.item-sheet-reference-child]="canGoBack()"
       [class.item-sheet-fullscreen]="fullscreen()"
       [class.item-sheet-stacked]="fullscreen() && initialPosition()?.stacked"
       role="dialog"

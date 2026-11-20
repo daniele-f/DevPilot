@@ -12,6 +12,8 @@
 .card-transition-back { z-index: 22; }
 .card-transition-underlay { display: none; z-index: 20; }
 body:has(dp-item-panel .item-sheet-fullscreen.item-sheet-stacked) > .card-transition-underlay.card-underlay-active { display: block; }
+body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) > .card-transition-underlay.card-underlay-active { display: block; }
+.card-transition-layer .card-side-controls { visibility: hidden; }
 .card-transition-layer .item-sheet { will-change: transform; }
 .card-open[role="button"], .list-title[role="button"] { cursor: pointer; color: inherit; font: inherit; }
 .card-open[role="button"]:focus-visible, .list-title[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1374,6 +1376,9 @@ body:has(dp-item-panel .item-sheet-fullscreen.item-sheet-stacked) > .card-transi
     border-radius: 12px;
     overflow: hidden;
   }
+  .item-sheet.item-sheet-side-parent:not(.item-sheet-fullscreen) {
+    width: 594px;
+  }
   .item-sheet.item-sheet-fullscreen.item-sheet-stacked {
     inset: 5dvh 5vw;
     width: 90vw;
@@ -1581,7 +1586,13 @@ body:has(dp-item-panel .item-sheet-fullscreen.item-sheet-stacked) > .card-transi
     color: #fff;
     background: #9c2836;
   }
-  .card-side-controls { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .card-side-controls { display: flex; flex-direction: column; align-items: center; gap: 12px; transition: translate 240ms cubic-bezier(.4,0,.2,1); }
+  @media (prefers-reduced-motion: reduce) {
+    .card-side-controls { transition: none; }
+  }
+  @media (max-width: 760px) {
+    .item-sheet.item-sheet-side-parent:not(.item-sheet-fullscreen) { width: 100%; }
+  }
   .card-scroll-controls { display: flex; gap: 8px; }
   @media (min-width: 761px) {
     .item-sheet:not(.item-sheet-fullscreen) .card-side-controls {
@@ -1596,6 +1607,9 @@ body:has(dp-item-panel .item-sheet-fullscreen.item-sheet-stacked) > .card-transi
       border: 1px solid var(--border);
       border-radius: 12px;
       box-shadow: var(--shadow);
+    }
+    .item-sheet-reference-child:not(.item-sheet-fullscreen) .card-side-controls {
+      translate: -24px 0;
     }
   }
   .card-scroll-arrow.icon-button { color: var(--text); border: 1px solid transparent; }

@@ -77,11 +77,13 @@ it('can expand and collapse retained layers from a chain originally opened as si
     await transition.run('forward', source, async () => { source.remove(); document.body.append(target); return target; });
     const parent = document.querySelector<HTMLElement>('.card-underlay-active .item-sheet')!;
     expect(parent.textContent).toBe('Side-panel parent');
+    expect(parent.classList.contains('item-sheet-side-parent')).toBe(true);
     transition.setFullscreenMode(true);
     expect(parent.classList.contains('item-sheet-fullscreen')).toBe(true);
     expect(parent.classList.contains('item-sheet-stacked')).toBe(false);
     transition.setFullscreenMode(false);
     expect(parent.classList.contains('item-sheet-fullscreen')).toBe(false);
+    expect(parent.classList.contains('item-sheet-side-parent')).toBe(true);
     transition.setFullscreenMode(true);
     expect(parent.classList.contains('item-sheet-fullscreen')).toBe(true);
   } finally { transition.clear(); }
@@ -161,5 +163,64 @@ it('animates incoming and returning subcards from the larger parent geometry', a
     expect(String(resize?.[0][0]['transform'])).toContain(`scale(${950 / 900}, ${950 / 900})`);
     expect(resize?.[0][1]['transform']).toBe('none');
     expect(second.style.transformOrigin).toBe('');
+  } finally { transition.clear(); }
+});
+
+it('expands side parents without accumulating width and restores controls on the first card', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width') }));
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const width = this.classList.contains('item-sheet-side-parent') ? 594 : 570;
+    return new DOMRect(1000 - width, 0, width, 800);
+  });
+  const transition = TestBed.inject(CardReferenceTransition);
+  const card = (text: string, child = false) => {
+    const sheet = document.createElement('section');
+    sheet.className = `item-sheet${child ? ' item-sheet-reference-child' : ''}`;
+    sheet.innerHTML = `<div>${text}</div><div class="card-side-controls"></div>`;
+    return sheet;
+  };
+  const first = card('First'), second = card('Second', true), third = card('Third', true);
+  const render = (source: HTMLElement, target: HTMLElement) => async () => {
+    source.remove(); document.body.append(target); return target;
+  };
+  document.body.append(first);
+  try {
+    await transition.run('forward', first, render(first, second));
+    await transition.run('forward', second, render(second, third));
+    const parents = Array.from(document.querySelectorAll<HTMLElement>('.card-transition-underlay .item-sheet'));
+    expect(parents).toHaveLength(2);
+    expect(parents.every(parent => parent.classList.contains('item-sheet-side-parent') && !parent.style.width)).toBe(true);
+    expect(third.classList.contains('item-sheet-side-parent')).toBe(false);
+    let calls = animation.mock.calls as unknown as [Keyframe[], KeyframeAnimationOptions][];
+    expect(calls.filter(([frames]) => frames[0]['width'] === '570px' && frames[1]['width'] === '594px')).toHaveLength(2);
+    animation.mockClear();
+    await transition.run('back', third, render(third, second));
+    expect(document.querySelector('.card-underlay-active')?.textContent).toBe('First');
+    calls = animation.mock.calls as unknown as [Keyframe[], KeyframeAnimationOptions][];
+    expect(calls.some(([frames]) => frames[0]['width'] === '594px' && frames[1]['width'] === '570px')).toBe(true);
+    animation.mockClear();
+    await transition.run('back', second, render(second, first));
+    expect(document.querySelector('.card-transition-underlay')).toBeNull();
+    calls = animation.mock.calls as unknown as [Keyframe[], KeyframeAnimationOptions][];
+    expect(calls.some(([frames]) => frames[0]['transform'] === 'translate(0px, -50%)' && frames[1]['transform'] === 'translate(0, -50%)')).toBe(true);
+  } finally { transition.clear(); }
+});
+
+it('retains the side parent but skips side resizing and control motion with reduced motion', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const transition = TestBed.inject(CardReferenceTransition);
+  const first = document.createElement('section');
+  first.className = 'item-sheet';
+  const second = document.createElement('section');
+  second.className = 'item-sheet item-sheet-reference-child';
+  second.innerHTML = '<div class="card-side-controls"></div>';
+  document.body.append(first);
+  try {
+    await transition.run('forward', first, async () => { first.remove(); document.body.append(second); return second; });
+    expect(document.querySelector('.card-underlay-active .item-sheet-side-parent')).not.toBeNull();
+    expect(animation).not.toHaveBeenCalled();
+    await transition.run('back', second, async () => { second.remove(); document.body.append(first); return first; });
+    expect(document.querySelector('.card-transition-underlay')).toBeNull();
+    expect(animation).not.toHaveBeenCalled();
   } finally { transition.clear(); }
 });
