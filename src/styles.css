@@ -1508,14 +1508,12 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     font-size: 15px;
     gap: 10px;
     display: block;
+    margin-bottom: 12px;
   }
   .description-label > span {
     font-size: 13px;
     margin-left: 5px;
     font-weight: 400;
-  }
-  .description-editor > dp-markdown-field {
-    margin-top: 12px;
   }
   .description-toggle {
     display: flex;
