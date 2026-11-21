@@ -787,6 +787,9 @@ export class ItemPanel implements OnInit, OnChanges {
         this.notesError.set(message(error));
         return;
       } finally { this.noteBusy.set(false); }
+      // Uploading rendered the child panel as blocked. Propagate the cleared
+      // busy state before start() checks its input, without requiring a retry.
+      this.changeDetector.detectChanges();
     }
     if (await panel.start(this.noteBody, mode)) { this.noteBody = ''; void this.loadNotes(true); }
   }
