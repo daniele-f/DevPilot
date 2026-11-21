@@ -178,7 +178,10 @@
         <dp-error-notice error="Settings could not load. Reload the page and try again." />
       }
       }
-      <div class="project-view" [hidden]="settingsOpen()">
+      @if(loadingGalleryOpen() && !settingsOpen()) {
+        <dp-loading-gallery (closed)="closeLoadingGallery()" />
+      }
+      <div class="project-view" [hidden]="settingsOpen() || loadingGalleryOpen()">
       @if(store.project();as project){
       <div class="page-heading">
         <div>
@@ -186,6 +189,7 @@
           <h1>{{project.name}}<span class="project-badge">PROJECT</span></h1>
         </div>
         <div class="heading-actions">
+          <button id="loading-gallery-trigger" class="secondary" type="button" (click)="openLoadingGallery()">Loading animations</button>
           @if(auth.local){<button
             class="secondary"
             (click)="connectionProject.set(project)"

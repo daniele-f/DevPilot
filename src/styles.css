@@ -768,6 +768,8 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .heading-actions > .primary {
     margin-left: 12px;
   }
+  .page-heading:has(#loading-gallery-trigger) { flex-wrap: wrap; }
+  .heading-actions:has(#loading-gallery-trigger) { flex-wrap: wrap; max-width: 100%; }
   .danger-hover:hover {
     color: var(--error);
   }

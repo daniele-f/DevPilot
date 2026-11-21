@@ -1,0 +1,26 @@
+<section aria-labelledby="loading-gallery-title" [class.paused]="paused()">
+  <header class="gallery-header">
+    <div>
+      <button id="loading-gallery-back" class="text-button" type="button" (click)="closed.emit()">&larr; Back to project</button>
+      <h1 id="loading-gallery-title">Loading animations</h1>
+      <p>One paper plane, 20 ways to wait. Select a favorite and use its number when sharing feedback.</p>
+    </div>
+    <button class="secondary" type="button" (click)="paused.set(!paused())">{{ paused() ? 'Resume animations' : 'Pause animations' }}</button>
+  </header>
+  <p class="motion-note">Reduced motion is respected automatically. Your favorite is kept while this page is open.</p>
+  <p class="selection" role="status">{{ selected() === null ? 'No favorite selected.' : 'Favorite: ' + (selected()! + 1) + ' — ' + variants[selected()!].name }}</p>
+  <div class="gallery-grid">
+    @for (variant of variants; track variant.motion; let index = $index) {
+      <button class="variant" type="button" [class.selected]="selected() === index"
+        [attr.aria-pressed]="selected() === index" (click)="selected.set(index)">
+        <span class="stage" aria-hidden="true">
+          <svg [class]="'plane ' + variant.motion" viewBox="0 0 22 22" fill="currentColor" focusable="false">
+            <path d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" />
+          </svg>
+        </span>
+        <span class="variant-heading"><span class="number">{{ (index + 1).toString().padStart(2, '0') }}</span><strong>{{ variant.name }}</strong><span class="favorite">{{ selected() === index ? 'Selected' : 'Select' }}</span></span>
+        <span class="detail">{{ variant.detail }}</span>
+      </button>
+    }
+  </div>
+</section>
