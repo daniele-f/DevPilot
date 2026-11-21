@@ -319,7 +319,9 @@
       <div class="board" dpBoardKeyboard cdkDropListGroup [style.grid-template-columns]="boardColumns()">
         @for(status of statuses;track status.id){
         <section class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)" [style.--column-color]="status.color"
-          cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="drop($event)">
+          cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true"
+          cdkDropListElementContainer=".column-items" (cdkDropListEntered)="appendLanePlaceholder($event)"
+          (cdkDropListDropped)="drop($event)">
           <header>
             <h2>
               <i class="status-dot" [style.background]="status.color"></i
