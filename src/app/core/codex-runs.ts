@@ -54,6 +54,8 @@ export interface CodexRun {
   recovery_status?: 'starting' | 'recovered' | 'failed' | null;
 }
 export interface CardWorktree {
+  target_item_id?: string | null;
+  project_target_branch?: string | null;
   conflicted?: boolean;
   root: string;
   path: string;
@@ -64,19 +66,21 @@ export interface CardWorktree {
   review_head: string | null;
   review_base: string | null;
 }
-export type CardWorkspaceAction = 'start-preview' | 'stop-preview' | 'prepare' | 'merge' | 'manual' | 'managed';
+export type CardWorkspaceAction = 'start-preview' | 'stop-preview' | 'prepare' | 'merge' | 'manual' | 'managed' | 'destination';
+export interface WorkspaceOptions { approved?: boolean; head?: string; base?: string; destination?: 'source' | 'project'; }
 export interface CardToolPermissions {
   auto_approve: boolean;
   project_auto_approve: boolean;
   effective_auto_approve: boolean;
 }
 export interface CodexClient {
+  fork?(itemId: string, value: { title: string; description: string; include_uncommitted: boolean }): Promise<Item>;
   textSettings?(projectId: string, automaticRewriting?: boolean): Promise<{ automatic_rewriting: boolean }>;
   rewrite?(projectId: string, field: 'title' | 'description' | 'criterion' | 'note', text: string, signal?: AbortSignal, requestId?: string, generateTitle?: boolean): Promise<{ text: string; title?: string }>;
   cancelRewrite?(projectId: string, requestId: string): Promise<void>;
   projectPermissions?(projectId: string, autoApprove?: boolean): Promise<{ auto_approve: boolean }>;
   cardPermissions?(itemId: string, autoApprove?: boolean): Promise<CardToolPermissions>;
-  workspaceAction?(itemId: string, action: CardWorkspaceAction, approval?: { approved: boolean; head: string; base: string }): Promise<CodexRun>;
+  workspaceAction?(itemId: string, action: CardWorkspaceAction, approval?: WorkspaceOptions): Promise<CodexRun>;
   threads?(itemId: string): Promise<BrainstormThread[]>;
   thread?(itemId: string, id: string): Promise<BrainstormThread>;
   overview?(): Promise<CodexOverview[]>;
@@ -90,6 +94,9 @@ export interface CodexClient {
 export const CODEX_RUNS = new InjectionToken<CodexClient>('Local Codex runs');
 export class LocalCodexRuns implements CodexClient {
   constructor(private readonly api: LocalApi) {}
+  fork(itemId: string, value: { title: string; description: string; include_uncommitted: boolean }): Promise<Item> {
+    return this.api.call(`/items/${encodeURIComponent(itemId)}/fork`, 'POST', value);
+  }
   textSettings(projectId: string, automaticRewriting?: boolean): Promise<{ automatic_rewriting: boolean }> {
     return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex/text-settings`, automaticRewriting === undefined ? 'GET' : 'PUT', automaticRewriting === undefined ? undefined : { automatic_rewriting: automaticRewriting });
   }
@@ -105,7 +112,7 @@ export class LocalCodexRuns implements CodexClient {
   cardPermissions(itemId: string, autoApprove?: boolean): Promise<CardToolPermissions> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/permissions`, autoApprove === undefined ? 'GET' : 'PUT', autoApprove === undefined ? undefined : { auto_approve: autoApprove });
   }
-  async workspaceAction(itemId: string, action: CardWorkspaceAction, approval?: { approved: boolean; head: string; base: string }): Promise<CodexRun> {
+  async workspaceAction(itemId: string, action: CardWorkspaceAction, approval?: WorkspaceOptions): Promise<CodexRun> {
     const path = `/items/${encodeURIComponent(itemId)}/codex`;
     const run = await this.api.call<CodexRun>(`${path}/${action}`, 'POST', approval ?? {});
     // The API stays alive through backend edits. Older prepare handlers only

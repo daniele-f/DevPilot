@@ -63,6 +63,8 @@ import { message } from "../core/store";
 import { Icon } from "./icon";
 import { storyTimeline, activityAuthor, activityAction, previewActivityUrl } from "../core/activity";
 import { CodexRunPanel } from './codex-run-panel';
+import { CODEX_RUNS } from '../core/codex-runs';
+import { ForkStoryDialog } from './fork-story-dialog';
 export interface ItemPanelPosition {
   scrollTop: number;
   fullscreen: boolean;
@@ -72,8 +74,11 @@ export interface ItemPanelPosition {
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [CardText, CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
+  imports: [ForkStoryDialog, CardText, CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
   template: `
+    @if (forkOpen() && item(); as source) {
+      <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
+    }
     @if (missingTitle()) {
       <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description" [creating]="!item()"
         (titleAccepted)="acceptGeneratedTitle($event)" (accepted)="useMissingTitle($event)" (descriptionAccepted)="acceptDescriptionRewrite($event)" (cancelled)="closeMissingTitle()" />
@@ -109,10 +114,13 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             [attr.aria-label]="'Copy #'+number+' and title to clipboard'" title="Copy story ID and title">#{{number}}</button>
           <span class="muted card-copy-status" role="status">{{numberCopied() ? 'Copied' : ''}}</span>
         }
+        @if (item()?.forked_from_number; as number) {
+          <span class="muted">Forked from <dp-card-text [text]="'#' + number" /></span>
+        }
         @if (codexPanel(); as panel) {
-          @if (panel.run(); as run) {
+          @if (panel.run(); as run) { @if (run.id) {
             <dp-codex-status-pill [status]="run.status" />
-          }
+          } }
         }</div>
         <div #headerTitle class="card-header-title" [class.card-header-title-visible]="headerTitleVisible()" aria-hidden="true">
           <div><span>{{draft.title}}</span></div>
@@ -477,7 +485,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                       }
                       <button type="button" class="primary" (click)="requestWork()"
                         [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at || current.status === 'done'">
-                        {{panel.working() ? 'Starting?' : panel.brainstorming() ? 'Brainstorm' : panel.run() ? 'Continue work on this story' : 'Work on this story'}}
+                        {{panel.working() ? 'Starting?' : panel.brainstorming() ? 'Brainstorm' : panel.run()?.id ? 'Continue work on this story' : 'Work on this story'}}
                       </button>
                     }
                   </div>
@@ -515,6 +523,10 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           </div>
         }
         @if (item(); as current) {
+          @if (forkClient?.fork && codexPanel()?.run()?.worktree && !removed()) {
+            <button type="button" class="secondary" (click)="forkOpen.set(true)"
+              [disabled]="codexBlocked() || codexPanel()?.active() || codexPanel()?.working()">Fork story</button>
+          }
           <button
             type="button"
             class="text-button muted"
@@ -693,6 +705,10 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly closed = output<void>();
   readonly toolPermissionsSettings = output<string>();
   readonly saved = output<ItemDraft>();
+  readonly forked = output<Item>();
+  readonly forkClient = inject(CODEX_RUNS, { optional: true });
+  readonly forkOpen = signal(false);
+  forkCreated(item: Item): void { this.forkOpen.set(false); this.forked.emit(item); }
   readonly persist = input<((draft: ItemDraft) => Promise<unknown>) | null>(null);
   readonly saving = signal(false);
   readonly saveError = signal('');

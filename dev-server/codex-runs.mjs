@@ -134,6 +134,8 @@ export class CodexRuns {
     if (card?.merge_mode === 'managed' && card.status === 'working' && !['starting', 'running', 'waiting'].includes(row?.status)) {
       try { conflicted = this.worktrees.conflicts(card).length > 0; } catch { /* Missing worktrees still expose saved state. */ }
     }
+    if (!row && card) return { id: '', status: 'review', cwd: card.path, thread_id: null, summary: '', pending: [], attention: null,
+      worktree: { ...card, conflicted }, preview: this.previews.state(itemId) };
     return row ? { ...row, worktree: card ? { ...card, conflicted } : null, preview: this.previews.state(itemId), pending: JSON.parse(row.pending), attention: row.status === 'needs_input' ? attention(JSON.parse(row.attention), row.mode) : null,
       recovery_available: row.status === 'failed' && /already has an active writer/i.test(row.summary) } : null;
   }
@@ -153,9 +155,49 @@ export class CodexRuns {
     return this.db.prepare('select * from codex_worktrees where item_id=?').get(itemId) ?? null;
   }
   saveWorktree(itemId, card) {
-    this.db.prepare('update codex_worktrees set status=?,merge_mode=?,review_head=?,review_base=? where item_id=?')
-      .run(card.status, card.merge_mode, card.review_head, card.review_base, itemId);
+    this.db.prepare('update codex_worktrees set status=?,merge_mode=?,review_head=?,review_base=?,target_path=?,target_branch=?,target_item_id=? where item_id=?')
+      .run(card.status, card.merge_mode, card.review_head, card.review_base, card.target_path ?? null, card.target_branch, card.target_item_id ?? null, itemId);
     return card;
+  }
+  fork(userId, sourceId, value) {
+    if (this.closing) fail(409, 'DevPilot is shutting down.');
+    const source = this.workspace.item(sourceId, userId);
+    if (typeof value.include_uncommitted !== 'boolean') fail(400, 'Choose committed code only or include uncommitted edits.');
+    if ([...this.live.values()].some(run => run.itemId === sourceId)) fail(409, 'Stop the source story run before forking.');
+    const sourceCard = this.worktree(userId, sourceId);
+    if (!sourceCard) fail(409, 'The source story needs an existing branch and worktree before it can be forked.');
+    let card;
+    try {
+      return this.workspace.asActor('user', () => {
+        const images = new Map();
+        const copyContent = content => typeof content !== 'string' ? content : content.replace(
+          /(!\[[^\]\r\n]*\]\(\/api\/note-images\/)([a-f0-9-]{36})(?=[\s)])/g,
+          (_match, prefix, id) => {
+            if (!images.has(id)) {
+              const image = this.workspace.noteImage(userId, id), copiedId = randomUUID();
+              this.db.prepare('insert into card_images(id,project_id,item_id,name,mime_type,data) values(?,?,null,?,?,?)')
+                .run(copiedId, source.project_id, image.name || 'Image', image.mime_type, image.data);
+              images.set(id, copiedId);
+            }
+            return prefix + images.get(id);
+          });
+        const item = this.workspace.writeItem(userId, source.project_id, {
+          title: value.title ?? source.title, description: copyContent(value.description ?? source.description),
+          type: source.type, priority: source.priority, status: 'todo', next_actor: 'user',
+          acceptance_criteria: source.acceptance_criteria.map(entry => ({ text: copyContent(entry.text), completed: false })),
+        });
+        for (const id of images.values()) this.db.prepare('update card_images set item_id=? where id=?').run(item.id, id);
+        card = this.worktrees.fork(sourceCard, item.id, source.project_id, value.include_uncommitted);
+        const projectBranch = sourceCard.project_target_branch || sourceCard.target_branch;
+        this.db.prepare('update items set forked_from_id=?,forked_from_number=? where id=?').run(source.id, source.card_number, item.id);
+        this.db.prepare('insert into codex_worktrees(item_id,project_id,root,path,branch,target_branch,project_target_branch) values(?,?,?,?,?,?,?)')
+          .run(item.id, source.project_id, card.root, card.path, card.branch, projectBranch, projectBranch);
+        return this.workspace.item(item.id, userId);
+      }, userId);
+    } catch (error) {
+      if (card) this.worktrees.remove(card);
+      throw error;
+    }
   }
   ensureWorktree(userId, item, root) {
     const previous = this.worktree(userId, item.id);
@@ -179,14 +221,37 @@ export class CodexRuns {
     if ([...this.live.values()].some(run => run.itemId === itemId)) fail(409, 'Stop this card’s run before preparing or merging.');
     try {
       let result;
-      if (action === 'prepare') {
+      if (['prepare', 'merge'].includes(action) && card.target_path) {
+        if (!card.target_item_id) fail(409, 'The source story was deleted. Choose the project merge destination.');
+        if ([...this.live.values()].some(run => run.itemId === card.target_item_id)) fail(409, 'Stop the destination story run before preparing or merging.');
+      }
+      if (action === 'destination') {
+        const item = this.workspace.item(itemId, userId);
+        if (!item.forked_from_number || !['source', 'project'].includes(value.destination)) fail(400, 'Choose the source story or project merge destination for a fork.');
+        if (card.status === 'merged') fail(409, 'This fork has already been merged.');
+        let target = null;
+        if (value.destination === 'source') {
+          if (!item.forked_from_id) fail(409, 'The source story was deleted. Choose the project destination.');
+          target = this.worktree(userId, item.forked_from_id);
+          if (!target || target.root !== card.root) fail(409, 'The source worktree is unavailable. Choose the project destination.');
+          this.worktrees.validate(target);
+          if ([...this.live.values()].some(run => run.itemId === item.forked_from_id)) fail(409, 'Stop the destination story run before selecting it.');
+        }
+        result = { ...card, target_path: target?.path ?? null, target_branch: target?.branch ?? card.project_target_branch,
+          target_item_id: target ? item.forked_from_id : null, status: 'working', review_head: null, review_base: null };
+        this.worktrees.target(result, false);
+      } else if (action === 'prepare') {
         if (card.merge_mode !== 'managed') fail(409, 'Select managed merging before preparing a merge.');
         // Old approval is invalid even if conflict preparation fails.
         this.saveWorktree(itemId, { ...card, status: 'working', review_head: null, review_base: null });
         result = this.worktrees.prepare(card);
       } else if (action === 'merge') {
         if (card.merge_mode !== 'managed' || card.status !== 'prepared') fail(409, 'Prepare a managed merge and test it before approving.');
+        if (card.target_item_id && [...this.live.values()].some(run => run.itemId === card.target_item_id)) fail(409, 'Stop the destination story run before merging.');
         result = this.worktrees.merge(card, value);
+        if (card.target_item_id) {
+          this.db.prepare("update codex_worktrees set status='working',review_head=null,review_base=null where item_id=?").run(card.target_item_id);
+        }
       } else if (action === 'manual') result = { ...card, merge_mode: 'manual', status: 'manual', review_head: null, review_base: null };
       else if (action === 'managed') result = { ...card, merge_mode: 'managed', status: 'working', review_head: null, review_base: null };
       else fail(400, 'Unknown integration action.');
@@ -200,7 +265,8 @@ export class CodexRuns {
         const item = this.workspace.item(itemId, userId);
         this.workspace.saveItem(userId, item.project_id, { status: 'done', next_actor: null, next_action: '' }, itemId);
       }
-      this.note(userId, itemId, action === 'prepare' ? `Prepared ${result.review_head} for testing at ${card.path}. Test this version, then explicitly approve its merge. Any further source or target changes require preparation and testing again.`
+      this.note(userId, itemId, action === 'destination' ? `Merge destination selected: ${result.target_branch}. Prepare and test this destination before approving a merge.`
+        : action === 'prepare' ? `Prepared ${result.review_head} for testing at ${card.path}. Test this version, then explicitly approve its merge. Any further source or target changes require preparation and testing again.`
         : action === 'merge' ? `Merged the explicitly approved version into ${card.target_branch}, stopped its preview, and marked the card Done following user acceptance.`
         : action === 'manual' ? `Branch retained for manual merging: ${card.branch}. Worktree: ${card.path}. DevPilot will not merge it automatically.` : 'Managed merging selected. Prepare and test the card before approving a merge.');
       return this.state(userId, itemId);
@@ -213,7 +279,7 @@ export class CodexRuns {
     return this.db.prepare(`select i.id,p.name as project_name from items i join projects p on p.id=i.project_id
       where p.owner_id=? and i.archived_at is null order by i.created_at,i.id`).all(userId).map(row => {
       const item = this.workspace.item(row.id, userId), run = this.state(userId, row.id);
-      return { item, project_name: row.project_name, status: run?.status ?? null,
+      return { item, project_name: row.project_name, status: run?.id ? run.status : null,
         approval: run?.pending.some(request => request.kind === 'approval') ?? false,
         preview: this.previews.state(row.id), worktree: run?.worktree ?? null };
     }).filter(entry => ['starting','running','waiting','needs_input'].includes(entry.status)

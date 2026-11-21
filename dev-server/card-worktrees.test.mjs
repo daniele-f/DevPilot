@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -15,6 +15,52 @@ function fixture(t) {
   const service = new CardWorktrees();
   return { root, git, service, create: id => service.create(root, id, 'project') };
 }
+
+test('forks choose committed or current code and preserve source HEAD, index and files', t => {
+  const { service, create } = fixture(t), source = create('source');
+  const run = (...args) => execFileSync('git', args, { cwd: source.path, encoding: 'utf8', windowsHide: true }).trim();
+  writeFileSync(join(source.path, 'committed.txt'), 'source commit'); run('add', '.'); run('commit', '-m', 'source');
+  writeFileSync(join(source.path, 'app.txt'), 'staged'); run('add', '.');
+  writeFileSync(join(source.path, 'app.txt'), 'unstaged');
+  rmSync(join(source.path, 'committed.txt'));
+  writeFileSync(join(source.path, 'new.bin'), Buffer.from([0, 255, 4]));
+  writeFileSync(join(source.path, '.gitignore'), 'staged.secret\nignored.txt\n');
+  writeFileSync(join(source.path, 'staged.secret'), 'explicitly staged'); run('add', '--force', 'staged.secret');
+  writeFileSync(join(source.path, 'ignored.txt'), 'ignored');
+  const before = [run('rev-parse', 'HEAD'), run('status', '--porcelain'), run('diff', '--cached')];
+  const committed = service.fork(source, 'committed', 'project', false);
+  assert.equal(readFileSync(join(committed.path, 'app.txt'), 'utf8'), 'base\n');
+  assert.equal(readFileSync(join(committed.path, 'committed.txt'), 'utf8'), 'source commit');
+  assert.equal(existsSync(join(committed.path, 'new.bin')), false);
+  const current = service.fork(source, 'current', 'project', true);
+  assert.equal(readFileSync(join(current.path, 'app.txt'), 'utf8'), 'unstaged');
+  assert.equal(existsSync(join(current.path, 'committed.txt')), false);
+  assert.deepEqual(readFileSync(join(current.path, 'new.bin')), Buffer.from([0, 255, 4]));
+  assert.equal(readFileSync(join(current.path, 'staged.secret'), 'utf8'), 'explicitly staged');
+  assert.equal(existsSync(join(current.path, 'ignored.txt')), false);
+  assert.deepEqual([run('rev-parse', 'HEAD'), run('status', '--porcelain'), run('diff', '--cached')], before);
+});
+
+test('forks can prepare and merge into the source worktree without changing project HEAD', t => {
+  const { service, create, git } = fixture(t), source = create('source');
+  const fork = service.fork(source, 'fork', 'project', false);
+  const projectHead = git('rev-parse', 'HEAD');
+  writeFileSync(join(fork.path, 'fork.txt'), 'fork');
+  const prepared = service.prepare({ ...fork, target_path: source.path, target_branch: source.branch });
+  service.merge(prepared, { approved: true, head: prepared.review_head, base: prepared.review_base });
+  assert.equal(readFileSync(join(source.path, 'fork.txt'), 'utf8'), 'fork');
+  assert.equal(git('rev-parse', 'HEAD'), projectHead);
+});
+
+test('failed creation never removes an existing branch or workspace', t => {
+  const { service, create, root, git } = fixture(t), existing = create('existing');
+  writeFileSync(join(existing.path, 'keep.txt'), 'uncommitted work');
+  assert.throws(() => create('existing'), /already exists/);
+  assert.equal(readFileSync(join(existing.path, 'keep.txt'), 'utf8'), 'uncommitted work');
+  assert.ok(git('rev-parse', '--verify', existing.branch));
+  assert.throws(() => service.create(root, 'invalid', 'project', 'missing-commit'), /Git/);
+  assert.equal(git('for-each-ref', '--format=%(refname)', 'refs/heads/devpilot/project/invalid'), '');
+});
 
 test('cards get distinct branches/worktrees and never copy dirty main changes', t => {
   const { root, service, create } = fixture(t);
