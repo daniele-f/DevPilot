@@ -81,7 +81,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
     }
     @if (missingTitle()) {
       <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description" [creating]="!item()"
-        (titleAccepted)="acceptGeneratedTitle($event)" (accepted)="useMissingTitle($event)" (descriptionAccepted)="acceptDescriptionRewrite($event)" (cancelled)="closeMissingTitle()" />
+        (accepted)="useMissingTitle($event)" (cancelled)="closeMissingTitle()" />
     }
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -574,8 +574,11 @@ export class ItemPanel implements OnInit, OnChanges {
     this.missingTitle.set(true);
     return true;
   }
-  useMissingTitle(title: string): void {
-    if (!this.removed()) this.acceptGeneratedTitle(title);
+  useMissingTitle(suggestion: { title: string; description?: string }): void {
+    if (!this.removed()) {
+      this.acceptGeneratedTitle(suggestion.title);
+      if (suggestion.description !== undefined) this.acceptDescriptionRewrite(suggestion.description);
+    }
     this.closeMissingTitle();
     if (!this.item() && !this.removed()) this.save();
   }
