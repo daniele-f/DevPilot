@@ -1132,6 +1132,9 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     gap: 10px;
     color: var(--dim);
   }
+  .column-items:has(> .card-placeholder) > .empty-column {
+    display: none;
+  }
   .empty-column > span {
     font-size: 21px;
     font-weight: 300;
