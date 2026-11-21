@@ -72,7 +72,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     --text: #22262d;
     --muted: #616975;
     --dim: #757d89;
-    --accent: #477b25;
+    --accent: #2563eb;
     --ai-author: #7540a8;
     --accent-ink: #fff;
     --hover: #e6eaf0;
@@ -181,7 +181,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     font-size: 15px;
   }
   ::selection {
-    background: #9ed37a55;
+    background: color-mix(in srgb, var(--accent) 33%, transparent);
   }
   button {
     transition:
@@ -296,7 +296,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .notice {
     color: var(--accent);
     font-size: 16px;
-    border: 1px solid #a7ec8140;
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
     padding: 12px;
     border-radius: 6px;
   }
@@ -1131,6 +1131,9 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     flex-direction: column;
     gap: 10px;
     color: var(--dim);
+  }
+  .column-items:has(> .card-placeholder) > .empty-column {
+    display: none;
   }
   .empty-column > span {
     font-size: 21px;
