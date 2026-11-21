@@ -1,4 +1,5 @@
 import { Marked, Renderer } from 'marked';
+import { markdownLinkTooltip } from './markdown-link-tooltip';
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, character => ({
@@ -15,7 +16,7 @@ renderer.html = ({ text }) => /^<\/?u\s*>$/i.test(text) ? text.toLowerCase() : e
 renderer.link = function ({ href, title, tokens }) {
   const label = this.parser.parseInline(tokens);
   if (!/^(?:https?:\/\/|mailto:|#)/i.test(href) && !noteImagePath.test(href)) return label;
-  const tooltip = title ? ` title="${escapeHtml(title)}"` : '';
+  const tooltip = ` title="${escapeHtml(markdownLinkTooltip(href, title))}"`;
   return `<a href="${escapeHtml(href)}"${tooltip} target="_blank" rel="noopener noreferrer">${label}</a>`;
 };
 
