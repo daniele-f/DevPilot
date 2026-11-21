@@ -17,6 +17,8 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
 .card-transition-layer .item-sheet { will-change: transform; }
 .card-open[role="button"], .list-title[role="button"] { cursor: pointer; color: inherit; font: inherit; }
 .card-open[role="button"]:focus-visible, .list-title[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Keep the card focus ring inside the board's horizontal scroll boundary. */
+.card-open[role="button"]:focus-visible { outline-offset: -3px; }
 @layer base, components;
 @layer base {
   :root {
@@ -70,7 +72,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     --text: #22262d;
     --muted: #616975;
     --dim: #757d89;
-    --accent: #477b25;
+    --accent: #2563eb;
     --ai-author: #7540a8;
     --accent-ink: #fff;
     --hover: #e6eaf0;
@@ -179,7 +181,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     font-size: 15px;
   }
   ::selection {
-    background: #9ed37a55;
+    background: color-mix(in srgb, var(--accent) 33%, transparent);
   }
   button {
     transition:
@@ -294,7 +296,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .notice {
     color: var(--accent);
     font-size: 16px;
-    border: 1px solid #a7ec8140;
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
     padding: 12px;
     border-radius: 6px;
   }
@@ -1129,6 +1131,9 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     flex-direction: column;
     gap: 10px;
     color: var(--dim);
+  }
+  .column-items:has(> .card-placeholder) > .empty-column {
+    display: none;
   }
   .empty-column > span {
     font-size: 21px;
@@ -2614,7 +2619,6 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
 .shortcut-list dt:not(:first-of-type), .shortcut-list dd:not(:first-of-type) { border-top: 1px solid var(--border); }
 .shortcut-list dd { margin: 0; line-height: 1.5; }
 kbd { font: inherit; padding: .1em .35em; border: 1px solid currentColor; border-radius: 4px; }
-.card-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 
 .acceptance-section > summary { cursor: pointer; font-weight: 600; padding-block: 8px; }
 .acceptance-section > summary .muted { margin-left: 8px; font-weight: 400; }
