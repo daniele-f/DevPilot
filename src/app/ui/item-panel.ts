@@ -562,10 +562,10 @@ export class ItemPanel implements OnInit, OnChanges {
     this.missingTitle.set(true);
     return true;
   }
-  useMissingTitle(suggestion: { title: string; description: string }): void {
+  useMissingTitle(suggestion: { title: string; description?: string }): void {
     if (!this.removed()) {
       this.acceptGeneratedTitle(suggestion.title);
-      this.acceptDescriptionRewrite(suggestion.description);
+      if (suggestion.description !== undefined) this.acceptDescriptionRewrite(suggestion.description);
     }
     this.closeMissingTitle();
     if (!this.item() && !this.removed()) this.save();

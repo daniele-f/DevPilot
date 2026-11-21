@@ -5,20 +5,25 @@ import { PREVIEW_CONTEXT } from '../core/preview-context';
 import { validateCardTitle } from '../core/models';
 import { message } from '../core/store';
 import { RewriteHighlight } from './rewrite-highlight';
+import { Icon } from './icon';
 
 @Component({
   selector: 'dp-missing-title-dialog',
-  imports: [A11yModule, RewriteHighlight],
+  imports: [A11yModule, RewriteHighlight, Icon],
   styles: `
     :host { position: fixed; inset: 0; z-index: 70; }
-    .project-modal { box-sizing: border-box; width: 760px; max-width: 100%; }
+    .project-modal { position: relative; box-sizing: border-box; width: 760px; max-width: 100%; }
+    h2 { padding-right: 44px; }
+    .dialog-close { position: absolute; top: 18px; right: 18px; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 8px; }
     footer { flex-wrap: wrap; align-items: center; }
     .generation-status { margin: 0 auto 0 0; }
+    .title-only { border-color: var(--accent); color: var(--accent); }
+    button[aria-disabled="true"] { cursor: default; opacity: .45; }
     .suggestion-section + .suggestion-section { margin-top: 28px; }
     .suggestion-label { margin: 0 0 10px; }
     .suggestion-row { display: grid; grid-template-columns: minmax(0, 1fr); }
     .suggestion-row > p { margin: 0; }
-    .suggested-text { box-sizing: border-box; min-height: 56px; max-height: 30dvh; overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--input); font: inherit; line-height: 1.6; }
+    .suggested-text { box-sizing: border-box; min-height: 56px; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--input); font: inherit; line-height: 1.6; }
     .generating-dots { display: inline-flex; margin-left: 2px; }
     .generating-dots span { animation: generating-dot 1.2s ease-in-out infinite; }
     .generating-dots span:nth-child(2) { animation-delay: .2s; }
@@ -27,12 +32,16 @@ import { RewriteHighlight } from './rewrite-highlight';
     @media (prefers-reduced-motion: reduce) { .generating-dots span { animation: none; } }
   `,
   template: `
-    <div class="modal-backdrop" (keydown.escape)="cancel($event)" (keydown)="onKeydown($event)">
+    <div class="modal-backdrop" (keydown)="onKeydown($event)"
+      (pointerdown)="backdropPressed = $event.target === $event.currentTarget"
+      (pointerup)="backdropPressed = backdropPressed && $event.target === $event.currentTarget"
+      (pointercancel)="backdropPressed = false" (click)="onBackdropClick($event)">
       <section class="project-modal" role="dialog" aria-modal="true"
         aria-labelledby="missing-title-heading" aria-describedby="missing-title-message"
         cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
         <h2 id="missing-title-heading">Give this story a title</h2>
-        <p id="missing-title-message">A title is needed before saving. AI can suggest one and rewrite your description. Confirm to use both suggestions, or cancel to keep your draft.</p>
+        <button type="button" class="icon-button dialog-close" aria-label="Close dialog" title="Close" aria-keyshortcuts="Escape" (click)="cancel()"><dp-icon name="close" /></button>
+        <p id="missing-title-message">A title is needed before saving. AI can suggest one and rewrite your description. Use both suggestions, or use only the title and keep your original description.</p>
         @if (!description().trim()) {
           <p class="muted">Add a description first so AI has something to work from, or enter a title yourself.</p>
         } @else if (!client?.rewrite) {
@@ -44,7 +53,7 @@ import { RewriteHighlight } from './rewrite-highlight';
             <section class="suggestion-section" aria-label="Title suggestion">
             <p class="muted suggestion-label">Suggested title</p>
             <div class="suggestion-row">
-              <p class="suggested-text" tabindex="0" role="region" aria-label="Suggested title"><dp-rewrite-highlight original="" [text]="suggestion()" [highlightAll]="true" /></p>
+              <p class="suggested-text"><dp-rewrite-highlight original="" [text]="suggestion()" [highlightAll]="true" /></p>
             </div>
             </section>
           }
@@ -52,7 +61,7 @@ import { RewriteHighlight } from './rewrite-highlight';
             <section class="suggestion-section" aria-label="Description suggestion">
             <p class="muted suggestion-label">Rewritten description</p>
             <div class="suggestion-row">
-              <p class="suggested-text" tabindex="0" role="region" aria-label="Rewritten description"><dp-rewrite-highlight [original]="descriptionOriginal()" [text]="descriptionSuggestion()" /></p>
+              <p class="suggested-text"><dp-rewrite-highlight [original]="descriptionOriginal()" [text]="descriptionSuggestion()" /></p>
             </div>
             </section>
           }
@@ -66,12 +75,15 @@ import { RewriteHighlight } from './rewrite-highlight';
               Generating suggestions<span class="generating-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
             }
           </p>
-          <button type="button" class="secondary" (click)="cancel()">Cancel</button>
+          <button type="button" class="secondary" aria-keyshortcuts="Escape" (click)="cancel()">Cancel</button>
+          @if (suggestion()) {
+            <button type="button" class="secondary title-only" [attr.aria-disabled]="working()" (click)="useTitle(false)">{{ creating() ? 'Create with title only' : 'Continue with title only' }}</button>
+          }
           <button type="button" class="primary" cdkFocusInitial (click)="suggestion() ? useTitle() : generate()"
-            [disabled]="working() || (suggestion() ? !descriptionSuggestion() : !description().trim() || !client?.rewrite || !projectId())"
+            [attr.aria-disabled]="working() || (suggestion() ? !descriptionSuggestion() : !description().trim() || !client?.rewrite || !projectId())"
             aria-keyshortcuts="Enter Control+Enter">
-            @if (suggestion()) { {{ creating() ? 'Confirm and create story' : 'Confirm and continue' }} }
-            @else { {{ error() ? 'Try again' : 'Generate title with AI' }} }
+            @if (suggestion()) { {{ creating() ? 'Create with title and description' : 'Continue with title and description' }} }
+            @else { {{ error() ? 'Try again' : 'Generate with AI' }} }
           </button>
         </footer>
       </section>
@@ -84,13 +96,14 @@ export class MissingTitleDialog implements OnChanges {
   readonly projectId = input.required<string>();
   readonly description = input.required<string>();
   readonly creating = input(true);
-  readonly accepted = output<{ title: string; description: string }>();
+  readonly accepted = output<{ title: string; description?: string }>();
   readonly cancelled = output<void>();
   readonly working = signal(false);
   readonly suggestion = signal('');
   readonly descriptionSuggestion = signal('');
   readonly descriptionOriginal = signal('');
   readonly error = signal('');
+  protected backdropPressed = false;
   private controller: AbortController | null = null;
   private generation: { project: string; id: string } | null = null;
   private version = 0;
@@ -135,6 +148,11 @@ export class MissingTitleDialog implements OnChanges {
       }
     }
   }
+  onBackdropClick(event: MouseEvent): void {
+    const dismiss = this.backdropPressed && event.target === event.currentTarget;
+    this.backdropPressed = false;
+    if (dismiss) this.cancel(event);
+  }
   cancel(event?: Event): void {
     event?.preventDefault();
     event?.stopPropagation();
@@ -146,20 +164,43 @@ export class MissingTitleDialog implements OnChanges {
     this.descriptionSuggestion.set('');
     this.cancelled.emit();
   }
-  useTitle(): void {
-    if (this.settled || this.working() || !this.suggestion() || !this.descriptionSuggestion()) return;
+  useTitle(includeDescription = true): void {
+    if (this.settled || this.working() || !this.suggestion() || (includeDescription && !this.descriptionSuggestion())) return;
     this.settled = true;
-    this.accepted.emit({ title: this.suggestion(), description: this.descriptionSuggestion() });
+    this.accepted.emit(includeDescription
+      ? { title: this.suggestion(), description: this.descriptionSuggestion() }
+      : { title: this.suggestion() });
   }
   onKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'Enter') return;
+    // Keep dialog keys away from document-level shortcuts without blocking native
+    // Tab navigation, button activation, or dialog scrolling.
     event.stopPropagation();
-    if (event.isComposing || event.keyCode === 229) return;
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (!event.repeat) this.cancel();
+      return;
+    }
+    if (event.target instanceof HTMLButtonElement && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+      if (keys.includes(event.key)) {
+        const buttons = Array.from(event.target.closest('footer')?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+        const index = buttons.indexOf(event.target);
+        if (index >= 0) {
+          event.preventDefault();
+          const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + step + buttons.length) % buttons.length;
+          buttons[next].focus();
+        }
+        return;
+      }
+    }
+    if (event.key !== 'Enter') return;
     if (event.repeat) { event.preventDefault(); return; }
     if (event.altKey || event.shiftKey || event.metaKey) return;
-    // Preserve native keyboard activation of Cancel and navigation links.
+    // Enter activates the focused control; Ctrl+Enter always uses the primary action.
     const target = event.target instanceof Element ? event.target.closest('button, a') : null;
-    if (!event.ctrlKey && target?.matches('button.secondary, a')) return;
+    if (!event.ctrlKey && target?.matches('button, a')) return;
     event.preventDefault();
     if (this.suggestion()) this.useTitle();
     else void this.generate();
