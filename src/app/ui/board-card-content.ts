@@ -20,7 +20,7 @@ import { WorkflowSummary } from './workflow-summary';
     <dp-workflow-summary [item]="item()" />
     <footer>
       <span class="priority" [attr.data-priority]="item().priority"><span class="priority-bars"><i></i><i></i><i></i></span>{{item().priority | titlecase}}</span>
-      <span class="card-date">{{item().created_at | date:dateFormat()}}</span>
+      <span class="card-date" [attr.title]="item().created_at | date:'EEEE, MMMM d, y · HH:mm:ss z'">{{item().created_at | date:dateFormat()}}</span>
     </footer>
   `,
 })
