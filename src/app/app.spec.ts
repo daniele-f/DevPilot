@@ -878,6 +878,39 @@ describe("workspace session lifecycle", () => {
     await fixture.whenStable();
     expect(saved).toMatchObject({ status: "testing", next_actor: "codex", next_action: "Try it", acceptance_criteria: [{ text: "Mobile works", completed: true }] });
   });
+  it("saves explicit checklist states and prevents changes when persistence is blocked", async () => {
+    const original: Item = { ...item, acceptance_criteria: [
+      { text: 'First result', completed: false },
+      { text: 'Other result', completed: true, checked_by: 'codex' },
+    ] };
+    const saved: ItemDraft[] = [];
+    const { fixture, app } = await setup({ items: async () => [original], saveItem: async (_project, draft) => {
+      saved.push(draft);
+      return { ...original, ...draft };
+    } });
+    await app.store.load('u1');
+    app.openItem(original);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const pending = vi.spyOn(panel, 'fieldImagesPending').mockReturnValue(true);
+    await panel.checkCriterion(0, true);
+    expect(panel.draft.acceptance_criteria![0].completed).toBe(false);
+    expect(saved).toHaveLength(0);
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('[name="criterionChecked0"]') as HTMLInputElement).disabled).toBe(true);
+    pending.mockReturnValue(false);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[name="criterionChecked0"]') as HTMLInputElement).click();
+    await fixture.whenStable();
+    expect(saved[0].acceptance_criteria).toEqual([
+      { text: 'First result', completed: true, checked_by: 'user' }, original.acceptance_criteria![1],
+    ]);
+    (fixture.nativeElement.querySelector('[name="criterionChecked0"]') as HTMLInputElement).click();
+    await fixture.whenStable();
+    expect(saved[1].acceptance_criteria).toEqual(original.acceptance_criteria);
+    expect(original.acceptance_criteria![0].completed).toBe(false);
+    pending.mockRestore();
+  });
   it("collapses and expands the sidebar while keeping named project shortcuts", async () => {
     const { fixture } = await setup();
     const toggle = fixture.nativeElement.querySelector(".sidebar-toggle") as HTMLButtonElement;
