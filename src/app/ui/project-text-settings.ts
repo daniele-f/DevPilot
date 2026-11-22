@@ -42,7 +42,9 @@ import { ErrorNotice } from './error-notice';
     input { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 3px; accent-color: var(--accent); }
     p { margin: 12px 0 0; font-size: 12px; line-height: 1.5; }
     .sub-options { margin-inline-start: 24px; margin-block-start: 12px; }
-    .sub-options label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+    .sub-options label { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; min-height: 44px; }
+    .sub-options label:has(input:disabled) { opacity: 0.6; cursor: default; }
+    .sub-options input { margin: 0; }
     .sub-options p { margin: 0 0 12px 24px; }
   `],
 })
@@ -83,6 +85,7 @@ export class ProjectTextSettings implements OnChanges {
     control.checked = settings[key];
     settings[key] = enabled;
     if (!this.client?.textSettings || !this.loaded() || this.saving()) return;
+    if (key !== 'automatic_rewriting' && !this.enabled()) return;
     const version = this.version;
     this.saving.set(true); this.saved.set(false); this.error.set('');
     try {
