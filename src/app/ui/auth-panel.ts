@@ -1,3 +1,4 @@
+import { BrandLoader } from './brand-loader';
 import { ErrorNotice } from './error-notice';
 import { QuickAccept } from "./quick-accept";
 import { Component, inject, signal } from "@angular/core";
@@ -7,7 +8,8 @@ import { message } from "../core/store";
 import { Icon } from "./icon";
 @Component({
   selector: "dp-auth",
-  imports: [ErrorNotice, QuickAccept, FormsModule, Icon],
+  styles: `.auth-loading { display: flex; justify-content: center; }`,
+  imports: [BrandLoader, ErrorNotice, QuickAccept, FormsModule, Icon],
   template: `
     <div class="auth-layout">
       <section class="auth-story">
@@ -116,6 +118,9 @@ import { Icon } from "./icon";
           }
           @if (notice()) {
             <p class="notice" role="status">{{ notice() }}</p>
+          }
+          @if (busy() && mode() === 'signin' && !auth.recovery()) {
+            <div class="auth-loading"><dp-brand-loader label="Signing in to DevPilot" /></div>
           }
           <button class="primary auth-submit" [disabled]="busy()">
             {{

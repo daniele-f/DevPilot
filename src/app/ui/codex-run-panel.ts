@@ -1,3 +1,4 @@
+import { BrandLoader } from './brand-loader';
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
 import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
@@ -15,7 +16,7 @@ import { CodexMessageField } from './codex-message-field';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [CardText, MarkdownLabel, ErrorNotice, DatePipe, NoteContent, CodexMessageField],
+  imports: [BrandLoader, CardText, MarkdownLabel, ErrorNotice, DatePipe, NoteContent, CodexMessageField],
   template: `
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -68,6 +69,12 @@ import { CodexMessageField } from './codex-message-field';
         @if (run()?.worktree; as workspace) {
           <section class="codex-request" aria-label="Card worktree and preview">
             <h4>Card workspace</h4>
+            @if (preparingForTesting() && working()) {
+              <div class="preparation-loading">
+                <dp-brand-loader label="Preparing this card for testing and starting its preview" />
+                <p>Preparing for testing...</p>
+              </div>
+            }
             @if (item().forked_from_number && workspace.status !== 'merged') {
               <fieldset [disabled]="working() || active()">
                 <legend>Merge destination</legend>
@@ -245,6 +252,7 @@ import { CodexMessageField } from './codex-message-field';
     }
   `,
   styles: `
+    .preparation-loading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .done-story-warning a { color: inherit; text-decoration: underline; }
     .preview-start-dots > span {
       display: inline-block;
@@ -302,6 +310,7 @@ export class CodexRunPanel implements OnChanges {
     return [{ label: 'Yes', value: 'Yes' }, { label: 'No', value: 'No' }];
   });
   readonly working = signal(false);
+  readonly preparingForTesting = signal(false);
   readonly previewStartPending = signal(false);
   readonly previewStarting = computed(() => this.previewStartPending() || this.run()?.preview?.status === 'starting');
   readonly loaded = signal(false);
@@ -346,6 +355,7 @@ export class CodexRunPanel implements OnChanges {
     clearTimeout(this.timer);
     this.generation++;
     this.previewStartPending.set(false);
+    this.preparingForTesting.set(false);
     this.closeThread(); this.threads.set([]);
     this.run.set(null); this.permissions.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.error.set('');
     void this.load(this.generation);
@@ -434,6 +444,7 @@ export class CodexRunPanel implements OnChanges {
   async workspaceAction(action: CardWorkspaceAction): Promise<void> {
     if (!this.client?.workspaceAction || this.working() || (action === 'start-preview' && this.previewStarting())) return;
     const generation = this.generation;
+    if (action === 'prepare') this.preparingForTesting.set(true);
     if (action === 'start-preview' || action === 'prepare') this.previewStartPending.set(true);
     const workspace = this.run()?.worktree;
     const approval = action === 'merge' && workspace?.review_head && workspace.review_base
@@ -441,6 +452,7 @@ export class CodexRunPanel implements OnChanges {
     try {
       await this.act(item => this.client!.workspaceAction!(item.id, action, approval), run => this.run.set(run));
     } finally {
+      if (generation === this.generation && !this.destroyed && action === 'prepare') this.preparingForTesting.set(false);
       if (generation === this.generation && !this.destroyed && (action === 'start-preview' || action === 'prepare')) this.previewStartPending.set(false);
     }
   }

@@ -17,3 +17,5 @@ To show the graceful ending when work completes, keep the instance mounted, call
 ```
 
 `endAnimation()` returns a promise. The box settles over 500 ms; the remaining current orbit takes 375 ms, followed by 125 ms arrow settling. Reduced motion settles immediately. `togglePlayback()` pauses/resumes, or restarts once ended. The single preview under Loading animations provides these controls for review. Future loading states can reuse the same component; this change does not alter unrelated request lifecycles.
+
+The sign-in form mounts the loader while a sign-in request is pending. Card workspace preparation mounts it for the full prepare request, including automatic preview startup, until the existing working lock is released. Errors and card changes clear the indicator. These request-bound indicators unmount immediately on completion so they do not delay navigation or re-enabling controls.
