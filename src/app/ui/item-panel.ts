@@ -63,6 +63,8 @@ import { message } from "../core/store";
 import { Icon } from "./icon";
 import { storyTimeline, activityAuthor, activityAction, previewActivityUrl } from "../core/activity";
 import { CodexRunPanel } from './codex-run-panel';
+import { CODEX_RUNS } from '../core/codex-runs';
+import { ForkStoryDialog } from './fork-story-dialog';
 export interface ItemPanelPosition {
   scrollTop: number;
   fullscreen: boolean;
@@ -72,8 +74,11 @@ export interface ItemPanelPosition {
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [CardText, CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
+  imports: [ForkStoryDialog, CardText, CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
   template: `
+    @if (forkOpen() && item(); as source) {
+      <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
+    }
     @if (missingTitle()) {
       <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description" [creating]="!item()"
         (accepted)="useMissingTitle($event)" (cancelled)="closeMissingTitle()" />
@@ -108,10 +113,13 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             [attr.aria-label]="'Copy #'+number+' and title to clipboard'" title="Copy story ID and title">#{{number}}</button>
           <span class="muted card-copy-status" role="status">{{numberCopied() ? 'Copied' : ''}}</span>
         }
+        @if (item()?.forked_from_number; as number) {
+          <span class="muted">Forked from <dp-card-text [text]="'#' + number" /></span>
+        }
         @if (codexPanel(); as panel) {
-          @if (panel.run(); as run) {
+          @if (panel.run(); as run) { @if (run.id) {
             <dp-codex-status-pill [status]="run.status" />
-          }
+          } }
         }</div>
         <div #headerTitle class="card-header-title" [class.card-header-title-visible]="headerTitleVisible()" aria-hidden="true">
           <div><span><dp-card-text [text]="draft.title" /></span></div>
@@ -363,12 +371,14 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                 <div class="note-meta">
                   <span class="note-author" [class.note-author-me]="note.author === 'user'" [class.note-author-codex]="note.author === 'codex'">{{ note.author === 'codex' ? 'Codex' : note.author === 'user' ? 'Me' : 'Unknown' }}</span>
                   <time [attr.datetime]="note.created_at">{{ note.created_at | date: "MMM d, y · HH:mm" }}@if (note.edited_at) { - <span [attr.title]="'Edited on ' + (note.edited_at | date: 'MMM d, y · HH:mm')">Edited</span> }</time>
+                    <div class="note-hover-actions" [class.note-copy-feedback]="noteCopyStatus()?.id === note.id">
+                      <span class="muted note-copy-status" role="status">{{ noteCopyStatus()?.id === note.id ? noteCopyStatus()?.message : '' }}</span>
+                      <button class="icon-button note-copy" type="button" aria-label="Copy note text" title="Copy note text" (click)="copyNote(note)"><dp-icon [name]="noteCopyStatus()?.id === note.id && noteCopyStatus()?.message === 'Copied' ? 'check' : 'copy'" /></button>
                   @if (note.author === 'user' && editingNote() !== note.id) {
-                    <div class="note-hover-actions">
                       <button class="icon-button note-edit" type="button" aria-label="Edit note" title="Edit note" (click)="editNote(note)" [disabled]="noteBusy() || busy() || editingNote() !== null"><dp-icon name="pencil" /></button>
                       <button class="icon-button note-remove" type="button" aria-label="Remove note" title="Remove note" (click)="removingNote.set(note.id)" [disabled]="noteBusy() || busy() || editingNote() !== null"><dp-icon name="close" /></button>
-                    </div>
                   }
+                    </div>
                 </div>
                 @if (editingNote() === note.id) {
                   <form class="note-edit-form" dpQuickAccept (ngSubmit)="saveNote(note)">
@@ -472,7 +482,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                       }
                       <button type="button" class="primary" (click)="requestWork()"
                         [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at || current.status === 'done'">
-                        {{panel.working() ? 'Starting?' : panel.brainstorming() ? 'Brainstorm' : panel.run() ? 'Continue work on this story' : 'Work on this story'}}
+                        {{panel.working() ? 'Starting?' : panel.brainstorming() ? 'Brainstorm' : panel.run()?.id ? 'Continue work on this story' : 'Work on this story'}}
                       </button>
                     }
                   </div>
@@ -510,6 +520,10 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           </div>
         }
         @if (item(); as current) {
+          @if (forkClient?.fork && codexPanel()?.run()?.worktree && !removed()) {
+            <button type="button" class="secondary" (click)="forkOpen.set(true)"
+              [disabled]="codexBlocked() || codexPanel()?.active() || codexPanel()?.working()">Fork story</button>
+          }
           <button
             type="button"
             class="text-button muted"
@@ -691,6 +705,10 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly closed = output<void>();
   readonly toolPermissionsSettings = output<string>();
   readonly saved = output<ItemDraft>();
+  readonly forked = output<Item>();
+  readonly forkClient = inject(CODEX_RUNS, { optional: true });
+  readonly forkOpen = signal(false);
+  forkCreated(item: Item): void { this.forkOpen.set(false); this.forked.emit(item); }
   readonly persist = input<((draft: ItemDraft) => Promise<unknown>) | null>(null);
   readonly saving = signal(false);
   readonly saveError = signal('');
@@ -816,6 +834,8 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly titleRow = viewChild<ElementRef<HTMLElement>>('titleRow');
   readonly numberCopied = signal(false);
   readonly copyError = signal("");
+  readonly noteCopyStatus = signal<{ id: string; message: string } | null>(null);
+  private noteCopyTimer: ReturnType<typeof setTimeout> | undefined;
   private copyTimer: ReturnType<typeof setTimeout> | undefined;
   readonly notes = signal<Note[]>([]);
   readonly activity = signal<Activity[]>([]);
@@ -1010,6 +1030,7 @@ export class ItemPanel implements OnInit, OnChanges {
       this.destroyed = true;
       this.noteRequest++;
       clearTimeout(this.copyTimer);
+      clearTimeout(this.noteCopyTimer);
     });
   }
   visitPosition(): ItemPanelPosition {
@@ -1205,6 +1226,25 @@ export class ItemPanel implements OnInit, OnChanges {
     const value = `#${number} - ${item.title}`;
     this.copyError.set("");
     this.numberCopied.set(false);
+    const copied = await this.copyText(value);
+    if (this.destroyed) return;
+    if (copied) {
+      this.numberCopied.set(true);
+      clearTimeout(this.copyTimer);
+      this.copyTimer = setTimeout(() => this.numberCopied.set(false), 2000);
+    } else {
+      this.copyError.set("Could not copy the story number. Select the number and copy it manually.");
+    }
+  }
+  async copyNote(note: Note): Promise<void> {
+    clearTimeout(this.noteCopyTimer);
+    this.noteCopyStatus.set(null);
+    const copied = await this.copyText(note.body);
+    if (this.destroyed) return;
+    this.noteCopyStatus.set({ id: note.id, message: copied ? 'Copied' : 'Copy failed. Select the note text and copy it manually.' });
+    this.noteCopyTimer = setTimeout(() => this.noteCopyStatus.set(null), copied ? 2000 : 6000);
+  }
+  private async copyText(value: string): Promise<boolean> {
     let copied = false;
     try {
       await navigator.clipboard.writeText(value);
@@ -1231,14 +1271,7 @@ export class ItemPanel implements OnInit, OnChanges {
         }
       }
     }
-    if (this.destroyed) return;
-    if (copied) {
-      this.numberCopied.set(true);
-      clearTimeout(this.copyTimer);
-      this.copyTimer = setTimeout(() => this.numberCopied.set(false), 2000);
-    } else {
-      this.copyError.set("Could not copy the story number. Select the number and copy it manually.");
-    }
+    return copied;
   }
   ngOnInit(): void {
     const position = this.initialPosition();
