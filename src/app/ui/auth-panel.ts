@@ -12,7 +12,7 @@ import { Icon } from "./icon";
     <div class="auth-layout">
       <section class="auth-story">
         <div class="brand">
-          <span class="brand-mark">➤</span> DevPilot<span class="version"
+          <span class="brand-mark"><svg viewBox="0 0 22 22" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span> DevPilot<span class="version"
             >v0.1</span
           >
         </div>

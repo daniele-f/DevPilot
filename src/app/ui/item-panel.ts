@@ -76,7 +76,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
   template: `
     @if (missingTitle()) {
       <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description" [creating]="!item()"
-        (titleAccepted)="acceptGeneratedTitle($event)" (accepted)="useMissingTitle($event)" (descriptionAccepted)="acceptDescriptionRewrite($event)" (cancelled)="closeMissingTitle()" />
+        (accepted)="useMissingTitle($event)" (cancelled)="closeMissingTitle()" />
     }
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -214,14 +214,12 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           </div>
           <div class="description-editor">
           <label class="description-label" for="item-description">Description <span class="muted">optional</span></label>
-          <dp-card-image-field [projectId]="item()?.project_id || projectId()" [itemId]="item()?.id || ''"
-            draftKey="description" [context]="item()?.id || 'new-description'" [(body)]="draft.description" [maximum]="20000" [disabled]="rewriteBlocked()">
           <dp-markdown-field label="Description">
           <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description" [confirmedText]="confirmedAiDescription()"
             [generateTitle]="!draft.title.trim()" (acceptedTitle)="acceptGeneratedTitle($event)"
             [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="acceptDescriptionRewrite($event)"><span class="quick-accept-field"><textarea dpTextareaFit
               #descriptionFit="textareaFit" [collapseAfter]="item() ? 8 : 0" [collapseKey]="item()?.id ?? null"
-              dpRichMarkdown [richMarkdownKey]="item()?.id ?? 'new'" [richMarkdownImageAttachments]="!!repo.uploadCardImages"
+              dpRichMarkdown [richMarkdownKey]="item()?.id ?? 'new'"
               [class.description-with-toggle]="descriptionFit.collapsible()"
               [class.description-collapsed]="descriptionFit.collapsible() && !descriptionFit.expanded()"
               [attr.cdkFocusInitial]="!item() ? '' : null"
@@ -242,7 +240,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             </button>
           }
           </dp-markdown-field>
-          </dp-card-image-field>
           @if (item()) {
             @if (draft.description !== item()?.description) {
               <div class="editor-actions description-actions">
@@ -562,8 +559,11 @@ export class ItemPanel implements OnInit, OnChanges {
     this.missingTitle.set(true);
     return true;
   }
-  useMissingTitle(title: string): void {
-    if (!this.removed()) this.acceptGeneratedTitle(title);
+  useMissingTitle(suggestion: { title: string; description?: string }): void {
+    if (!this.removed()) {
+      this.acceptGeneratedTitle(suggestion.title);
+      if (suggestion.description !== undefined) this.acceptDescriptionRewrite(suggestion.description);
+    }
     this.closeMissingTitle();
     if (!this.item() && !this.removed()) this.save();
   }
@@ -769,27 +769,35 @@ export class ItemPanel implements OnInit, OnChanges {
     const item = this.item();
     const imageDraftKey = this.noteImageStorageKey();
     if (!panel || !item || this.codexBlocked() || this.noteImageReading() || !this.noteImageDraftReady()) return;
-    if (this.noteImagePreviews().length) {
-      if (!this.repo.uploadCardImages) return;
-      const body = this.noteBody;
-      this.noteBusy.set(true);
-      this.notesError.set('');
-      try {
-        const images = await this.repo.uploadCardImages(item.project_id, item.id, this.noteImagePreviews().map(image => image.upload));
-        const value = [body.trimEnd(), ...images.map(image => `![${image.name.replace(/[\\\[\]\r\n]/g, ' ')}](${image.url})`)].filter(Boolean).join('\n\n');
-        if (value.length > 10000) throw new Error('The message and image references must fit within 10,000 characters. Shorten it and retry.');
-        if (this.item()?.id !== item.id) return;
-        this.noteBody = value;
-        if (imageDraftKey) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
-        this.noteImagePreviews.set([]);
-        this.noteImages()?.clear();
-      } catch (error) {
-        this.notesError.set(message(error));
-        return;
-      } finally { this.noteBusy.set(false); }
+    const prepareMessage = async (): Promise<string> => {
+      if (this.noteImagePreviews().length) {
+        if (!this.repo.uploadCardImages) throw new Error('Image uploads are unavailable.');
+        const body = this.noteBody;
+        this.noteBusy.set(true);
+        this.notesError.set('');
+        try {
+          const images = await this.repo.uploadCardImages(item.project_id, item.id, this.noteImagePreviews().map(image => image.upload));
+          const value = [body.trimEnd(), ...images.map(image => `![${image.name.replace(/[\\\[\]\r\n]/g, ' ')}](${image.url})`)].filter(Boolean).join('\n\n');
+          if (value.length > 10000) throw new Error('The message and image references must fit within 10,000 characters. Shorten it and retry.');
+          if (this.item()?.id !== item.id) throw new Error('The selected story changed. Retry from the original story.');
+          this.noteBody = value;
+          if (imageDraftKey) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
+          this.noteImagePreviews.set([]);
+          this.noteImages()?.clear();
+        } catch (error) {
+          this.notesError.set(message(error));
+          throw error;
+        } finally { this.noteBusy.set(false); }
+      }
+      return this.noteBody;
+    };
+    // Reserve the run before uploading; preparation and sending share one lock.
+    if (await panel.start(prepareMessage, mode)) {
+      this.noteDrafts.set(item, '');
+      if (this.item()?.id === item.id) void this.loadNotes(true);
     }
-    if (await panel.start(this.noteBody, mode)) { this.noteBody = ''; void this.loadNotes(true); }
   }
+
   readonly archived = output<void>();
   readonly deleted = output<void>();
   readonly statuses = STATUSES;
