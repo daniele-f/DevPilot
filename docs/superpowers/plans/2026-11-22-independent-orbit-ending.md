@@ -67,3 +67,7 @@ Retain Orbit and add 20 Icon start comparisons. Use a path seam at the branding 
 ## Optional perspective scaling
 
 Expose the existing gradual orbit-depth scale as a native Arrow Animation checkbox, enabled by default to retain the current perspective. Keep one signal per collection. Multiply only the depth contribution by its 0/1 value, leaving the orbit clock, flip, visibility and path geometry untouched. Docking already restores full branding size. Preserve the setting through Restart and tab switching; include an Icon: full size label. Verify production build and static scale calculations; frontend visual testing remains with the user.
+
+## Selected production loader
+
+User selected Orbit / 01 Original orbit and screenshot settings. Extract its animation and lifecycle into dp-brand-loader with fixed crossing 500 ms, outer ends 700 ms, arrow tilt 5 degrees / 3000 ms, box tilt 25 degrees / 7000 ms and ending 500 ms. Keep zero offsets and angles, depth .65, shrinking on and path absent. Retain synchronized ending, pause/resume, restart, destruction cleanup and reduced motion. Replace gallery with a single theme-aware preview using the reusable component; remove comparison data and tuning UI. Document import, accessible label, ending and completion event for future loading states. Do not change unrelated loading workflows in this story. Build and static checks, then user visual review against screenshots.
