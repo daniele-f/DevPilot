@@ -343,9 +343,9 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               @if (entry.kind === 'activity') {
                 <div class="story-activity">
                   <dp-icon name="activity" />
-                  <dp-activity-tooltip class="story-activity-content" [activity]="entry.activity"
-                    [tooltipId]="'activity-tooltip-' + entry.activity.id">
-                    <span><span [class.note-author-me]="entry.activity.actor === 'user'" [class.note-author-codex]="entry.activity.actor === 'codex'">{{ activityAuthor(entry.activity) }}</span> {{ activityAction(entry.activity) }}</span>
+                  <div class="story-activity-content">
+                    <span><span [class.note-author-me]="entry.activity.actor === 'user'" [class.note-author-codex]="entry.activity.actor === 'codex'">{{ activityAuthor(entry.activity) }}</span> {{ activityAction(entry.activity) }}<dp-activity-tooltip [activity]="entry.activity"
+                      [tooltipId]="'activity-tooltip-' + entry.activity.id" /></span>
                     <time [attr.datetime]="entry.created_at">{{ entry.created_at | date: "MMM d, y · HH:mm" }}</time>
                     @if (entry.activity.kind === 'note_deleted') {
                       <span class="story-activity-private">Only visible to me</span>
@@ -353,7 +353,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                     @if (previewActivityUrl(entry.activity); as url) {
                       <a [href]="url" target="_blank" rel="noopener noreferrer">Open preview</a>
                     }
-                  </dp-activity-tooltip>
+                  </div>
                   @if (entry.activity.kind === 'note_deleted' && entry.activity.actor === 'user') {
                     <button class="icon-button story-activity-remove" type="button"
                       aria-label="Remove history entry" title="Remove history entry"
