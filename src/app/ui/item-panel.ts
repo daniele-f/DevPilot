@@ -97,7 +97,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
       [inert]="!!confirmation() || missingTitle() || navigationBusy()"
       [cdkTrapFocus]="!confirmation() && !missingTitle()"
       [cdkTrapFocusAutoCapture]="true"
-      (keydown.escape)="onEscape($event)"
       (keydown)="onScrollKeyDown($event)"
       (wheel)="onScrollWheel($event)"
     >
@@ -168,7 +167,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             [disabled]="busy() || saving() || !!codexPanel()?.working()"
             (keydown.enter)="onTitleEnter($event)"
             dpQuickAccept (quickAccept)="item() ? finishTitleEditing() : save()"
-            (keydown.escape)="cancelTitleEditing($event)"
             [attr.cdkFocusInitial]="item() ? '' : null"
           ></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></dp-rewrite-text></div>
           @if (item()) {
@@ -811,7 +809,6 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly numberCopied = signal(false);
   readonly copyError = signal("");
   private copyTimer: ReturnType<typeof setTimeout> | undefined;
-  private titleBeforeEdit = "";
   readonly notes = signal<Note[]>([]);
   readonly activity = signal<Activity[]>([]);
   readonly activityError = signal("");
@@ -1331,7 +1328,6 @@ export class ItemPanel implements OnInit, OnChanges {
     this.draft = merged;
     this.initial = JSON.stringify(incoming);
     this.conflicts.set(conflicts);
-    if (this.editingTitle()) this.titleBeforeEdit = incoming.title;
     if (changes["refreshVersion"]) void this.loadNotes(true);
   }
   private acceptNotes(notes: Note[]): void {
@@ -1349,7 +1345,6 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   beginTitleEditing(): void {
     if (this.busy()) return;
-    this.titleBeforeEdit = this.draft.title;
     this.editingTitle.set(true);
     afterNextRender(() => {
       const editor = document.getElementById("item-title") as HTMLTextAreaElement | null;
@@ -1374,15 +1369,6 @@ export class ItemPanel implements OnInit, OnChanges {
       void this.saveFields(["title"]);
     } catch (e) { this.validationError.set(message(e)); }
   }
-  cancelTitleEditing(event: Event): void {
-    if (!this.item()) return;
-    event.stopPropagation();
-    event.preventDefault();
-    if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
-    this.draft.title = this.titleBeforeEdit;
-    this.validationError.set("");
-    this.endTitleEditing();
-  }
   private endTitleEditing(): void {
     this.editingTitle.set(false);
     afterNextRender(() => document.getElementById("edit-item-title")?.focus(), { injector: this.injector });
@@ -1392,27 +1378,7 @@ export class ItemPanel implements OnInit, OnChanges {
     event.stopPropagation();
     event.preventDefault();
     if (this.confirmation() || this.missingTitle() || this.navigationBusy()) return;
-    if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
-    if (this.removingNote()) {
-      this.removingNote.set(null);
-      this.restoreLocalFocus('.note-remove');
-    } else if (this.editingTitle()) {
-      this.cancelTitleEditing(event);
-    } else if (this.editingNote()) {
-      const original = this.notes().find(note => note.id === this.editingNote());
-      if (this.editNoteBody !== original?.body || this.fieldImagesPending()) {
-        this.confirmation.set({ message: 'Discard your unsaved note edit?', action: 'note', note: document.activeElement?.closest('.note') });
-        return;
-      }
-      this.cancelNoteEdit();
-      this.restoreLocalFocus('.note-edit');
-    } else {
-      this.requestClose();
-    }
-  }
-  private restoreLocalFocus(selector: string): void {
-    const note = (document.activeElement as HTMLElement | null)?.closest('.note');
-    afterNextRender(() => note?.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+    this.requestPanelDismiss();
   }
   requestReferenceNavigation(navigate: () => void, message = 'Discard your unsaved changes and open the referenced story?'): void {
     if (this.confirmation() || this.confirmationBusy()) return;

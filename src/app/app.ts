@@ -100,9 +100,11 @@ export class App {
     if (event.defaultPrevented || event.isComposing || event.repeat) return;
     if (event.key === 'Escape') {
       if (this.accountMenuOpen()) { event.preventDefault(); this.closeAccountMenu(); return; }
-      if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
-      else if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
+      if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
+      else if (this.projectForm()) { event.preventDefault(); if (!this.store.busy()) this.projectForm.set(null); }
+      else if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
       else if (this.panel()) { this.itemPanel()?.onEscape(event); }
+      else if (this.connectionProject()) { this.connectionsPanel()?.dismiss(event); }
       else if (this.mobileNav() && !this.panel() && !this.projectForm() && !this.connectionProject()) {
         event.preventDefault(); this.mobileNav.set(false);
       }
@@ -130,6 +132,7 @@ export class App {
   }
   private readonly codex = inject(CODEX_RUNS, { optional: true });
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
+  private readonly connectionsPanel = viewChild(ConnectionsPanel);
   readonly previewChecklistSidePanelOpen = computed(() =>
     this.activityOpen() || (!!this.panel() && !this.itemPanel()?.fullscreen()));
   private readonly settingsPage = viewChild(SettingsPage);

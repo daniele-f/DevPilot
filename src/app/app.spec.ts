@@ -66,6 +66,56 @@ async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient) {
 }
 
 describe('story panel Escape dismissal', () => {
+  it('dismisses a blank new story while its title input is focused', async () => {
+    const { fixture, app } = await setup();
+    app.openItem();
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector('#item-title') as HTMLTextAreaElement;
+    input.focus();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    expect(app.panel()).toBeNull();
+  });
+
+  it('closes notifications before an underlying story, even from a story input', async () => {
+    const { fixture, app } = await setup();
+    app.openItem(item);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    panel.beginTitleEditing();
+    app.activityOpen.set(true);
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector('#item-title') as HTMLTextAreaElement;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(app.activityOpen()).toBe(false);
+    expect(app.panel()).not.toBeNull();
+  });
+
+  it('returns through linked side panels and fullscreen windows one level at a time', async () => {
+    const linked = { ...item, id: 'linked-escape', card_number: 10000029, title: 'Linked story' };
+    const { fixture, app } = await setup({ items: async () => [item, linked] });
+    for (const fullscreen of [false, true]) {
+      app.openItem(item);
+      await fixture.whenStable();
+      const parent = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+      parent.fullscreen.set(fullscreen);
+      TestBed.inject(CardReferences).requested.next(linked);
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(app.referenceNavigating()).toBe(false));
+      await fixture.whenStable();
+      expect(app.panel()?.item?.id).toBe(linked.id);
+      const input = fixture.nativeElement.querySelector('dp-item-panel textarea') as HTMLTextAreaElement;
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(app.referenceNavigating()).toBe(false));
+      await fixture.whenStable();
+      expect(app.panel()?.item?.id).toBe(item.id);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await fixture.whenStable();
+      expect(app.panel()).toBeNull();
+    }
+  });
+
   it('closes from inside the panel and from outside its focus scope', async () => {
     const { fixture, app } = await setup();
     for (const inside of [true, false]) {
@@ -871,7 +921,7 @@ describe("workspace session lifecycle", () => {
     await fixture.whenStable();
     expect(app.store.items()).toEqual([]);
   });
-  it("opens titles as text, enters pencil editing and can finish or cancel title edits", async () => {
+  it("opens titles as text, saves title edits and confirms dismissal with unsaved title changes", async () => {
     const { fixture, app } = await setup({ saveItem: async (_project, draft) => ({ ...item, ...draft }) });
     app.openItem(item);
     await fixture.whenStable();
@@ -898,7 +948,13 @@ describe("workspace session lifecycle", () => {
     reopened.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await fixture.whenStable();
     expect(app.panel()).not.toBeNull();
-    expect(fixture.nativeElement.querySelector(".item-title-text").textContent).toBe("Revised idea");
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    expect(panel.confirmation()?.action).toBe('close');
+    expect(panel.draft.title).toBe('Discard me');
+    panel.discardConfirmed();
+    await fixture.whenStable();
+    expect(app.panel()).toBeNull();
+    expect(app.store.items()[0].title).toBe('Revised idea');
   });
   it("edits handoff and acceptance without mutating the loaded item or auto-completing it", async () => {
     const original: Item = { ...item, status: "testing", next_actor: "user", next_action: "Try it", acceptance_criteria: [{ text: "Mobile works", completed: false }] };

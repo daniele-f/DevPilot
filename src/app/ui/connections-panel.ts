@@ -37,7 +37,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
       [attr.aria-labelledby]="inline() ? null : 'connections-heading'"
       [cdkTrapFocus]="!inline()"
       [cdkTrapFocusAutoCapture]="!inline()"
-      (keydown.escape)="!inline() && !busy() && closed.emit()"
+      (keydown.escape)="dismiss($event)"
     >
       @if (!inline()) {
       <header class="sheet-header">
@@ -320,6 +320,13 @@ import { CodexConnectionSetup } from './codex-connection-setup';
   ],
 })
 export class ConnectionsPanel implements OnInit, OnChanges {
+  dismiss(event: Event): void {
+    if (this.inline()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!this.busy()) this.closed.emit();
+  }
+
   readonly inline = input(false);
   readonly project = input.required<Project>();
   readonly refreshVersion = input(0);
