@@ -1,6 +1,6 @@
 import { Component, computed, DestroyRef, ElementRef, inject, input, output, signal } from '@angular/core';
-import { centeredLevelOrbitPath } from './loading-orbit';
-import { BRAND_LOADER_PRESET } from './brand-loader-preset';
+import { centeredLevelOrbitPath, orbitPath } from './loading-orbit';
+import { BRAND_LOADER_PRESET, BrandLoaderSettings } from './brand-loader-preset';
 
 @Component({
   selector: 'dp-brand-loader',
@@ -9,16 +9,20 @@ import { BRAND_LOADER_PRESET } from './brand-loader-preset';
 })
 export class BrandLoader {
   readonly label = input('Loading');
+  readonly iconStart = input(true);
   readonly settled = output<void>();
   readonly paused = signal(false);
   readonly finishing = signal(false);
   readonly ended = signal(false);
-  readonly preset = BRAND_LOADER_PRESET;
-  readonly path = centeredLevelOrbitPath([48, 48, -8, 0], this.preset.depth);
+  readonly preset = input<BrandLoaderSettings>(BRAND_LOADER_PRESET, { alias: 'settings' });
+  readonly path = computed(() => this.iconStart()
+    ? orbitPath([48, 48, -8, 0], 86, -1.55)
+    : centeredLevelOrbitPath([48, 48, -8, 0], this.preset().depth));
+  readonly pathData = computed(() => this.path().slice(6, -2));
   private readonly timing = {
-    arrowTravel: { value: () => this.preset.crossingMs },
-    arrowEnds: { value: () => this.preset.outerEndMs },
-    endSettle: { value: () => this.preset.endingMs },
+    arrowTravel: { value: () => this.preset().crossingMs },
+    arrowEnds: { value: () => this.preset().outerEndMs },
+    endSettle: { value: () => this.preset().endingMs },
   };
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);

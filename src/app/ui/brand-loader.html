@@ -1,12 +1,22 @@
-<span class="loader" role="status" [attr.aria-label]="ended() ? null : label()" [class.paused]="paused()"
-  style="--box-angle: 0deg; --arrow-direction: 0deg; --box-x: 0px; --box-y: 0px; --arrow-x: 0px; --arrow-y: 0px; --perspective-enabled: 1"
+<span class="loader" role="status" [attr.aria-label]="ended() ? null : label()" [class.paused]="paused()" [class.icon-start]="iconStart()"
+  [style.--box-angle]="preset().boxAngleDegrees + 'deg'" [style.--arrow-direction]="preset().directionDegrees + 'deg'"
+  [style.--box-x]="preset().boxX + 'px'" [style.--box-y]="preset().boxY + 'px'"
+  [style.--arrow-x]="preset().arrowX + 'px'" [style.--arrow-y]="preset().arrowY + 'px'"
+  [style.--perspective-enabled]="preset().shrinkArrow ? 1 : 0"
   [style.--orbit-duration]="orbitDuration() + 'ms'" [style.--orbit-easing]="orbitEasing()"
-  [style.--arrow-tilt-duration]="preset.arrowTiltMs + 'ms'" [style.--box-tilt-duration]="preset.boxTiltMs + 'ms'"
-  [style.--arrow-tilt-angle]="preset.arrowTiltDegrees + 'deg'" [style.--box-tilt-angle]="preset.boxTiltDegrees + 'deg'">
-  <span class="orbit-scene tip-scene level-scene" aria-hidden="true" [style.--orbit-path]="path"
+  [style.--arrow-tilt-duration]="preset().arrowTiltMs + 'ms'" [style.--box-tilt-duration]="preset().boxTiltMs + 'ms'"
+  [style.--arrow-tilt-angle]="preset().arrowTiltDegrees + 'deg'" [style.--box-tilt-angle]="preset().boxTiltDegrees + 'deg'">
+  <span class="orbit-scene tip-scene level-scene" aria-hidden="true" [style.--orbit-path]="path()"
     [class.docked]="ended()" [class.box-docked]="ended()" [class.arrow-docked]="ended()">
     <span class="orbit-tilt element-tilt arrow-tilt rear-tilt"><span class="orbit-arrow orbit-back"><svg class="tip-spin" viewBox="0 0 22 22" focusable="false"><path class="orbit-outline" d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span></span>
     <span class="orbit-tilt element-tilt box-tilt box-layer"><span class="orbit-box"></span></span>
-    <span class="orbit-tilt element-tilt arrow-tilt front-tilt"><span class="orbit-arrow orbit-front"><svg class="tip-spin" viewBox="0 0 22 22" focusable="false"><path class="orbit-outline" d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span></span>
+    <span class="orbit-tilt element-tilt arrow-tilt front-tilt"><span class="orbit-arrow orbit-front"><svg class="tip-spin" viewBox="0 0 22 22" focusable="false"><path class="orbit-outline" d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span>
+      @if (preset().showPath) {
+      <svg class="orbit-path-guide" width="172" height="104" viewBox="0 0 172 104" focusable="false">
+        <path [attr.d]="pathData()" />
+        <path class="orbit-path-rear" [attr.d]="pathData()" pathLength="100" stroke-dasharray="0 25 50 25" />
+      </svg>
+      }
+    </span>
   </span>
 </span>

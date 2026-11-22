@@ -40,3 +40,10 @@
 }
 @keyframes orbit-progress { from { --dp-orbit-progress: 0; } to { --dp-orbit-progress: 1; } }
 @keyframes element-tilt { 0%, 100% { rotate: calc(-1 * var(--tilt-limit)); } 50% { rotate: var(--tilt-limit); } }
+
+.orbit-path-guide { position: absolute; inset: 0; overflow: visible; fill: none; stroke: #ef4444; stroke-width: 1; pointer-events: none; }
+.orbit-path-guide .orbit-path-rear { stroke: #3b82f6; stroke-linecap: butt; }
+.arrow-docked .orbit-path-guide { display: none; }
+
+.orbit-path-guide { translate: var(--arrow-x, 0px) var(--arrow-y, 0px); }
+.icon-start .arrow-tilt { animation: none; rotate: -10deg; }

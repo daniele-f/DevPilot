@@ -1,21 +1,15 @@
 # Shared loading animation
 
-Import `BrandLoader` from `src/app/ui/brand-loader` in the standalone component that needs it, then render:
+Import BrandLoader from src/app/ui/brand-loader and render a contextual accessible label:
 
-```html
 <dp-brand-loader label="Loading project" />
-```
 
-Each instance plays independently and cleans up when removed. Its accessible status label defaults to Loading; provide a contextual label when useful. Motion preferences are respected automatically.
+The selected animation is 01 Icon start. Its arrow starts centered at the branding angle (-10 degrees) and retains perspective, tip-pivot flips and rear occlusion. The box swings from -25 to +25 degrees over 7000 ms around horizontal, without a base rotation. Crossing defaults to 500 ms, outer ends to 700 ms, total ending to 500 ms. Shrinking and the red/blue travel guide are enabled. The arrow does not rock independently.
 
-The fixed preset in `brand-loader-preset.ts` records the approved Orbit / 01 Original orbit settings: crossing 500 ms, outer end 700 ms (2400 ms full loop), arrow tilt ±5° / 3000 ms, box tilt ±25° / 7000 ms, ending 500 ms, zero offsets and angles, rear shrinking enabled and no path guide. Other variants and tuning controls have been removed.
+Each instance plays independently, respects reduced motion and cleans up on removal. The optional iconStart input defaults to true. Loading animations contains only this preview, with collapsible Arrow and Box controls for regional timing, box swing, shrinking, guide visibility and ending duration. Linked inputs retain the last valid whole-number setting on invalid edits. Preview settings remain local and reset on leaving the page. Configure an instance with a complete BrandLoaderSettings object using [settings], starting from a copy of BRAND_LOADER_PRESET.
 
-To show the graceful ending when work completes, keep the instance mounted, call `endAnimation()` through a template reference or view query, and remove it when `(settled)` fires:
+togglePlayback() pauses/resumes or restarts an ended animation. endAnimation() returns a promise and emits settled when both elements stop. The box settles at 350 degrees (-10 degrees) over the full selected duration. The arrow finishes only its remaining orbit in the first 75%, then settles during the final 25%. Reduced motion settles immediately. For graceful removal, keep the instance mounted while ending and remove it when (settled) fires.
 
-```html
-<dp-brand-loader #loader label="Loading project" (settled)="showLoader.set(false)" />
-```
+The guide uses the same path and fixed arrow orientation as movement. Blue marks the rear 25%-75% arc; red marks the front. Docking hides it and Restart restores it when enabled.
 
-`endAnimation()` returns a promise. The box settles over 500 ms; the remaining current orbit takes 375 ms, followed by 125 ms arrow settling. Reduced motion settles immediately. `togglePlayback()` pauses/resumes, or restarts once ended. The single preview under Loading animations provides these controls for review. Future loading states can reuse the same component; this change does not alter unrelated request lifecycles.
-
-The sign-in form mounts the loader while a sign-in request is pending. Card workspace preparation mounts it for the full prepare request, including automatic preview startup, until the existing working lock is released. Errors and card changes clear the indicator. These request-bound indicators unmount immediately on completion so they do not delay navigation or re-enabling controls.
+Sign-in and Prepare for testing use this selected shared loader while pending. Preparation includes automatic preview startup until the working lock releases. Errors and card changes clear the indicator. These request-bound indicators unmount immediately on completion, avoiding delays to navigation or re-enabling controls.
