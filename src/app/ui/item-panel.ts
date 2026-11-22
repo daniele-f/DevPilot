@@ -375,12 +375,14 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                 <div class="note-meta">
                   <span class="note-author" [class.note-author-me]="note.author === 'user'" [class.note-author-codex]="note.author === 'codex'">{{ note.author === 'codex' ? 'Codex' : note.author === 'user' ? 'Me' : 'Unknown' }}</span>
                   <time [attr.datetime]="note.created_at">{{ note.created_at | date: "MMM d, y · HH:mm" }}@if (note.edited_at) { - <span [attr.title]="'Edited on ' + (note.edited_at | date: 'MMM d, y · HH:mm')">Edited</span> }</time>
+                    <div class="note-hover-actions" [class.note-copy-feedback]="noteCopyStatus()?.id === note.id">
+                      <span class="muted note-copy-status" role="status">{{ noteCopyStatus()?.id === note.id ? noteCopyStatus()?.message : '' }}</span>
+                      <button class="icon-button note-copy" type="button" aria-label="Copy note text" title="Copy note text" (click)="copyNote(note)"><dp-icon [name]="noteCopyStatus()?.id === note.id && noteCopyStatus()?.message === 'Copied' ? 'check' : 'copy'" /></button>
                   @if (note.author === 'user' && editingNote() !== note.id) {
-                    <div class="note-hover-actions">
                       <button class="icon-button note-edit" type="button" aria-label="Edit note" title="Edit note" (click)="editNote(note)" [disabled]="noteBusy() || busy() || editingNote() !== null"><dp-icon name="pencil" /></button>
                       <button class="icon-button note-remove" type="button" aria-label="Remove note" title="Remove note" (click)="removingNote.set(note.id)" [disabled]="noteBusy() || busy() || editingNote() !== null"><dp-icon name="close" /></button>
-                    </div>
                   }
+                    </div>
                 </div>
                 @if (editingNote() === note.id) {
                   <form class="note-edit-form" dpQuickAccept (ngSubmit)="saveNote(note)">
@@ -837,6 +839,8 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly titleRow = viewChild<ElementRef<HTMLElement>>('titleRow');
   readonly numberCopied = signal(false);
   readonly copyError = signal("");
+  readonly noteCopyStatus = signal<{ id: string; message: string } | null>(null);
+  private noteCopyTimer: ReturnType<typeof setTimeout> | undefined;
   private copyTimer: ReturnType<typeof setTimeout> | undefined;
   readonly notes = signal<Note[]>([]);
   readonly activity = signal<Activity[]>([]);
@@ -1031,6 +1035,7 @@ export class ItemPanel implements OnInit, OnChanges {
       this.destroyed = true;
       this.noteRequest++;
       clearTimeout(this.copyTimer);
+      clearTimeout(this.noteCopyTimer);
     });
   }
   visitPosition(): ItemPanelPosition {
@@ -1226,6 +1231,25 @@ export class ItemPanel implements OnInit, OnChanges {
     const value = `#${number} - ${item.title}`;
     this.copyError.set("");
     this.numberCopied.set(false);
+    const copied = await this.copyText(value);
+    if (this.destroyed) return;
+    if (copied) {
+      this.numberCopied.set(true);
+      clearTimeout(this.copyTimer);
+      this.copyTimer = setTimeout(() => this.numberCopied.set(false), 2000);
+    } else {
+      this.copyError.set("Could not copy the story number. Select the number and copy it manually.");
+    }
+  }
+  async copyNote(note: Note): Promise<void> {
+    clearTimeout(this.noteCopyTimer);
+    this.noteCopyStatus.set(null);
+    const copied = await this.copyText(note.body);
+    if (this.destroyed) return;
+    this.noteCopyStatus.set({ id: note.id, message: copied ? 'Copied' : 'Copy failed. Select the note text and copy it manually.' });
+    this.noteCopyTimer = setTimeout(() => this.noteCopyStatus.set(null), copied ? 2000 : 6000);
+  }
+  private async copyText(value: string): Promise<boolean> {
     let copied = false;
     try {
       await navigator.clipboard.writeText(value);
@@ -1252,14 +1276,7 @@ export class ItemPanel implements OnInit, OnChanges {
         }
       }
     }
-    if (this.destroyed) return;
-    if (copied) {
-      this.numberCopied.set(true);
-      clearTimeout(this.copyTimer);
-      this.copyTimer = setTimeout(() => this.numberCopied.set(false), 2000);
-    } else {
-      this.copyError.set("Could not copy the story number. Select the number and copy it manually.");
-    }
+    return copied;
   }
   ngOnInit(): void {
     const position = this.initialPosition();

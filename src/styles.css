@@ -1712,9 +1712,13 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     opacity: 0;
   }
   .note:hover .note-hover-actions,
-  .note:focus-within .note-hover-actions { opacity: 1; }
+  .note:focus-within .note-hover-actions,
+  .note-hover-actions.note-copy-feedback { opacity: 1; }
+  .note-copy-status { font-size: 12px; max-width: 240px; }
+  .note-copy.icon-button,
   .note-edit.icon-button,
   .note-remove.icon-button { width: 28px; height: 28px; color: var(--muted); }
+  .note-copy dp-icon,
   .note-edit dp-icon,
   .note-remove dp-icon { width: 14px; height: 14px; }
   .note-confirmation { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
