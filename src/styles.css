@@ -321,6 +321,10 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     padding-bottom: 2px;
     transform: rotate(-10deg);
   }
+  .brand-mark > svg {
+    display: block;
+    flex: none;
+  }
   .version {
     font-size: 12px;
     letter-spacing: 0;
