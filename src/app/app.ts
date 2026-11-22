@@ -851,6 +851,15 @@ export class App {
       this.panelError.set(message(e));
     }
   }
+  async openFork(item: Item): Promise<void> {
+    const account = this.accountId();
+    await this.store.refreshItems(true);
+    if (account !== this.accountId() || item.project_id !== this.store.projectId()) return;
+    this.store.items.update(items => items.some(candidate => candidate.id === item.id) ? items : [...items, item]);
+    this.clearReferenceNavigation();
+    this.showReference(item, null, false);
+    this.notify('Story forked');
+  }
   async archiveItem(): Promise<void> {
     const item = this.openPanelItem();
     if (!item) return;

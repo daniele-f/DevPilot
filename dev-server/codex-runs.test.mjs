@@ -549,13 +549,15 @@ test('Brainstorm upgrade preserves existing cards, notes, history, run records a
   db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values(?,?,?,?,?,?,?)')
     .run('existing-run', story.id, project.id, cwd, 'needs_input', 'now', 'now');
   const tables = ['items', 'notes', 'item_activity'];
+  const columns = tables.map(table => db.prepare(`pragma table_info(${table})`).all().map(column => column.name).join(','));
   const before = tables.map(table => db.prepare(`select * from ${table}`).all());
   db.close();
   const server = await startLocalServer({ port: 0, databasePath, codexCommand: command });
   await server.close();
   db = new DatabaseSync(databasePath);
   try {
-    tables.forEach((table, i) => assert.deepEqual(db.prepare(`select * from ${table}`).all(), before[i]));
+    tables.forEach((table, i) => assert.deepEqual(db.prepare(`select ${columns[i]} from ${table}`).all(), before[i]));
+    assert.deepEqual({ ...db.prepare('select forked_from_id,forked_from_number from items where id=?').get(story.id) }, { forked_from_id: null, forked_from_number: null });
     assert.equal(db.prepare('select mode from codex_runs where id=?').get('existing-run').mode, 'implementation');
     assert.deepEqual(db.prepare('pragma foreign_key_check').all(), []);
     db.exec('pragma foreign_keys=on');
