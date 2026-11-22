@@ -1170,6 +1170,10 @@ describe("workspace session lifecycle", () => {
     // A real upload yields to rendering, propagating the temporary blocked input.
     fixture.detectChanges();
     expect(panel.codexPanel()?.blocked()).toBe(true);
+    expect(panel.codexPanel()?.working()).toBe(true);
+    await panel.requestWork();
+    expect(uploadCardImages).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
     finishUpload([uploaded]);
     await sending;
     expect(start).toHaveBeenCalledExactlyOnceWith(item.id, 'Please inspect this\n\n![example.png](/api/images/example.png)', undefined, undefined);
