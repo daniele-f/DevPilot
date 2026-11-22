@@ -1,6 +1,6 @@
 @if (!auth) {
 <main class="setup">
-  <div class="brand"><span class="brand-mark">➤</span>DevPilot</div>
+  <div class="brand"><span class="brand-mark"><svg viewBox="0 0 22 22" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span>DevPilot</div>
   <h1>Connect your workspace.</h1>
   <p>Configure Supabase to start tracking your projects.</p>
   <ol>
@@ -13,7 +13,7 @@
 </main>
 } @else if (!auth.ready()) {
 <main class="loading-screen" role="status">
-  <span class="brand-mark">➤</span>
+  <span class="brand-mark"><svg viewBox="0 0 22 22" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span>
   <p>Opening your workspace…</p>
 </main>
 } @else if (!auth.user() || auth.recovery()) {
@@ -35,7 +35,7 @@
     [cdkTrapFocus]="mobileNav() && !settingsOpen()"
   >
     <div class="brand">
-      <span class="brand-mark">➤</span><span class="brand-name">DevPilot</span>
+      <span class="brand-mark"><svg viewBox="0 0 22 22" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span><span class="brand-name">DevPilot</span>
       <button
         class="icon-button sidebar-toggle desktop-only"
         [attr.aria-label]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
@@ -319,7 +319,9 @@
       <div class="board" dpBoardKeyboard cdkDropListGroup [style.grid-template-columns]="boardColumns()">
         @for(status of statuses;track status.id){
         <section class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)" [style.--column-color]="status.color"
-          cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="drop($event)">
+          cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true"
+          cdkDropListElementContainer=".column-items" (cdkDropListEntered)="appendLanePlaceholder($event)"
+          (cdkDropListDropped)="drop($event)">
           <header>
             <h2>
               <i class="status-dot" [style.background]="status.color"></i

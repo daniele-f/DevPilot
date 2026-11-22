@@ -48,9 +48,6 @@ dp-note-content .note-markdown img { display: block; max-width: 100%; height: au
 dp-note-content .note-markdown .note-image-link { display: block; position: relative; width: fit-content; max-width: 100%; border-radius: 8px; cursor: zoom-in; }
 dp-note-content .note-markdown .note-image-link:hover img,
 dp-note-content .note-markdown .note-image-link:focus-visible img { outline: 2px solid var(--accent); outline-offset: 3px; }
-dp-note-content .note-markdown .note-image-caption::after { content: ' ?'; color: var(--accent); opacity: 0; }
-dp-note-content .note-markdown .note-image-link:hover + .note-image-caption::after,
-dp-note-content .note-markdown .note-image-link:focus-visible + .note-image-caption::after { opacity: 1; }
 
 dp-note-content .note-markdown .note-image-caption { display: block; color: var(--note-secondary-text); font-size: 12px; margin: 6px 0 12px; }
 dp-note-content .note-markdown .note-task-checkbox { white-space: nowrap; font-size: 1.1em; }

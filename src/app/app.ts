@@ -11,7 +11,7 @@ import { Component, HostListener, Injector, afterEveryRender, afterNextRender, c
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
-import { CdkDragDrop, DragDropModule } from "@angular/cdk/drag-drop";
+import { CdkDragDrop, CdkDragEnter, DragDropModule } from "@angular/cdk/drag-drop";
 import { A11yModule } from "@angular/cdk/a11y";
 import { AUTH } from "./core/auth";
 import { REPOSITORY, StoryView } from "./core/repository";
@@ -879,6 +879,13 @@ export class App {
     } catch (e) {
       this.error.set(message(e));
     }
+  }
+  appendLanePlaceholder(event: CdkDragEnter<Status, unknown>): void {
+    if (event.item.dropContainer === event.container) return;
+    // Sorting is disabled, so this position stays fixed until the card leaves.
+    event.container.element.nativeElement
+      .querySelector('.column-items')
+      ?.appendChild(event.item.getPlaceholderElement());
   }
   drop(event: CdkDragDrop<Status, Status, Item>): void {
     if (event.previousContainer !== event.container)
