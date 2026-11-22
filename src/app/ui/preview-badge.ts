@@ -1,17 +1,19 @@
 import { Component, ElementRef, HostListener, inject, viewChild } from '@angular/core';
 import { PREVIEW_CONTEXT } from '../core/preview-context';
+import { CardText, MarkdownLabel } from './card-references';
 
 @Component({
   selector: 'dp-preview-badge',
+  imports: [CardText, MarkdownLabel],
   template: `
     @if (context(); as preview) {
       <details #disclosure>
-        <summary [attr.aria-label]="'Preview #' + preview.cardNumber + ': ' + preview.cardTitle + ' details'" [attr.title]="'Preview #' + preview.cardNumber + ': ' + preview.cardTitle">
+        <summary [attr.aria-label]="'Preview #' + preview.cardNumber + ': ' + (preview.cardTitle | markdownLabel) + ' details'" [attr.title]="'Preview #' + preview.cardNumber + ': ' + (preview.cardTitle | markdownLabel)">
           <span class="preview-id">Preview #{{preview.cardNumber}}</span>
-          <span class="preview-title">{{preview.cardTitle}}</span>
+          <span class="preview-title"><dp-card-text [text]="preview.cardTitle" [links]="false" /></span>
         </summary>
         <div class="preview-details">
-          <p>{{preview.cardTitle}}</p>
+          <p><dp-card-text [text]="preview.cardTitle" /></p>
           <a [href]="preview.mainUrl">Back to main <span aria-hidden="true">↗</span></a>
         </div>
       </details>
