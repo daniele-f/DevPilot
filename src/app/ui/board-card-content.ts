@@ -14,13 +14,13 @@ import { WorkflowSummary } from './workflow-summary';
       <span class="type-label" [attr.data-type]="item().type"><span>{{symbol()}}</span>{{item().type}}</span>
       <span class="item-code">#{{item().card_number}}</span>
     </div>
-    <h3><dp-card-text [markdown]="true" [text]="item().title" [links]="!preview()" /></h3>
+    <h3><dp-card-text [text]="item().title" [links]="!preview()" /></h3>
     <ng-content />
-    @if (item().description) {<p><dp-card-text [markdown]="true" [text]="item().description" [links]="!preview()" /></p>}
+    @if (item().description) {<p><dp-card-text [compact]="true" [text]="item().description" [links]="!preview()" /></p>}
     <dp-workflow-summary [item]="item()" />
     <footer>
       <span class="priority" [attr.data-priority]="item().priority"><span class="priority-bars"><i></i><i></i><i></i></span>{{item().priority | titlecase}}</span>
-      <span class="card-date">{{item().created_at | date:dateFormat()}}</span>
+      <span class="card-date" [attr.title]="item().created_at | date:'EEEE, MMMM d, y · HH:mm:ss z'">{{item().created_at | date:dateFormat()}}</span>
     </footer>
   `,
 })

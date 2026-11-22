@@ -16,6 +16,9 @@ import { PreviewPreferences } from '../core/preview-preferences';
             [attr.aria-expanded]="!minimized()" aria-controls="preview-checklist-body"
             [attr.title]="minimized() ? 'Restore checklist' : 'Minimize checklist'">
             Acceptance <span>{{completed()}}/{{value()?.criteria?.length ?? 0}}</span>
+            @if (showSaving()) {
+              <span class="save-spinner codex-work-spinner" role="status"><span class="sr-only">Saving checklist</span></span>
+            }
           </button>
           @if (!sidePanelOpen()) {
           <button type="button" class="icon-button" (click)="switchSide()"
@@ -40,17 +43,16 @@ import { PreviewPreferences } from '../core/preview-preferences';
           @if (value(); as checklist) {
             @for (entry of checklist.criteria; track $index; let index = $index) {
               <label [class.completed]="entry.completed">
-                <input type="checkbox" [checked]="entry.completed" [disabled]="saving() || !!loadError()"
+                <input type="checkbox" [checked]="entry.completed" [disabled]="!!loadError()"
                   [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'"
                   (change)="toggle(index, $event)" />
-                <span><dp-card-text [text]="entry.text" /></span>
+                <span class="criterion-text"><dp-card-text [compact]="true" [text]="entry.text" /></span>
               </label>
             } @empty {
               <p>No acceptance criteria on this story yet.</p>
             }
           }
-          @if (saving()) { <p role="status">Saving to main project…</p> }
-          @if (saveError()) { <p role="alert">{{saveError()}}</p> }
+          @if (saveError()) { <p role="alert">{{saveError()}} <button type="button" (click)="retrySave()" [disabled]="saving()">Retry</button></p> }
         </div>
       </section>
     }
@@ -72,6 +74,7 @@ import { PreviewPreferences } from '../core/preview-preferences';
     button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .heading { flex: 1; border: 0; text-align: left; font-size: 14px; font-weight: 650; }
     .heading span { font-weight: 400; margin-left: 6px; }
+    .heading .save-spinner { display: inline-block; vertical-align: middle; }
     .icon-button { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; padding: 0; }
     .lowered { transform: translateY(4px); }
     .body { padding: 0 12px 12px; max-height: min(50dvh, 420px); overflow: auto; font-size: 13px; }
@@ -81,10 +84,10 @@ import { PreviewPreferences } from '../core/preview-preferences';
       cursor: pointer; line-height: 1.5; }
     label + label { margin-top: 8px; }
     label:hover, label:focus-within { background: var(--hover); border-color: var(--accent); }
-    label span { overflow-wrap: anywhere; min-width: 0; }
+    .criterion-text { overflow-wrap: anywhere; min-width: 0; }
     input[type="checkbox"] { flex-shrink: 0; width: 17px; height: 17px; padding: 0; margin: 0; accent-color: var(--accent); }
     input[type="checkbox"].checked-by-codex { accent-color: var(--ai-author); }
-    .completed span { text-decoration: line-through; opacity: .7; }
+    .completed .criterion-text { text-decoration: line-through; opacity: .7; }
     p { line-height: 1.5; overflow-wrap: anywhere; }
   `,
 })
@@ -98,11 +101,15 @@ export class PreviewChecklist {
   readonly atLeft = computed(() => this.sidePanelOpen() || this.left());
   readonly minimized = this.preferences.checklistMinimized.asReadonly();
   readonly saving = signal(false);
+  readonly showSaving = signal(false);
+  private savingTimer: ReturnType<typeof setTimeout> | undefined;
   readonly value = signal<PreviewChecklistValue | null>(null);
   readonly loadError = signal('');
   readonly saveError = signal('');
   readonly completed = computed(() => this.value()?.criteria.filter(entry => entry.completed).length ?? 0);
   private version = 0;
+  private confirmed: PreviewChecklistValue | null = null;
+  private readonly pending = new Map<number, { completed: boolean }>();
 
   switchSide(): void {
     if (!this.sidePanelOpen()) this.preferences.set('checklistLeft', !this.left());
@@ -116,6 +123,9 @@ export class PreviewChecklist {
     effect(onCleanup => {
       const preview = this.context();
       this.version++;
+      this.pending.clear();
+      this.confirmed = null;
+      this.setSaving(false);
       this.value.set(null);
       this.loadError.set('');
       this.saveError.set('');
@@ -128,7 +138,7 @@ export class PreviewChecklist {
       };
       // Only preview identity should restart this effect, not refresh/save state.
       untracked(() => void poll());
-      onCleanup(() => { active = false; this.version++; clearTimeout(timer); });
+      onCleanup(() => { active = false; this.version++; clearTimeout(timer); clearTimeout(this.savingTimer); });
     });
     effect(() => {
       const element = this.panel()?.nativeElement;
@@ -137,12 +147,13 @@ export class PreviewChecklist {
   }
 
   async refresh(): Promise<void> {
-    if (this.saving() || !this.context()) return;
+    if (this.saving() || this.pending.size || !this.context()) return;
     const version = ++this.version;
     try {
       const value = await this.api.read();
       if (version !== this.version) return;
-      this.value.set(value);
+      this.confirmed = value;
+      this.showPending();
       this.loadError.set('');
     } catch {
       if (version === this.version) this.loadError.set('Could not load the source checklist.');
@@ -151,22 +162,78 @@ export class PreviewChecklist {
 
   async toggle(index: number, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const completed = input.checked;
     const value = this.value();
-    // Keep the checkbox at its saved state until the main project confirms it.
-    input.checked = value?.criteria[index]?.completed ?? false;
-    if (!value || this.saving()) return;
+    if (!value?.criteria[index] || this.loadError()) return;
+    this.pending.set(index, { completed: input.checked });
+    this.showPending();
+    // Failed requests pause the queue until the user retries. Further choices
+    // are still recorded, without starting overlapping or repeated requests.
+    if (!this.saveError()) await this.flush();
+  }
+
+  private showPending(): void {
+    const confirmed = this.confirmed;
+    if (!confirmed) return;
+    this.value.set({ ...confirmed, criteria: confirmed.criteria.map((entry, index) => {
+      const pending = this.pending.get(index);
+      if (!pending) return entry;
+      const { checked_by: _actor, ...criterion } = entry;
+      return { ...criterion, completed: pending.completed,
+        ...(pending.completed ? { checked_by: 'user' as const } : {}) };
+    }) });
+  }
+
+  async retrySave(): Promise<void> {
+    if (this.pending.size) await this.flush(true);
+    else {
+      this.saveError.set('');
+      await this.refresh();
+    }
+  }
+
+  private setSaving(saving: boolean): void {
+    clearTimeout(this.savingTimer);
+    this.saving.set(saving);
+    this.showSaving.set(false);
+    if (saving) this.savingTimer = setTimeout(() => this.showSaving.set(true), 250);
+  }
+
+  private async flush(reload = false): Promise<void> {
+    if (this.saving() || !this.confirmed || !this.context()) return;
     const version = ++this.version;
-    this.saving.set(true);
+    this.setSaving(true);
     this.saveError.set('');
     try {
-      const saved = await this.api.update({ index, completed, revision: value.revision });
-      if (version === this.version) this.value.set(saved);
+      if (reload) {
+        const current = await this.api.read();
+        if (version !== this.version) return;
+        const sameEntries = JSON.stringify(current.criteria.map(entry => entry.text)) ===
+          JSON.stringify(this.confirmed.criteria.map(entry => entry.text));
+        this.confirmed = current;
+        this.loadError.set('');
+        if (!sameEntries) {
+          this.pending.clear();
+          this.showPending();
+          this.saveError.set('The source checklist changed. Review it and try your changes again.');
+          return;
+        }
+        this.showPending();
+      }
+      while (this.pending.size && version === this.version) {
+        const [index, choice] = this.pending.entries().next().value!;
+        if (this.confirmed.criteria[index]?.completed !== choice.completed) {
+          const saved = await this.api.update({ index, completed: choice.completed, revision: this.confirmed.revision });
+          if (version !== this.version) return;
+          this.confirmed = saved;
+        }
+        // A newer choice for this checkbox must survive the older response.
+        if (this.pending.get(index) === choice) this.pending.delete(index);
+        this.showPending();
+      }
     } catch {
-      if (version === this.version) this.saveError.set('Could not confirm the save. The checklist may have changed or the connection failed. Review the refreshed list and try again.');
+      if (version === this.version) this.saveError.set('Could not save the checklist. Your pending choices are kept here. Retry to send them to the main project.');
     } finally {
-      this.saving.set(false);
+      if (version === this.version) this.setSaving(false);
     }
-    await this.refresh();
   }
 }

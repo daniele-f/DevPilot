@@ -337,7 +337,7 @@ test('brainstorm proposal actions fail closed when unknown, misplaced or already
   }
 });
 
-test('approving a brainstorm proposal starts implementation with discussion and approval context', async t => {
+test('approving a brainstorm queues To Do until a separate implementation start with saved context', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
   const story = await item('brainstormapproval');
@@ -348,19 +348,29 @@ test('approving a brainstorm proposal starts implementation with discussion and 
   await wait(story.id, r => r?.status === 'needs_input');
   // A normal reply is discussion, even when a proposal is waiting.
   await request(`${base}/codex`, 'POST', { message: 'Please clarify the proposal.' });
-  await wait(story.id, r => r?.status === 'needs_input');
+  const proposal = await wait(story.id, r => r?.status === 'needs_input');
   assert.equal((await saved()).status, 'brainstorm');
   const started = await request(`${base}/codex`, 'POST', { action: 'approve_proposal', message: 'Use compact spacing.' });
   assert.equal(started.status, 200);
-  assert.equal(started.body.mode, 'implementation');
-  assert.ok(started.body.worktree);
+  assert.equal((await saved()).status, 'todo');
+  assert.equal((await saved()).next_actor, 'user');
+  assert.equal(started.body.id, proposal.id);
+  assert.equal(started.body.worktree, null);
+  assert.equal(started.body.attention, null);
+  assert.ok(started.body.brainstorm_finished);
+  const discussion = (await request(`${base}/brainstorms/${proposal.brainstorm_thread_id}`)).body;
+  assert.ok(discussion.closed_at);
+  assert.ok(discussion.messages.some(n => n.author === 'user' && n.body === 'I approve the proposal.\n\nUse compact spacing.'));
+  assert.equal((await request(`${base}/codex`, 'POST', { action: 'approve_proposal' })).status, 409);
+  const implementation = await request(`${base}/codex`, 'POST');
+  assert.equal(implementation.body.mode, 'implementation');
+  assert.ok(implementation.body.worktree);
   assert.equal((await saved()).status, 'in_progress');
-  assert.equal((await saved()).next_actor, 'codex');
   const waiting = await wait(story.id, r => r?.pending.length === 1 || r?.status === 'failed');
   assert.equal(waiting.status, 'waiting', waiting.summary);
   assert.equal(waiting.pending[0].kind, 'approval');
   const notes = (await request(`${base}/notes`)).body;
-  assert.ok(notes.some(n => n.author === 'user' && n.body === 'I approve the proposal.\n\nUse compact spacing.'));
+  assert.ok(notes.some(n => n.author === 'codex' && n.body.includes('To Do')));
   await request(`${base}/codex/reply`, 'POST', { request_id: waiting.pending[0].id, decision: 'accept' });
   await wait(story.id, r => r?.status === 'review');
   assert.equal((await saved()).status, 'testing');
