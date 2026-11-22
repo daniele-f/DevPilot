@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { CardPreviews } from './card-previews.mjs';
-import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readlink, writeFile, rm, readFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -31,7 +31,7 @@ test('preview children have independent addresses and stop independently', async
   await assert.rejects(fetch(a.url));
 });
 
-test('default preview bootstrap installs private dependencies and serves a backend script', async t => {
+async function previewProject(t) {
   const folder = await mkdtemp(join(tmpdir(), 'dp-preview-'));
   const service = new CardPreviews();
   t.after(async () => { await service.close(); await rm(folder, { recursive: true, force: true }); });
@@ -40,6 +40,20 @@ test('default preview bootstrap installs private dependencies and serves a backe
   await writeFile(join(folder, 'package.json'), JSON.stringify({ name: 'backend-preview-fixture', version: '1.0.0', scripts: { dev: 'node server.mjs' } }));
   await writeFile(join(folder, 'package-lock.json'), JSON.stringify({ name: 'backend-preview-fixture', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'backend-preview-fixture', version: '1.0.0' } } }));
   await writeFile(join(folder, 'server.mjs'), "import {createServer} from 'node:http'; createServer((q,s)=>s.end('backend preview')).listen(Number(process.argv[process.argv.indexOf('--port')+1]), process.argv[process.argv.indexOf('--host')+1]);");
+  return { folder, service };
+}
+
+async function linkDependencies(folder, type = process.platform === 'win32' ? 'junction' : 'dir') {
+  const shared = join(folder, 'shared');
+  const modules = join(folder, 'node_modules');
+  await mkdir(shared);
+  await writeFile(join(shared, '.devpilot-dependencies'), 'shared marker');
+  await symlink(shared, modules, type);
+  return { shared, modules, target: await readlink(modules) };
+}
+
+test('default preview bootstrap installs private dependencies and serves a backend script', async t => {
+  const { folder, service } = await previewProject(t);
   await service.start('default', { path: folder, root: folder });
   const running = await wait(service, 'default', 'running');
   assert.equal(await (await fetch(running.url)).text(), 'backend preview');
@@ -50,6 +64,49 @@ test('default preview bootstrap installs private dependencies and serves a backe
   await service.start('default', { path: folder, root: folder });
   assert.match((await wait(service, 'default', 'failed')).error, /7|exited/);
 });
+
+for (const type of process.platform === 'win32' ? ['junction', 'dir'] : ['dir']) {
+  test(`preview replaces an ignored shared dependency ${type} with a private directory`, async t => {
+    const { folder, service } = await previewProject(t);
+    let dependencies;
+    try {
+      dependencies = await linkDependencies(folder, type);
+    } catch (error) {
+      if (process.platform === 'win32' && type === 'dir' && error.code === 'EPERM') {
+        t.skip('Creating directory symlinks requires Windows Developer Mode or elevated privileges.');
+        return;
+      }
+      throw error;
+    }
+    const { shared, modules } = dependencies;
+    await service.start('linked', { path: folder });
+    const running = await wait(service, 'linked', 'running');
+    assert.equal(await (await fetch(running.url)).text(), 'backend preview');
+    assert.ok((await lstat(modules)).isDirectory());
+    assert.match(await readFile(join(modules, '.devpilot-dependencies'), 'utf8'), /^[a-f0-9]{64}$/);
+    assert.equal(await readFile(join(shared, '.devpilot-dependencies'), 'utf8'), 'shared marker');
+  });
+}
+
+for (const protection of ['tracked', 'non-ignored']) {
+  test(`preview preserves a ${protection} dependency path`, async t => {
+    const { folder, service } = await previewProject(t);
+    if (protection === 'tracked') {
+      await mkdir(join(folder, 'node_modules'));
+      await writeFile(join(folder, 'node_modules', 'tracked.txt'), 'tracked dependency');
+      execFileSync('git', ['add', '-f', '--', 'node_modules/tracked.txt'], { cwd: folder, windowsHide: true });
+      await rm(join(folder, 'node_modules', 'tracked.txt'));
+      await rm(join(folder, 'node_modules'), { recursive: true });
+    } else {
+      await writeFile(join(folder, '.gitignore'), 'node_modules/.devpilot-dependencies\n');
+    }
+    const { shared, modules, target } = await linkDependencies(folder);
+    await service.start('protected', { path: folder });
+    assert.match((await wait(service, 'protected', 'failed')).error, new RegExp(protection));
+    assert.equal(await readlink(modules), target);
+    assert.equal(await readFile(join(shared, '.devpilot-dependencies'), 'utf8'), 'shared marker');
+  });
+}
 test('duplicate starts reject and failed processes expose a retryable error', async t => {
   const service = new CardPreviews({ command: () => [process.execPath, '-e', 'process.exit(7)'] });
   t.after(() => service.close());

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { backup } from 'node:sqlite';
 import { git } from './card-worktrees.mjs';
 import { fail } from './workspace.mjs';
-import { dependencyPlan } from './preview-dependencies.mjs';
+import { prepareDependencyDirectory } from './preview-dependencies.mjs';
 
 async function port(host) {
   const server = createServer();
@@ -45,6 +45,7 @@ export class CardPreviews {
       if (entry.cancelled || this.closing) return this.state(id);
       const command = this.command ? this.command(card, number) : await this.prepare(card, number, entry);
       if (entry.cancelled || this.closing) return this.state(id);
+      if (!this.command) prepareDependencyDirectory(card.path);
       const child = entry.child = spawn(command[0], command.slice(1), {
         cwd: card.path, windowsHide: true, detached: process.platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, BROWSER: 'none', CI: '1', NPM_CONFIG_UPDATE_NOTIFIER: 'false' },
@@ -82,8 +83,6 @@ export class CardPreviews {
   }
   async prepare(card, number, entry) {
     const pkg = JSON.parse(readFileSync(join(card.path, 'package.json'), 'utf8'));
-    dependencyPlan(card.path);
-    git(card.path, 'check-ignore', 'node_modules/.devpilot-dependencies');
     const bootstrap = fileURLToPath(new URL('./preview-bootstrap.mjs', import.meta.url));
     if (pkg.name === 'devpilot' && existsSync(join(card.path, 'dev-server/server.mjs'))) {
       const data = join(git(card.path, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'devpilot-previews', String(number));
