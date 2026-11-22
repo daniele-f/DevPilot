@@ -93,6 +93,14 @@ import { CodexMessageField } from './codex-message-field';
         @if (run()?.worktree; as workspace) {
           <section class="codex-request" aria-label="Card worktree and preview">
             <h4>Card workspace</h4>
+            @if (item().forked_from_number && workspace.status !== 'merged') {
+              <fieldset [disabled]="working() || active()">
+                <legend>Merge destination</legend>
+                <label><input type="radio" name="fork-destination" value="project" [checked]="!workspace.target_item_id" (change)="selectDestination('project', $event)" /> Project branch: {{workspace.project_target_branch}}</label>
+                <label><input type="radio" name="fork-destination" value="source" [checked]="!!workspace.target_item_id" [disabled]="!item().forked_from_id" (change)="selectDestination('source', $event)" /> Original story #{{item().forked_from_number}}</label>
+                <p class="muted">Changing the destination requires preparing and testing again.</p>
+              </fieldset>
+            }
             @if (workspace.status !== 'merged') {
             <div class="codex-actions">
               @if (previewStarting()) {
@@ -357,6 +365,7 @@ export class CodexRunPanel implements OnChanges {
   });
   readonly statusLabel = computed(() => {
     const run = this.run();
+    if (run && !run.id) return 'Not started';
     return run ? { starting: 'Codex starting…', running: 'Codex working', waiting: 'Waiting for you', review: 'Ready for Review', needs_input: 'Waiting for you', failed: 'Codex failed', interrupted: 'Codex stopped' }[run.status] : '';
   });
   readonly drafts = inject(NoteDrafts);
@@ -483,6 +492,14 @@ export class CodexRunPanel implements OnChanges {
     } finally {
       if (generation === this.generation && !this.destroyed && (action === 'start-preview' || action === 'prepare')) this.previewStartPending.set(false);
     }
+  }
+  async selectDestination(destination: 'source' | 'project', event: Event): Promise<void> {
+    const group = (event.target as HTMLInputElement).closest('fieldset');
+    group?.querySelectorAll<HTMLInputElement>('input[type="radio"]').forEach(control => {
+      control.checked = (control.value === 'source') === !!this.run()?.worktree?.target_item_id;
+    });
+    if (this.working() || this.active() || !this.client?.workspaceAction) return;
+    await this.act(item => this.client!.workspaceAction!(item.id, 'destination', { destination }), run => this.run.set(run));
   }
   answerKey(request: CodexRequest, id: string): string { return JSON.stringify([this.run()?.id, request.id, id]); }
   answerPurpose(request: CodexRequest, id: string): string { return `codex:answer:${this.answerKey(request, id)}`; }

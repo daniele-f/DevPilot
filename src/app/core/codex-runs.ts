@@ -54,6 +54,9 @@ export interface CodexRun {
   recovery_status?: 'starting' | 'recovered' | 'failed' | null;
 }
 export interface CardWorktree {
+  creation_head?: string | null;
+  target_item_id?: string | null;
+  project_target_branch?: string | null;
   conflicted?: boolean;
   root: string;
   path: string;
@@ -64,20 +67,39 @@ export interface CardWorktree {
   review_head: string | null;
   review_base: string | null;
 }
-export type CardWorkspaceAction = 'start-preview' | 'stop-preview' | 'prepare' | 'merge' | 'manual' | 'managed';
+export type CardWorkspaceAction = 'start-preview' | 'stop-preview' | 'prepare' | 'merge' | 'manual' | 'managed' | 'destination';
+export interface WorkspaceOptions { approved?: boolean; head?: string; base?: string; destination?: 'source' | 'project'; }
+export interface ForkOptions {
+  title: string;
+  description: string;
+  source_head: string;
+  has_commits: boolean;
+  has_uncommitted: boolean;
+  ask: boolean;
+  include_uncommitted: boolean;
+}
+export interface ForkRequest {
+  title: string;
+  description: string;
+  include_uncommitted: boolean;
+  expected_head?: string;
+  expected_has_uncommitted?: boolean;
+}
 export interface CardToolPermissions {
   auto_approve: boolean;
   project_auto_approve: boolean;
   effective_auto_approve: boolean;
 }
 export interface CodexClient {
+  forkOptions?(itemId: string): Promise<ForkOptions>;
+  fork?(itemId: string, value: ForkRequest): Promise<Item>;
   cardRewrite?(itemId: string, value?: { id: string; decision: 'approve' | 'reject' }): Promise<CardRewrite | null>;
   textSettings?(projectId: string, automaticRewriting?: boolean, options?: Partial<TextRewriteSettings>): Promise<TextRewriteSettings>;
   rewrite?(projectId: string, field: 'title' | 'description' | 'criterion' | 'note', text: string, signal?: AbortSignal, requestId?: string, generateTitle?: boolean): Promise<{ text: string; title?: string }>;
   cancelRewrite?(projectId: string, requestId: string): Promise<void>;
   projectPermissions?(projectId: string, autoApprove?: boolean): Promise<{ auto_approve: boolean }>;
   cardPermissions?(itemId: string, autoApprove?: boolean): Promise<CardToolPermissions>;
-  workspaceAction?(itemId: string, action: CardWorkspaceAction, approval?: { approved: boolean; head: string; base: string }): Promise<CodexRun>;
+  workspaceAction?(itemId: string, action: CardWorkspaceAction, approval?: WorkspaceOptions): Promise<CodexRun>;
   threads?(itemId: string): Promise<BrainstormThread[]>;
   thread?(itemId: string, id: string): Promise<BrainstormThread>;
   overview?(): Promise<CodexOverview[]>;
@@ -102,6 +124,10 @@ export interface CardRewrite {
 }
 export class LocalCodexRuns implements CodexClient {
   constructor(private readonly api: LocalApi) {}
+  forkOptions(itemId: string): Promise<ForkOptions> { return this.api.call(`/items/${encodeURIComponent(itemId)}/fork`); }
+  fork(itemId: string, value: ForkRequest): Promise<Item> {
+    return this.api.call(`/items/${encodeURIComponent(itemId)}/fork`, 'POST', value);
+  }
   cardRewrite(itemId: string, value?: { id: string; decision: 'approve' | 'reject' }): Promise<CardRewrite | null> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/card-rewrite`, value ? 'POST' : 'GET', value);
   }
@@ -120,7 +146,7 @@ export class LocalCodexRuns implements CodexClient {
   cardPermissions(itemId: string, autoApprove?: boolean): Promise<CardToolPermissions> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/permissions`, autoApprove === undefined ? 'GET' : 'PUT', autoApprove === undefined ? undefined : { auto_approve: autoApprove });
   }
-  async workspaceAction(itemId: string, action: CardWorkspaceAction, approval?: { approved: boolean; head: string; base: string }): Promise<CodexRun> {
+  async workspaceAction(itemId: string, action: CardWorkspaceAction, approval?: WorkspaceOptions): Promise<CodexRun> {
     const path = `/items/${encodeURIComponent(itemId)}/codex`;
     const run = await this.api.call<CodexRun>(`${path}/${action}`, 'POST', approval ?? {});
     // The API stays alive through backend edits. Older prepare handlers only

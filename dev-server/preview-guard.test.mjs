@@ -13,6 +13,7 @@ test('trusted preview gateway blocks workspace execution even for an older workt
   assert.equal(denied.status, 403);
   assert.equal(calls, 0);
   for (const [method, path] of [['POST', '/api/auth/login'], ['POST', '/api/auth/logout'],
+    ['POST', '/api/items/copied/fork'],
     ['GET', '/api/projects/copied/connections'], ['GET', '/api/connections/server']]) {
     assert.equal((await fetch(guard.url + path, { method })).status, 403, path);
   }
