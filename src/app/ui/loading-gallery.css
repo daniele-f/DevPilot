@@ -1,14 +1,11 @@
-/* Match DevPilot's default dark palette, including when the surrounding app is light. */
+/* Inherit the selected theme's shared palette and color scheme. */
 :host {
-  --bg: #111215; --panel: #191b1f; --raised: #202227; --border: #2b2d32;
-  --text: #eeeef1; --muted: #92959f; --accent: #b2ec8c; --hover: #24262b;
-  display: block; background: var(--bg); color: var(--text); color-scheme: dark;
+  display: block; background: var(--bg); color: var(--text); container-type: inline-size;
   border-radius: 12px; padding: clamp(16px, 3vw, 32px);
 }
 .gallery-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
 h1 { font-size: clamp(24px, 3vw, 32px); margin: 20px 0 8px; }
 p { max-width: 65ch; margin: 0; color: var(--muted); }
-.motion-note { margin-top: 20px; font-size: 13px; }
 .selection { margin: 12px 0 24px; color: var(--accent); }
 .gallery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
 .variant { display: block; min-width: 0; padding: 0 16px 18px; text-align: left; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; color: var(--text); cursor: pointer; }
@@ -16,45 +13,159 @@ p { max-width: 65ch; margin: 0; color: var(--muted); }
 .variant.selected { border-color: var(--accent); }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .stage { height: 132px; display: flex; align-items: center; justify-content: center; overflow: hidden; perspective: 240px; }
-.plane { width: 36px; height: 36px; overflow: visible; color: var(--accent); }
+
+.gallery-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+.gallery-tabs button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); cursor: pointer; }
+.gallery-tabs button:hover { background: var(--raised); color: var(--text); }
+.gallery-tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.gallery-tabs span { margin-left: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.gallery-body { display: grid; grid-template-columns: minmax(540px, 580px) minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 24px; }
+.controls-panel { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.controls-panel h2 { margin: 0 0 20px; font-size: 16px; }
+.control-section > .secondary { width: 100%; margin-top: 20px; }
+.gallery-suggestions { min-width: 0; }
+.gallery-suggestions .selection { margin-top: 0; }
+.speed-controls { display: grid; grid-template-columns: minmax(0, 1fr) 96px; align-items: end; gap: 12px; }
+.speed-controls label { min-width: 0; font-size: 13px; }
+.speed-controls input[type="range"] { width: 100%; min-width: 0; height: 40px; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
+.speed-controls input[type="text"] { width: 100%; height: 40px; font-variant-numeric: tabular-nums; }
+.speed-error { margin-top: 8px; font-size: 12px; }
+.speed-error { color: var(--error); }
+@container (max-width: 1000px) {
+  .gallery-body { grid-template-columns: minmax(0, 1fr); }
+  .speed-controls { max-width: 480px; }
+  .control-section > .secondary { width: auto; }
+}
+
+
+
+
+
+
+
+
 .variant-heading { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .number { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .favorite { margin-left: auto; font-size: 11px; color: var(--muted); }
 .selected .favorite { color: var(--accent); }
 .detail { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; }
-.pendulum { transform-origin: 50% -50%; }
-/* Static planes are the default: motion is enabled only without a reduced-motion preference. */
-@media (prefers-reduced-motion: no-preference) {
-  .plane { animation: var(--motion) var(--duration, 2.4s) ease-in-out infinite; }
-  .hover { --motion: hover; } .cruise { --motion: cruise; }
-  .takeoff { --motion: takeoff; } .orbit { --motion: orbit; --duration: 3s; animation-timing-function: linear; }
-  .bank { --motion: bank; } .breathe { --motion: breathe; }
-  .heartbeat { --motion: heartbeat; } .roll { --motion: roll; --duration: 3s; }
-  .flip { --motion: flip; } .somersault { --motion: somersault; }
-  .eight { --motion: eight; --duration: 4s; } .wave { --motion: wave; --duration: 3s; }
-  .launch { --motion: launch; } .landing { --motion: landing; }
-  .pendulum { --motion: pendulum; } .drift { --motion: drift; --duration: 3s; }
-  .beacon { --motion: beacon; } .spring { --motion: spring; }
-  .turbulence { --motion: turbulence; } .spiral { --motion: spiral; --duration: 3.6s; }
-  .paused .plane { animation-play-state: paused; }
+
+/* The two synchronized arrow layers exchange visibility only when outside the
+   box. The opaque box physically occludes the rear layer during the return. */
+.orbit-scene {
+  --orbit-green: #b2ec8c; --orbit-ink: #182413;
+  --depth: .65; --tilt: -10deg; --loop: 5s;
+  display: block; position: relative; width: 172px; height: 104px; isolation: isolate;
 }
-@keyframes hover { 0%,100% { transform: translateY(8px); } 50% { transform: translateY(-8px); } }
-@keyframes cruise { 0%,100% { transform: translateX(-22px); } 50% { transform: translateX(22px); } }
-@keyframes takeoff { 0%,15% { transform: translate(-24px, 22px) rotate(-25deg); opacity: 0; } 30% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(30px, -26px) rotate(-25deg); opacity: 0; } }
-@keyframes orbit { from { transform: rotate(0) translateX(26px) rotate(90deg); } to { transform: rotate(360deg) translateX(26px) rotate(90deg); } }
-@keyframes bank { 0%,100% { transform: rotate(-24deg); } 50% { transform: rotate(24deg); } }
-@keyframes breathe { 0%,100% { transform: scale(.75); } 50% { transform: scale(1.2); } }
-@keyframes heartbeat { 0%,40%,100% { transform: scale(1); } 15%,30% { transform: scale(1.22); } 23% { transform: scale(.95); } }
-@keyframes roll { 0%,15% { transform: rotate(0); } 85%,100% { transform: rotate(360deg); } }
-@keyframes flip { 0%,100% { transform: rotateY(0); } 50% { transform: rotateY(180deg); } }
-@keyframes somersault { 0% { transform: rotateX(0); } 100% { transform: rotateX(360deg); } }
-@keyframes eight { 0%,50%,100% { transform: translate(0,0) rotate(0); } 12.5% { transform: translate(27px,-16px) rotate(-20deg); } 25% { transform: translate(38px,0); } 37.5% { transform: translate(27px,16px) rotate(20deg); } 62.5% { transform: translate(-27px,-16px) rotate(-20deg); } 75% { transform: translate(-38px,0); } 87.5% { transform: translate(-27px,16px) rotate(20deg); } }
-@keyframes wave { 0%,100% { transform: translate(-36px,10px) rotate(-15deg); } 25% { transform: translate(-18px,-12px) rotate(-15deg); } 50% { transform: translate(0,10px) rotate(15deg); } 75% { transform: translate(24px,-12px) rotate(-15deg); } }
-@keyframes launch { 0%,15% { transform: translateX(-40px) scale(.8); opacity: 0; } 30%,65% { opacity: 1; } 100% { transform: translateX(65px) scale(1.1); opacity: 0; } }
-@keyframes landing { 0% { transform: translate(-28px,-30px) rotate(20deg); opacity: 0; } 20% { opacity: 1; } 60%,85% { transform: translate(14px,12px) rotate(0); opacity: 1; } 100% { transform: translate(14px,12px); opacity: 0; } }
-@keyframes pendulum { 0%,100% { transform: rotate(-32deg); } 50% { transform: rotate(32deg); } }
-@keyframes drift { 0%,100% { transform: translate(-28px,0); } 25% { transform: translate(0,-20px); } 50% { transform: translate(28px,0); } 75% { transform: translate(0,20px); } }
-@keyframes beacon { 0%,100% { opacity: .3; } 50% { opacity: 1; } }
-@keyframes spring { 0%,100% { transform: translateY(14px) scale(1.2,.8); } 30% { transform: translateY(-23px) scale(.85,1.15); } 55% { transform: translateY(14px) scale(1.15,.85); } 75% { transform: translateY(-6px) scale(1); } }
-@keyframes turbulence { 0%,50%,100% { transform: translate(0,0) rotate(0); } 10%,30% { transform: translate(-3px,-4px) rotate(-10deg); } 20%,40% { transform: translate(3px,4px) rotate(10deg); } }
-@keyframes spiral { 0%,100% { transform: rotate(0) translateX(28px) scale(1); } 50% { transform: rotate(360deg) translateX(0) scale(.5); } }
+.orbit-box { position: absolute; width: 48px; height: 48px; left: calc(50% - 24px); top: calc(50% - 24px); background: var(--orbit-green); border-radius: 12px; transform: rotate(var(--tilt)); z-index: 1; }
+.orbit-arrow { position: absolute; width: 34px; height: 34px; left: 0; top: 0; overflow: visible; fill: var(--orbit-ink); offset-path: var(--orbit-path); offset-anchor: 50% 50%; offset-rotate: auto; offset-distance: 0%; }
+.orbit-arrow { offset-distance: calc(var(--dp-orbit-progress) * 100%); transform: scale(calc(1 + (var(--depth) - 1) * var(--perspective-enabled, 1) * min(var(--dp-orbit-progress) * 2, (1 - var(--dp-orbit-progress)) * 2))); }
+.orbit-back { opacity: calc(clamp(0, (var(--dp-orbit-progress) - .25) * 100000, 1) - clamp(0, (var(--dp-orbit-progress) - .75) * 100000, 1)); }
+.orbit-front { opacity: calc(1 - clamp(0, (var(--dp-orbit-progress) - .25) * 100000, 1) + clamp(0, (var(--dp-orbit-progress) - .75) * 100000, 1)); }
+.orbit-outline { stroke: var(--orbit-green); stroke-width: 1.1; stroke-linejoin: round; }
+.orbit-deep { --depth: .35; }
+.orbit-flat { --depth: .95; }
+.orbit-steep { --tilt: -24deg; }
+.orbit-gentle { --tilt: -4deg; }
+.orbit-leisurely { --loop: 7s; --depth: .45; }
+.orbit-swift { --loop: 3.4s; }
+.orbit-dashed .orbit-outline { stroke-dasharray: 2 1; }
+.orbit-bold { --depth: .55; }
+.orbit-bold .orbit-outline { stroke-width: 1.8; }
+@property --dp-orbit-progress { syntax: '<number>'; inherits: true; initial-value: 0; }
+.orbit-scene { animation-name: orbit-progress; }
+@media (prefers-reduced-motion: no-preference) {
+  .orbit-scene { animation-duration: var(--orbit-duration, 5000ms); animation-timing-function: var(--orbit-easing, linear); animation-iteration-count: infinite; }
+}
+.paused .orbit-scene { animation-play-state: paused; }
+/* Keep path heading/depth on the outer layer and the tip-anchored roll on its
+   child. 20.389 / 22 is the SVG tip's horizontal position in the viewBox. */
+.tip-spin { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 92.6772727% 50%; transform: rotateY(calc(180deg * (clamp(0, (var(--dp-orbit-progress) - .125) * 4, 1) - clamp(0, (var(--dp-orbit-progress) - .625) * 4, 1)))); }
+/* Flip itself reverses the heading, as in Paper plane #09. Do not also rotate
+   the carrier along the path tangent, which would reverse the arrow twice. */
+.tip-scene .orbit-arrow { offset-rotate: 0deg; perspective: 180px; }
+.level-scene .orbit-box { transform: none; animation: none; }
+@keyframes orbit-progress { from { --dp-orbit-progress: 0; } to { --dp-orbit-progress: 1; } }
+
+/* Offsets compose with the animation transforms. */
+.control-section { min-width: 0; margin: 24px 0 0; padding: 16px 0 0; border: 0; border-top: 1px solid var(--border); }
+.control-section legend { padding: 0 8px 0 0; font-size: 14px; font-weight: 600; }
+.position-row { margin-top: 12px; }
+.position-controls input[type="number"] { width: 100%; height: 40px; font-variant-numeric: tabular-nums; }
+.position-controls button { margin-top: 12px; }
+
+
+/* Shift the motion-path origin independently from its heading. */
+.orbit-arrow { left: var(--arrow-x, 0px); top: var(--arrow-y, 0px); }
+.orbit-box { left: calc(50% - 24px + var(--box-x, 0px)); top: calc(50% - 24px + var(--box-y, 0px)); }
+
+.control-section:first-of-type { margin-top: 0; border-top: 0; padding-top: 0; }
+
+/* Rotate the complete preview around a shared center without changing its animations. */
+.angle-preview { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; transform-origin: center; rotate: 0deg; transform-style: preserve-3d; }
+.speed-controls .angle-value { width: 100%; height: 40px; font-variant-numeric: tabular-nums; }
+
+.controls-panel > .pause-control { width: 100%; margin: 0 0 24px; }
+
+/* A full rocking cycle has its own duration, independent of flight and flip. */
+.element-tilt { animation-name: element-tilt; transform-origin: center; }
+.arrow-tilt { --tilt-limit: var(--arrow-tilt-angle, 10deg); --tilt-duration: var(--arrow-tilt-duration, 5000ms); }
+.box-tilt { --tilt-limit: var(--box-tilt-angle, 10deg); --tilt-duration: var(--box-tilt-duration, 5000ms); }
+
+.orbit-tilt { position: absolute; inset: 0; }
+.rear-tilt { z-index: 0; }
+.box-layer { z-index: 1; }
+.front-tilt { z-index: 2; }
+@media (prefers-reduced-motion: no-preference) {
+  .element-tilt { animation-duration: var(--tilt-duration, 5000ms); animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+}
+.paused .element-tilt { animation-play-state: paused; }
+@keyframes element-tilt {
+  0%, 100% { rotate: calc(-1 * var(--tilt-limit, 10deg)); }
+  50% { rotate: var(--tilt-limit, 10deg); }
+}
+
+.control-subgroup { min-width: 0; margin: 16px 0 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.control-subgroup legend { font-size: 12px; padding: 0 6px; color: var(--muted); }
+.control-subgroup .speed-controls { grid-template-columns: minmax(0, 1fr) 76px; gap: 8px; }
+
+/* Compare element settings side by side without crowding the previews. */
+.element-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.element-disclosure > .control-section { margin-top: 0; padding-top: 0; border-top: 0; }
+@container (max-width: 560px) {
+  .element-settings { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+}
+
+/* The resting pose uses the same -10 degree orientation as the app brand mark. */
+.orbit-scene.docked, .docked .element-tilt { animation: none; }
+.box-docked .box-layer, .arrow-docked .arrow-tilt { animation: none; rotate: -10deg; }
+.arrow-docked .orbit-arrow { offset-path: none; left: calc(50% - 17px); top: calc(50% - 18.55px); transform: none; }
+.arrow-docked .orbit-front { opacity: 1; }
+.arrow-docked .orbit-back { opacity: 0; }
+.arrow-docked .tip-spin { transform: none; }
+.tip-spin { rotate: var(--arrow-direction, 0deg); }
+.arrow-docked .tip-spin { rotate: 0deg; }
+.icon-end-value { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.path-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.path-toggle input { accent-color: var(--accent); }
+.orbit-path-guide { position: absolute; inset: 0; width: 172px; height: 104px; overflow: visible; pointer-events: none; translate: var(--arrow-x, 0px) var(--arrow-y, 0px); }
+.orbit-path-guide path { fill: none; stroke: #ef4444; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.arrow-docked .orbit-path-guide { display: none; }
+.box-docked .orbit-box { left: calc(50% - 24px); top: calc(50% - 24px); }
+.controls-panel > .end-control { width: 100%; }
+.controls-panel > .pause-control { margin-bottom: 8px; }
+.playback-status { margin: 8px 0; min-height: 1.4em; color: var(--muted); font-size: 12px; }
+
+.element-disclosure { min-width: 0; }
+.element-disclosure > summary { padding: 8px 0; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--text); }
+.element-disclosure > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+/* Fixed box orientation composes with its independent rocking layer. */
+.orbit-box { rotate: var(--box-angle, 0deg); }
+.box-docked .orbit-box { rotate: 0deg; }
+
+/* Rear travel occupies the same 25%-75% arc-length interval as arrow occlusion. */
+.orbit-path-guide .orbit-path-rear { stroke: #3b82f6; stroke-linecap: butt; }
+
+/* The icon-start arrow keeps the branding angle while its existing flip runs. */
+.icon-start .arrow-tilt { animation: none; rotate: -10deg; }

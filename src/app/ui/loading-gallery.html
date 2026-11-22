@@ -1,26 +1,194 @@
-<section aria-labelledby="loading-gallery-title" [class.paused]="paused()">
+<section [style.--perspective-enabled]="shrinkArrow() ? 1 : 0" [class.icon-start]="activeTab() === 1" [style.--box-angle]="(activeTab() === 1 ? -10 : boxAngle()) + 'deg'" [style.--arrow-direction]="(activeTab() === 1 ? 0 : direction()) + 'deg'" aria-labelledby="loading-gallery-title" [class.paused]="paused()" [style.--box-x]="(activeTab() === 1 ? 0 : positions().boxX) + 'px'" [style.--box-y]="(activeTab() === 1 ? 0 : positions().boxY) + 'px'" [style.--arrow-x]="(activeTab() === 1 ? 0 : positions().arrowX) + 'px'" [style.--arrow-y]="(activeTab() === 1 ? 0 : positions().arrowY) + 'px'" [style.--arrow-tilt-duration]="tilt.arrow.duration() + 'ms'" [style.--box-tilt-duration]="tilt.box.duration() + 'ms'" [style.--arrow-tilt-angle]="tilt.arrow.angle() + 'deg'" [style.--box-tilt-angle]="tilt.box.angle() + 'deg'" [style.--orbit-duration]="orbitDuration() + 'ms'" [style.--orbit-easing]="orbitEasing()">
   <header class="gallery-header">
     <div>
       <button id="loading-gallery-back" class="text-button" type="button" (click)="closed.emit()">&larr; Back to project</button>
       <h1 id="loading-gallery-title">Loading animations</h1>
-      <p>One paper plane, 20 ways to wait. Select a favorite and use its number when sharing feedback.</p>
+      <p>Two collections of 20 orbit loading animations to compare. Select a favorite and share its number.</p>
     </div>
-    <button class="secondary" type="button" (click)="paused.set(!paused())">{{ paused() ? 'Resume animations' : 'Pause animations' }}</button>
   </header>
-  <p class="motion-note">Reduced motion is respected automatically. Your favorite is kept while this page is open.</p>
-  <p class="selection" role="status">{{ selected() === null ? 'No favorite selected.' : 'Favorite: ' + (selected()! + 1) + ' — ' + variants[selected()!].name }}</p>
+  <div class="gallery-tabs" role="tablist" aria-label="Animation collections" (keydown)="tabKeydown($event)">
+    @for (tab of tabs; track tab; let index = $index) {
+      <button type="button" role="tab" [id]="'gallery-tab-' + index" [attr.aria-selected]="activeTab() === index"
+        [attr.tabindex]="activeTab() === index ? 0 : -1" [attr.aria-controls]="'gallery-panel-' + index"
+        [disabled]="finishing()" (click)="changeTab(index)">{{ tab }} <span>20</span></button>
+    }
+  </div>
+  <div class="gallery-body">
+  <aside class="controls-panel" aria-labelledby="gallery-controls-title">
+  <h2 id="gallery-controls-title">Animation controls</h2>
+  <button class="secondary pause-control" type="button" [disabled]="finishing()" (click)="togglePlayback()">{{ ended() ? 'Restart animations' : paused() ? 'Resume animations' : 'Pause animations' }}</button>
+  <button class="secondary end-control" type="button" [disabled]="finishing() || ended()" (click)="endAnimation()">End Animation</button>
+  <div class="speed-controls position-row" role="group" aria-label="Total ending duration">
+    <label for="end-animation-duration">Total ending duration <span class="icon-end-value">Icon: stopped after {{ timing.endSettle.value() }} ms</span>
+      <input id="end-animation-duration" type="range" [min]="minEndDuration" [max]="maxDuration" step="1" [disabled]="finishing()"
+        [value]="timing.endSettle.value()" [attr.aria-valuetext]="timing.endSettle.value() + ' milliseconds total ending time'" (input)="setTiming('endSettle', $any($event.target).value)" />
+    </label>
+    <label for="end-animation-duration-value">Milliseconds
+      <input id="end-animation-duration-value" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" [disabled]="finishing()"
+        [value]="timing.endSettle.text()" [attr.aria-invalid]="!!timingError('endSettle')" [attr.aria-describedby]="timingError('endSettle') ? 'end-animation-duration-error' : null"
+        (input)="setTiming('endSettle', $any($event.target).value)" />
+    </label>
+  </div>
+  @if (timingError('endSettle')) { <p id="end-animation-duration-error" class="speed-error" role="alert">{{ timingError('endSettle') }} The last valid duration is still applied.</p> }
+  <p class="playback-status" role="status">{{ finishing() ? 'Finishing animation...' : ended() ? 'Animation ended.' : '' }}</p>
+  <div class="element-settings">
+  @for (group of positionGroups; track group.target) {
+  <details class="element-disclosure" open>
+    <summary>{{ group.label }}</summary>
+  <fieldset class="control-section position-controls" [attr.aria-label]="group.label + ' settings'" [disabled]="finishing() || ended()">
+    @if (activeTab() === 0 || group.target === 'box') {
+    <fieldset class="control-subgroup"><legend>Tilt</legend>
+  <div class="speed-controls position-row" role="group" [attr.aria-label]="group.label + ' tilt duration'">
+    <label [for]="'gallery-tilt-slider-' + group.target">Tilt duration <span class="icon-end-value">Icon: stopped (no rocking)</span>
+      <input [id]="'gallery-tilt-slider-' + group.target" type="range" [min]="minDuration" [max]="maxDuration" step="1"
+        [value]="tilt[group.target].duration()" [attr.aria-valuetext]="tilt[group.target].duration() + ' milliseconds per loop'"
+        (input)="setTiltDuration(group.target, $any($event.target).value)" />
+    </label>
+    <label [for]="'gallery-tilt-text-' + group.target">Milliseconds
+      <input [id]="'gallery-tilt-text-' + group.target" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+        [value]="tilt[group.target].text()" [attr.aria-invalid]="!!tiltDurationError(group.target)"
+        [attr.aria-describedby]="tiltDurationError(group.target) ? 'gallery-tilt-error-' + group.target : null"
+        (input)="setTiltDuration(group.target, $any($event.target).value)" />
+    </label>
+  </div>
+  @if (tiltDurationError(group.target)) { <p [id]="'gallery-tilt-error-' + group.target" class="speed-error" role="alert">{{ tiltDurationError(group.target) }} The last valid tilt duration is still applied.</p> }
+  <div class="speed-controls position-row" role="group" [attr.aria-label]="group.label + ' tilt angle'">
+    <label [for]="'gallery-angle-' + group.target">Tilt angle &plusmn; <span class="icon-end-value">Icon: fixed 350° (−10°), no rocking</span>
+      <input [id]="'gallery-angle-' + group.target" type="range" min="0" max="180" step="1" [value]="tilt[group.target].angle()"
+        [attr.aria-valuetext]="'Minus ' + tilt[group.target].angle() + ' to plus ' + tilt[group.target].angle() + ' degrees'" (input)="setAngle(group.target, $any($event.target).value)" />
+    </label>
+    <label [for]="'gallery-angle-value-' + group.target">Degrees
+      <input [id]="'gallery-angle-value-' + group.target" class="angle-value" type="number" min="0" max="180" step="1" [value]="tilt[group.target].angle()"
+        (input)="setAngle(group.target, $any($event.target).value)" (blur)="$any($event.target).value = tilt[group.target].angle()" />
+    </label>
+  </div>
+
+    </fieldset>
+    }
+    @if (activeTab() === 0 && group.target === 'box') {
+    <fieldset class="control-subgroup"><legend>Orientation</legend>
+    <div class="speed-controls position-row" role="group" aria-label="Box angle">
+      <label for="box-angle">Box angle <span class="icon-end-value">Icon: 350° (−10°)</span>
+        <input id="box-angle" type="range" min="-360" max="360" step="1" [value]="boxAngle()"
+          [attr.aria-valuetext]="boxAngle() + ' degrees clockwise from horizontal'" (input)="setBoxAngle($any($event.target).value)" />
+      </label>
+      <label for="box-angle-value">Degrees
+        <input id="box-angle-value" type="number" min="-360" max="360" step="1" [value]="boxAngleText()"
+          [attr.aria-invalid]="!!boxAngleError()" [attr.aria-describedby]="boxAngleError() ? 'box-angle-error' : null"
+          (input)="setBoxAngle($any($event.target).value)" />
+      </label>
+    </div>
+    @if (boxAngleError()) { <p id="box-angle-error" class="speed-error" role="alert">{{ boxAngleError() }} The last valid box angle is still applied.</p> }
+    </fieldset>
+    }
+    @if (activeTab() === 0) {
+    <fieldset class="control-subgroup"><legend>Position</legend>
+    @for (control of group.controls; track control.key) {
+      <div class="speed-controls position-row">
+        <label [for]="'position-' + control.key">{{ control.label }} <span class="icon-end-value">Icon: 0 px offset</span>
+          <input [id]="'position-' + control.key" type="range" min="-60" max="60" step="1" [value]="positions()[control.key]"
+            [attr.aria-valuetext]="positions()[control.key] + ' pixels'" (input)="setPosition(control.key, $any($event.target).value)" />
+        </label>
+        <label [for]="'position-value-' + control.key">Pixels
+          <input [id]="'position-value-' + control.key" type="number" min="-60" max="60" step="1" [attr.aria-label]="group.label + ' ' + control.label + ' pixels'"
+            [value]="positions()[control.key]" (input)="setPosition(control.key, $any($event.target).value)"
+            (blur)="$any($event.target).value = positions()[control.key]" />
+        </label>
+      </div>
+    }
+    <button class="secondary" type="button" (click)="resetPositions(group.target)">Reset {{ group.label.toLowerCase() }} position</button>
+    </fieldset>
+    }
+    @if (group.target === 'arrow') {
+    <fieldset class="control-subgroup"><legend>Animation</legend>
+    <label class="path-toggle" for="shrink-arrow">
+      <input id="shrink-arrow" type="checkbox" [checked]="shrinkArrow()" (change)="shrinkArrow.set($any($event.target).checked)" />
+      <span>Shrink arrow behind box <span class="icon-end-value">Icon: full size</span></span>
+    </label>
+    <label class="path-toggle" for="show-arrow-path">
+      <input id="show-arrow-path" type="checkbox" [checked]="showPath()" (change)="showPath.set($any($event.target).checked)" />
+      <span>Show arrow path <span class="icon-end-value">Icon: hidden</span></span>
+    </label>
+    @if (activeTab() === 0) {
+    <div class="speed-controls position-row" role="group" aria-label="Arrow direction">
+      <label for="arrow-direction">Direction angle <span class="icon-end-value">Icon: 350° (−10°)</span>
+        <input id="arrow-direction" type="range" min="-360" max="360" step="1" [value]="direction()"
+          [attr.aria-valuetext]="direction() + ' degrees clockwise from right'" (input)="setDirection($any($event.target).value)" />
+      </label>
+      <label for="arrow-direction-value">Degrees
+        <input id="arrow-direction-value" type="number" min="-360" max="360" step="1" [value]="directionText()"
+          [attr.aria-invalid]="!!directionError()" [attr.aria-describedby]="directionError() ? 'arrow-direction-error' : null"
+          (input)="setDirection($any($event.target).value)" />
+      </label>
+    </div>
+    @if (directionError()) { <p id="arrow-direction-error" class="speed-error" role="alert">{{ directionError() }} The last valid direction is still applied.</p> }
+    }
+    @for (key of arrowTimingKeys; track key) {
+      <div class="speed-controls position-row">
+        <label [for]="'timing-' + key">{{ timing[key].label }} <span class="icon-end-value">Icon: stopped (no orbit)</span>
+          <input [id]="'timing-' + key" type="range" [min]="minDuration" [max]="maxDuration" step="1"
+            [value]="timing[key].value()" [attr.aria-valuetext]="timing[key].value() + ' milliseconds per cycle'"
+            (input)="setTiming(key, $any($event.target).value)" />
+        </label>
+        <label [for]="'timing-value-' + key">Milliseconds
+          <input [id]="'timing-value-' + key" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+            [attr.aria-label]="group.label + ' ' + timing[key].label + ' in milliseconds'"
+            [value]="timing[key].text()" [attr.aria-invalid]="!!timingError(key)"
+            [attr.aria-describedby]="timingError(key) ? 'timing-error-' + key : null"
+            (input)="setTiming(key, $any($event.target).value)" />
+        </label>
+      </div>
+      @if (timingError(key)) { <p [id]="'timing-error-' + key" class="speed-error" role="alert">{{ timingError(key) }} The last valid duration is still applied.</p> }
+    }
+    </fieldset>
+    }
+  </fieldset>
+  </details>
+  }
+  </div>
+  </aside>
+  <section class="gallery-suggestions" aria-label="Animation suggestions">
+  <p class="selection" role="status">{{ favorite() }}</p>
+  @for (tab of tabs; track tab; let tabIndex = $index) {
+  <div role="tabpanel" [id]="'gallery-panel-' + tabIndex" [attr.aria-labelledby]="'gallery-tab-' + tabIndex" [hidden]="activeTab() !== tabIndex">
+  @if (activeTab() === tabIndex) {
   <div class="gallery-grid">
-    @for (variant of variants; track variant.motion; let index = $index) {
-      <button class="variant" type="button" [class.selected]="selected() === index"
-        [attr.aria-pressed]="selected() === index" (click)="selected.set(index)">
+    @for (variant of visibleVariants(); track variant.motion; let index = $index) {
+      @let number = activeTab() * 20 + index;
+      <button class="variant" type="button" [class.selected]="selected() === number"
+        [attr.aria-pressed]="selected() === number" (click)="selected.set(number)">
         <span class="stage" aria-hidden="true">
-          <svg [class]="'plane ' + variant.motion" viewBox="0 0 22 22" fill="currentColor" focusable="false">
-            <path d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" />
-          </svg>
+          <span class="angle-preview">
+          <span [class]="'orbit-scene tip-scene level-scene ' + variant.motion" [style.--orbit-path]="variant.orbitPath" [class.docked]="ended()" [class.box-docked]="ended()" [class.arrow-docked]="ended()">
+            <span class="orbit-tilt element-tilt arrow-tilt rear-tilt"><span class="orbit-arrow orbit-back orbit-piece">
+              <svg class="tip-spin orbit-piece" viewBox="0 0 22 22" focusable="false">
+                <path class="orbit-outline" d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" />
+              </svg>
+            </span></span>
+            <span class="orbit-tilt element-tilt box-tilt box-layer"><span class="orbit-box"></span></span>
+            <span class="orbit-tilt element-tilt arrow-tilt front-tilt"><span class="orbit-arrow orbit-front orbit-piece">
+              <svg class="tip-spin orbit-piece" viewBox="0 0 22 22" focusable="false">
+                <path class="orbit-outline" d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" />
+              </svg>
+            </span>
+            @if (showPath()) {
+              <svg class="orbit-path-guide" viewBox="0 0 172 104" focusable="false" aria-hidden="true">
+                <path [attr.d]="variant.pathData" />
+                <path class="orbit-path-rear" [attr.d]="variant.pathData" pathLength="100" stroke-dasharray="0 25 50 25" />
+              </svg>
+            }
+            </span>
+          </span>
         </span>
-        <span class="variant-heading"><span class="number">{{ (index + 1).toString().padStart(2, '0') }}</span><strong>{{ variant.name }}</strong><span class="favorite">{{ selected() === index ? 'Selected' : 'Select' }}</span></span>
+        </span>
+        <span class="variant-heading"><span class="number">{{ (number + 1).toString().padStart(2, '0') }}</span><strong>{{ variant.name }}</strong><span class="favorite">{{ selected() === number ? 'Selected' : 'Select' }}</span></span>
         <span class="detail">{{ variant.detail }}</span>
       </button>
     }
+  </div>
+  }
+  </div>
+  }
+  </section>
   </div>
 </section>
