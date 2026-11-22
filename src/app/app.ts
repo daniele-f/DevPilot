@@ -39,7 +39,7 @@ import { PREVIEW_CONTEXT } from './core/preview-context';
 import { DETAILS_SEPARATOR, errorInfo } from './core/error-info';
 import { Title } from '@angular/platform-browser';
 import { DestroyRef, ElementRef, untracked } from '@angular/core';
-import { CardReferences, CardText } from './ui/card-references';
+import { CardReferences, CardText, MarkdownLabel } from './ui/card-references';
 import { CardReferencePreview } from './ui/card-reference-preview';
 import { BoardCardContent } from './ui/board-card-content';
 import { CardReferenceTransition } from './ui/card-reference-transition';
@@ -48,7 +48,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
 @Component({
   selector: "app-root",
-  imports: [CardText, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
     FormsModule,
     DatePipe,
     TitleCasePipe,
@@ -676,6 +676,11 @@ export class App {
     this.panel.set({ item, status });
     if (item) this.recordStoryOpening(item);
   }
+  clickCard(event: MouseEvent, item: Item): void {
+    if (event.target instanceof Element && event.target.closest('a')) return;
+    this.openItem(item);
+  }
+
   activateCard(event: KeyboardEvent, item: Item): void {
     if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return;
     event.preventDefault();

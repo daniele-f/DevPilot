@@ -5,12 +5,13 @@ import { ProjectToolPermissions } from './project-tool-permissions';
 import { ProjectTextSettings } from './project-text-settings';
 import { SettingsPreferences } from '../core/settings-preferences';
 import { FormsModule } from '@angular/forms';
+import { MarkdownLabel } from './card-references';
 
 export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
 
 @Component({
   selector: 'dp-settings-page',
-  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, FormsModule],
+  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, FormsModule, MarkdownLabel],
   template: `
     <div class="settings-options">
     <div id="settings-project-selector" class="settings-project-selector" [class.is-stuck]="projectSelectorStuck()">
@@ -18,7 +19,7 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
       <select id="settings-project" [ngModel]="project()?.id || ''" [disabled]="busy() || !projects().length"
         (ngModelChange)="chooseProject($event)" aria-labelledby="settings-project-title">
         @if (!project()) { <option value="" disabled>{{projects().length ? 'Select a project' : 'No active projects'}}</option> }
-        @for (entry of projects(); track entry.id) { <option [value]="entry.id">{{entry.name}}</option> }
+        @for (entry of projects(); track entry.id) { <option [value]="entry.id">{{entry.name | markdownLabel}}</option> }
       </select>
     </div>
     <section #appearance id="settings-appearance" class="settings-section" aria-labelledby="appearance-title">

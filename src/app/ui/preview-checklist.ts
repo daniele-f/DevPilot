@@ -46,7 +46,7 @@ import { PreviewPreferences } from '../core/preview-preferences';
                 <input type="checkbox" [checked]="entry.completed" [disabled]="!!loadError()"
                   [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'"
                   (change)="toggle(index, $event)" />
-                <span><dp-card-text [text]="entry.text" /></span>
+                <span class="criterion-text"><dp-card-text [compact]="true" [text]="entry.text" /></span>
               </label>
             } @empty {
               <p>No acceptance criteria on this story yet.</p>
@@ -84,10 +84,10 @@ import { PreviewPreferences } from '../core/preview-preferences';
       cursor: pointer; line-height: 1.5; }
     label + label { margin-top: 8px; }
     label:hover, label:focus-within { background: var(--hover); border-color: var(--accent); }
-    label span { overflow-wrap: anywhere; min-width: 0; }
+    .criterion-text { overflow-wrap: anywhere; min-width: 0; }
     input[type="checkbox"] { flex-shrink: 0; width: 17px; height: 17px; padding: 0; margin: 0; accent-color: var(--accent); }
     input[type="checkbox"].checked-by-codex { accent-color: var(--ai-author); }
-    .completed span { text-decoration: line-through; opacity: .7; }
+    .completed .criterion-text { text-decoration: line-through; opacity: .7; }
     p { line-height: 1.5; overflow-wrap: anywhere; }
   `,
 })

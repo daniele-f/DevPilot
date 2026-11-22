@@ -114,7 +114,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           }
         }</div>
         <div #headerTitle class="card-header-title" [class.card-header-title-visible]="headerTitleVisible()" aria-hidden="true">
-          <div><span>{{draft.title}}</span></div>
+          <div><span><dp-card-text [text]="draft.title" /></span></div>
         </div></div><div class="sheet-header-actions">
         <button
           type="button"

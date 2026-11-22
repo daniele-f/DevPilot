@@ -37,3 +37,7 @@ const markdown = new Marked({ renderer, gfm: true, breaks: true, async: false })
 export function renderNoteMarkdown(body: string): string {
   return markdown.parse(body, { async: false });
 }
+
+export function renderInlineMarkdown(text: string): string {
+  return markdown.parseInline(text, { async: false });
+}
