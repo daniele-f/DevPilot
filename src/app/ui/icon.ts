@@ -11,6 +11,7 @@ const paths: Record<string, string> = {
   paperclip: "m21 11-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8.5-8.5",
   'lane-collapse': "m14 6-6 6 6 6",
   'lane-expand': "m10 6 6 6-6 6",
+  copy: "M9 9h12v12H9zM5 15H3V3h12v2",
   pencil: "m16 3 5 5M4 15 16 3a2.1 2.1 0 0 1 5 5L9 20l-6 1z",
   link: "m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 1 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0",
   refresh:
