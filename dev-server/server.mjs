@@ -315,6 +315,10 @@ export async function startLocalServer({
           else if (method === 'PUT') result = await codex.configure(userId, match[1], await body(request));
           else fail(404, 'Route not found.');
         }
+        else if ((match = path.match(/^\/api\/items\/([^/]+)\/codex\/card-rewrite$/))) {
+          if (!['GET', 'POST'].includes(method)) fail(404, 'Route not found.');
+          result = codex.cardRewrite(userId, match[1], method === 'POST' ? await body(request) : undefined);
+        }
         else if ((match = path.match(/^\/api\/items\/([^/]+)\/brainstorms(?:\/([^/]+))?$/)) && method === 'GET') result = codex.threads(userId, match[1], match[2]);
         else if ((match = path.match(/^\/api\/items\/([^/]+)\/codex(?:\/(reply|stop|start-preview|stop-preview|prepare|merge|manual|managed))?$/))) {
           if (method === 'GET' && !match[2]) result = codex.state(userId, match[1]);
