@@ -1,4 +1,4 @@
-import { CardText } from './card-references';
+import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
 import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { CODEX_RUNS, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
@@ -15,7 +15,7 @@ import { CodexMessageField } from './codex-message-field';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [CardText, ErrorNotice, DatePipe, NoteContent, CodexMessageField],
+  imports: [CardText, MarkdownLabel, ErrorNotice, DatePipe, NoteContent, CodexMessageField],
   template: `
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -59,7 +59,7 @@ import { CodexMessageField } from './codex-message-field';
         @if (thread()?.id !== run()?.brainstorm_thread_id && run()?.brainstorm_thread_id && !run()?.brainstorm_finished) {
           <button type="button" class="text-button" (click)="openThread(run()!.brainstorm_thread_id!, true)">Open brainstorm thread ›</button>
         }
-        @if (active()) { <p class="codex-current-activity">{{activityLabel()}}</p> }
+        @if (active()) { <p class="codex-current-activity"><dp-card-text [compact]="true" [text]="activityLabel()" /></p> }
         @if (loaded() && !configured()) { <p class="muted">Set up local Codex using the project’s <strong>Connect AI</strong> button before starting work.</p> }
         @if (error()) { <dp-error-notice context="Codex action failed." [error]="error()" /> }
         @if (drafts.storageFailed()) {
@@ -128,12 +128,12 @@ import { CodexMessageField } from './codex-message-field';
         @if (canShowReplies() && run()?.status === 'needs_input' && !run()?.brainstorm_finished && !run()?.pending?.length) {
           <section class="codex-request codex-followup">
             <h4>{{attentionHeading()}}</h4>
-            <p class="codex-summary"><dp-card-text [text]="run()?.summary || ''" /></p>
+            <dp-note-content class="codex-summary" [body]="run()?.summary || ''" />
             @if (run()?.attention?.kind === 'question' && run()?.attention?.answer_type === 'multiple_choice' && run()?.attention?.options?.length) {
               <div class="codex-answer-options" role="group" aria-label="Suggested answers">
                 @for (option of run()?.attention?.options || []; track option.label) {
                   <button type="button" class="secondary" (click)="followup = option.value"
-                    [attr.aria-pressed]="followup === option.value" [disabled]="working()">{{option.label}}</button>
+                    [attr.aria-pressed]="followup === option.value" [disabled]="working()"><dp-card-text [text]="option.label" [links]="false" /></button>
                 }
               </div>
               <p class="muted">Choose a suggestion or write your own answer. You can edit it before sending.</p>
@@ -142,6 +142,7 @@ import { CodexMessageField } from './codex-message-field';
               <button type="button" class="primary codex-approve-proposal" (click)="continueAttention('proposal')"
                 [disabled]="!canStart()">{{run()?.attention?.proposal_action === 'start_brainstorm' ? 'Start brainstorming' : 'Approve proposal'}}</button>
             } @else if (run()?.attention?.kind === 'action_required' && run()?.attention?.external_action?.trim()) {
+              <dp-note-content [body]="run()?.attention?.external_action || ''" />
               <button type="button" class="primary" (click)="continueAttention('action_required')"
                 [disabled]="!canStart()">I've done this. Retry</button>
             }
@@ -175,7 +176,7 @@ import { CodexMessageField } from './codex-message-field';
           <section class="codex-request">
             @if (request.kind === 'approval') {
               <h4>Approval needed</h4>
-              <p><dp-card-text [text]="request.params.reason || 'Review this action before allowing Codex to continue.'" /></p>
+              <dp-note-content [body]="request.params.reason || 'Review this action before allowing Codex to continue.'" />
               @if (request.params.command; as command) { <pre>{{command}}</pre> }
               @if (request.params.cwd; as folder) { <p class="muted">Folder: {{folder}}</p> }
               @if (request.params.grantRoot; as root) { <p>Requested write access: {{root}}</p> }
@@ -196,13 +197,13 @@ import { CodexMessageField } from './codex-message-field';
             } @else {
               <h4>Codex needs your input</h4>
               @for (question of request.params.questions || []; track question.id) {
-                <label [for]="'codex-answer-' + answerKey(request, question.id)"><dp-card-text [text]="question.question" /></label>
+                <label [for]="'codex-answer-' + answerKey(request, question.id)"><dp-card-text [compact]="true" [text]="question.question" /></label>
                 <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), answerPurpose(request, question.id))"
-                  [fieldId]="'codex-answer-' + answerKey(request, question.id)" [label]="question.question"
+                  [fieldId]="'codex-answer-' + answerKey(request, question.id)" [label]="question.question | markdownLabel"
                   [text]="answer(request, question.id)" (textChange)="setAnswer(request, question.id, $event)"
                   [disabled]="working()" (confirm)="!working() && canAnswer(request) && respond(request)" />
                 @for (option of question.options || []; track option.label) {
-                  <button type="button" class="text-button" [title]="option.description" (click)="setAnswer(request, question.id, option.label)" [disabled]="working()">{{option.label}}</button>
+                  <button type="button" class="text-button" [title]="option.description | markdownLabel" (click)="setAnswer(request, question.id, option.label)" [disabled]="working()"><dp-card-text [text]="option.label" [links]="false" /></button>
                 }
               }
               <button type="button" class="primary" (click)="respond(request)" [disabled]="working() || !canAnswer(request)">Send reply</button>
@@ -380,9 +381,9 @@ export class CodexRunPanel implements OnChanges {
     catch (e) { if (current()) this.error.set(message(e)); }
     finally { if (current()) this.working.set(false); }
   }
-  async start(message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<boolean> {
+  async start(message?: string | (() => Promise<string>), mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<boolean> {
     if (!this.canStart()) return false;
-    const body = message ?? this.followup;
+    const body = typeof message === 'function' ? '' : message ?? this.followup;
     const draftItem = this.item();
     const purpose = this.followupPurpose();
     const imageDraftKey = this.imageDrafts.key(draftItem.project_id, draftItem.id, `codex:${this.drafts.context(draftItem, purpose)}`);
@@ -391,7 +392,9 @@ export class CodexRunPanel implements OnChanges {
       ? this.drafts.clearOnSuccess(this.item(), body, this.followupPurpose()) : () => {};
     let started = false;
     await this.act(async item => {
-      const run = await this.client!.start(item.id, body, mode, action);
+      const preparedBody = typeof message === 'function' ? await message() : body;
+      if (this.destroyed || this.item().id !== item.id) throw new Error('The selected story changed. Retry from the original story.');
+      const run = await this.client!.start(item.id, preparedBody, mode, action);
       clearDraft();
       if (message === undefined && !this.drafts.get(draftItem, purpose)) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
       return run;

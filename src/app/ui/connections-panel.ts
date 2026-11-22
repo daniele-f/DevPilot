@@ -1,4 +1,5 @@
 import { ErrorNotice } from './error-notice';
+import { CardText } from './card-references';
 import {
   Component,
   OnInit,
@@ -23,7 +24,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
 
 @Component({
   selector: "dp-connections",
-  imports: [ErrorNotice, DatePipe, A11yModule, Icon, CodexConnectionSetup],
+  imports: [CardText, ErrorNotice, DatePipe, A11yModule, Icon, CodexConnectionSetup],
   template: `
     @if (!inline()) {
     <div class="sheet-backdrop" (click)="!busy() && closed.emit()"></div>
@@ -37,7 +38,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
       [attr.aria-labelledby]="inline() ? null : 'connections-heading'"
       [cdkTrapFocus]="!inline()"
       [cdkTrapFocusAutoCapture]="!inline()"
-      (keydown.escape)="!inline() && !busy() && closed.emit()"
+      (keydown.escape)="dismiss($event)"
     >
       @if (!inline()) {
       <header class="sheet-header">
@@ -60,7 +61,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
           <h2>Bring Codex into the loop.</h2>
           }
           <p>
-            Give Codex access to <strong>{{ project().name }}</strong
+            Give Codex access to <strong><dp-card-text [text]="project().name" [links]="false" /></strong
             >. Choose this project when you authorize the connection.
           </p>
           <span class="connection-local-label"
@@ -84,7 +85,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
               </li>
               <li>
                 Save the server and click <strong>Authenticate</strong>.
-                In the browser, sign in, select <strong>{{ project().name }}</strong>,
+                In the browser, sign in, select <strong><dp-card-text [text]="project().name" [links]="false" /></strong>,
                 choose read-only or edit access, and authorize the connection.
               </li>
             </ol>
@@ -125,7 +126,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
           @for (connection of connections(); track connection.id) {
             <article class="connection-row">
               <div>
-                <strong>{{ connection.name }}</strong
+                <strong><dp-card-text [text]="connection.name" [links]="false" /></strong
                 ><span
                   >{{
                     connection.permission === "edit"
@@ -320,6 +321,13 @@ import { CodexConnectionSetup } from './codex-connection-setup';
   ],
 })
 export class ConnectionsPanel implements OnInit, OnChanges {
+  dismiss(event: Event): void {
+    if (this.inline()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!this.busy()) this.closed.emit();
+  }
+
   readonly inline = input(false);
   readonly project = input.required<Project>();
   readonly refreshVersion = input(0);

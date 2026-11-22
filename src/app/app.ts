@@ -40,7 +40,7 @@ import { PREVIEW_CONTEXT } from './core/preview-context';
 import { DETAILS_SEPARATOR, errorInfo } from './core/error-info';
 import { Title } from '@angular/platform-browser';
 import { DestroyRef, ElementRef, untracked } from '@angular/core';
-import { CardReferences, CardText } from './ui/card-references';
+import { CardReferences, CardText, MarkdownLabel } from './ui/card-references';
 import { CardReferencePreview } from './ui/card-reference-preview';
 import { BoardCardContent } from './ui/board-card-content';
 import { CardReferenceTransition } from './ui/card-reference-transition';
@@ -49,7 +49,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
 @Component({
   selector: "app-root",
-  imports: [CardText, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
     FormsModule,
     DatePipe,
     TitleCasePipe,
@@ -102,8 +102,11 @@ export class App {
     if (event.defaultPrevented || event.isComposing || event.repeat) return;
     if (event.key === 'Escape') {
       if (this.accountMenuOpen()) { event.preventDefault(); this.closeAccountMenu(); return; }
-      if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
-      else if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
+      if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
+      else if (this.projectForm()) { event.preventDefault(); if (!this.store.busy()) this.projectForm.set(null); }
+      else if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
+      else if (this.panel()) { this.itemPanel()?.onEscape(event); }
+      else if (this.connectionProject()) { this.connectionsPanel()?.dismiss(event); }
       else if (this.mobileNav() && !this.panel() && !this.projectForm() && !this.connectionProject()) {
         event.preventDefault(); this.mobileNav.set(false);
       }
@@ -131,6 +134,7 @@ export class App {
   }
   private readonly codex = inject(CODEX_RUNS, { optional: true });
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
+  private readonly connectionsPanel = viewChild(ConnectionsPanel);
   readonly previewChecklistSidePanelOpen = computed(() =>
     this.activityOpen() || (!!this.panel() && !this.itemPanel()?.fullscreen()));
   private readonly settingsPage = viewChild(SettingsPage);
@@ -687,6 +691,11 @@ export class App {
     this.panel.set({ item, status });
     if (item) this.recordStoryOpening(item);
   }
+  clickCard(event: MouseEvent, item: Item): void {
+    if (event.target instanceof Element && event.target.closest('a')) return;
+    this.openItem(item);
+  }
+
   activateCard(event: KeyboardEvent, item: Item): void {
     if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return;
     event.preventDefault();
