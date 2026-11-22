@@ -4,10 +4,12 @@ import { CODEX_RUNS, ForkOptions } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { message } from '../core/store';
 import { ErrorNotice } from './error-notice';
+import { MarkdownField } from './markdown-field';
+import { RichMarkdownEditor } from './rich-markdown-editor';
 
 @Component({
   selector: 'dp-fork-story-dialog',
-  imports: [FormsModule, ErrorNotice],
+  imports: [FormsModule, ErrorNotice, MarkdownField, RichMarkdownEditor],
   template: `
     <dialog #dialog aria-labelledby="fork-title" (cancel)="cancel($event)" (close)="cancelled.emit()">
       <form (ngSubmit)="submit()" aria-labelledby="fork-title" ngNativeValidate>
@@ -16,7 +18,9 @@ import { ErrorNotice } from './error-notice';
         <label for="fork-name">Title (required)</label>
         <input id="fork-name" name="title" [(ngModel)]="title" required maxlength="200" autofocus [disabled]="busy() || loading() || !options()" />
         <label for="fork-description">Description</label>
-        <textarea id="fork-description" name="description" [(ngModel)]="description" maxlength="20000" rows="5" [disabled]="busy() || loading() || !options()"></textarea>
+        <dp-markdown-field label="Description">
+          <textarea dpRichMarkdown [richMarkdownKey]="'fork:' + source().id" id="fork-description" name="description" [(ngModel)]="description" maxlength="20000" rows="5" [disabled]="busy() || loading() || !options()"></textarea>
+        </dp-markdown-field>
         @if (loading()) { <p class="muted" role="status">Checking starting code…</p> }
         @if (options()?.ask) {
           <fieldset [disabled]="busy() || loading()">

@@ -49,6 +49,12 @@ Files: `src/app/core/models.ts`, `src/app/core/codex-runs.ts`, `src/app/ui/item-
 
 ## Execution ledger
 
+### Follow-up: linked source in the fork description
+
+The supplied screenshot confirmed the fork dialog used a plain textarea. Reuse `MarkdownField` and `RichMarkdownEditor` from the story editor so source-card references render as hyperlinks while the description stays editable and continues saving Markdown through the existing model. Keep the fork defaults, snapshot selection and backend unchanged. Verify with the production build and static diff checks; interaction and visual acceptance remain user-owned.
+
+Verification: production build and production-separation check passed with the existing bundle-size warning; `git diff --check` passed. Focused code review found no important gaps. No browsers or frontend test suites were run.
+
 ### Approved follow-up: clearer defaults and conditional code choice
 
 The latest user note supersedes the original always-visible snapshot question.
