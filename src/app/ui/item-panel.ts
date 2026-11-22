@@ -269,7 +269,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes & activity. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
               <div class="acceptance-row">
-                <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="editingCriteria() || rewriteBlocked()" />
+                <input type="checkbox" [name]="'criterionChecked'+i" [ngModel]="entry.completed" (ngModelChange)="checkCriterion(i, $event)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="editingCriteria() || rewriteBlocked() || fieldImagesPending()" />
                 <div class="criterion-editor">
                   @if (editingCriteria()) {
                   <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
@@ -1528,13 +1528,14 @@ export class ItemPanel implements OnInit, OnChanges {
   criteriaUploading(): boolean {
     return !this.criteriaDraftReady || !!this.criteriaDraftConflict() || this.imageFields().some(field => field.draftKey().startsWith('criterion:') && (!field.draftReady() || !!field.pendingRestore() || field.reading() || field.uploading()));
   }
-  checkCriterion(index: number): void {
-    if (this.editingCriteria() || this.rewriteBlocked()) return;
+  async checkCriterion(index: number, completed: boolean): Promise<void> {
+    if (this.editingCriteria() || this.rewriteBlocked() || this.fieldImagesPending()) return;
     const entry = this.draft.acceptance_criteria?.[index];
     if (!entry) return;
+    entry.completed = completed;
     if (entry.completed) entry.checked_by = "user";
     else delete entry.checked_by;
-    void this.saveFields(['acceptance_criteria']);
+    await this.saveFields(['acceptance_criteria']);
   }
   removeCriterion(index: number): void {
     if (!this.editingCriteria() || this.rewriteBlocked() || this.criteriaUploading()) return;
