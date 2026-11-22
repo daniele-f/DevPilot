@@ -7,7 +7,9 @@ import { referenceHref, referenceParts } from './card-reference-text';
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { MARKDOWN_RICH_MODE } from './markdown-mode';
 import { richMarkdownExtensions } from './rich-markdown';
+import { markdownLinkTooltip } from './markdown-link-tooltip';
 import { editorReferenceAtPoint } from './editor-reference-probe';
+import { pasteMarkdown } from './rich-markdown-paste';
 
 let nextEditorId = 0;
 
@@ -220,6 +222,12 @@ export class RichMarkdownEditor {
             decorations(state) {
               const decorations: Decoration[] = [];
               state.doc.descendants((node, position, parent) => {
+                const link = node.marks.find(mark => mark.type.name === 'link');
+                if (node.isText && link) {
+                  decorations.push(Decoration.inline(position, position + node.nodeSize, {
+                    title: markdownLinkTooltip(String(link.attrs['href'] ?? ''), link.attrs['title']),
+                  }));
+                }
                 if (!node.isText || parent?.type.spec.code || node.marks.some(mark => mark.type.name === 'code' || mark.type.name === 'link')) return;
                 let offset = 0;
                 for (const part of referenceParts(node.text ?? '', adapter.references.numbers())) {
@@ -295,7 +303,7 @@ export class RichMarkdownEditor {
           if (text) {
             if (thisEditor.isActive('codeBlock') || thisEditor.isActive('code')) {
               thisEditor.view.dispatch(thisEditor.state.tr.insertText(text));
-            } else thisEditor.commands.insertContent(text, { contentType: 'markdown' });
+            } else pasteMarkdown(thisEditor, text);
           }
           return true;
         },
