@@ -23,9 +23,9 @@ export function checklistUpdate(value, current) {
       ?? (current[index] && !value.some(candidate => candidate?.text?.trim() === current[index].text) ? current[index] : undefined);
     const alreadyChecked = previous?.completed;
     if (entry.completed && !alreadyChecked && !proof) throw new Error('Newly checked criteria need verification evidence.');
-    if (entry.completed && proof) evidence.push(`${label}: ${proof}`);
+    if (entry.completed && proof) evidence.push(`- ${label}: ${proof}`.replace(/\r?\n/g, '\n  '));
     const checked_by = entry.completed ? (alreadyChecked ? previous.checked_by : 'codex') : undefined;
     return { text: label, completed: entry.completed, ...(checked_by ? { checked_by } : {}) };
   });
-  return { criteria, evidence: evidence.join('\n') };
+  return { criteria, evidence: evidence.join('\n\n') };
 }

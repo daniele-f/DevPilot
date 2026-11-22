@@ -878,6 +878,39 @@ describe("workspace session lifecycle", () => {
     await fixture.whenStable();
     expect(saved).toMatchObject({ status: "testing", next_actor: "codex", next_action: "Try it", acceptance_criteria: [{ text: "Mobile works", completed: true }] });
   });
+  it("saves explicit checklist states and prevents changes when persistence is blocked", async () => {
+    const original: Item = { ...item, acceptance_criteria: [
+      { text: 'First result', completed: false },
+      { text: 'Other result', completed: true, checked_by: 'codex' },
+    ] };
+    const saved: ItemDraft[] = [];
+    const { fixture, app } = await setup({ items: async () => [original], saveItem: async (_project, draft) => {
+      saved.push(draft);
+      return { ...original, ...draft };
+    } });
+    await app.store.load('u1');
+    app.openItem(original);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const pending = vi.spyOn(panel, 'fieldImagesPending').mockReturnValue(true);
+    await panel.checkCriterion(0, true);
+    expect(panel.draft.acceptance_criteria![0].completed).toBe(false);
+    expect(saved).toHaveLength(0);
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('[name="criterionChecked0"]') as HTMLInputElement).disabled).toBe(true);
+    pending.mockReturnValue(false);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[name="criterionChecked0"]') as HTMLInputElement).click();
+    await fixture.whenStable();
+    expect(saved[0].acceptance_criteria).toEqual([
+      { text: 'First result', completed: true, checked_by: 'user' }, original.acceptance_criteria![1],
+    ]);
+    (fixture.nativeElement.querySelector('[name="criterionChecked0"]') as HTMLInputElement).click();
+    await fixture.whenStable();
+    expect(saved[1].acceptance_criteria).toEqual(original.acceptance_criteria);
+    expect(original.acceptance_criteria![0].completed).toBe(false);
+    pending.mockRestore();
+  });
   it("collapses and expands the sidebar while keeping named project shortcuts", async () => {
     const { fixture } = await setup();
     const toggle = fixture.nativeElement.querySelector(".sidebar-toggle") as HTMLButtonElement;
@@ -1148,6 +1181,37 @@ describe("workspace session lifecycle", () => {
     await fixture.whenStable();
     expect(start).toHaveBeenCalledWith(item.id, 'I approve the proposal in your last message. Continue with the agreed next step.');
     expect(fixture.nativeElement.querySelector('.codex-followup')).toBeNull();
+  });
+  it("sends the message after an asynchronous image upload on the first request", async () => {
+    const run: CodexRun = { id: 'run1', status: 'review', cwd: 'C:/project', thread_id: 'thread1', summary: '', pending: [] };
+    const start = vi.fn(async () => ({ ...run, status: 'running' as const }));
+    const client: CodexClient = {
+      config: async () => ({ cwd: 'C:/project' }), configure: async () => ({ cwd: 'C:/project' }),
+      state: async () => run, start, reply: async () => run, stop: async () => run,
+    };
+    const uploaded = { id: 'image1', name: 'example.png', url: '/api/images/example.png', mime_type: 'image/png', size: 5 };
+    let finishUpload!: (images: typeof uploaded[]) => void;
+    const uploadCardImages = vi.fn(() => new Promise<typeof uploaded[]>(resolve => { finishUpload = resolve; }));
+    const { fixture, app } = await setup({ uploadCardImages }, client);
+    app.openItem(item);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    panel.noteBody = 'Please inspect this';
+    panel.noteImagePreviews.set([{ upload: { name: 'example.png', mime_type: 'image/png', data_base64: 'aGVsbG8=' }, url: 'data:image/png;base64,aGVsbG8=', size: 5 }]);
+    fixture.detectChanges();
+    const sending = panel.requestWork();
+    // A real upload yields to rendering, propagating the temporary blocked input.
+    fixture.detectChanges();
+    expect(panel.codexPanel()?.blocked()).toBe(true);
+    expect(panel.codexPanel()?.working()).toBe(true);
+    await panel.requestWork();
+    expect(uploadCardImages).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    finishUpload([uploaded]);
+    await sending;
+    expect(start).toHaveBeenCalledExactlyOnceWith(item.id, 'Please inspect this\n\n![example.png](/api/images/example.png)', undefined, undefined);
+    expect(panel.noteBody).toBe('');
+    expect(panel.noteImagePreviews()).toEqual([]);
   });
   it("uses the shared composer for work, retains failed requests, and keeps normal notes separate", async () => {
     const run: CodexRun = { id: "run1", status: "review", cwd: "C:/project", thread_id: "thread1", summary: "", pending: [] };

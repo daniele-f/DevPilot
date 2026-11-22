@@ -9,12 +9,14 @@ import { CardText } from './card-references';
   selector: 'dp-activity-tooltip',
   imports: [OverlayModule, CardText],
   template: `
-    <div cdkOverlayOrigin #origin="cdkOverlayOrigin" tabindex="0"
+    @if (hasDetails()) {
+    <button type="button" class="tooltip-trigger" cdkOverlayOrigin #origin="cdkOverlayOrigin"
+      aria-label="Show activity details"
       [attr.aria-describedby]="open() ? tooltipId() : null"
       (mouseenter)="pointerEnter()" (mouseleave)="pointerLeave()"
       (focus)="show()" (blur)="scheduleClose()">
-      <ng-content />
-    </div>
+      ?
+    </button>
     <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin"
       [cdkConnectedOverlayOpen]="open()" [cdkConnectedOverlayPositions]="positions"
       [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="12"
@@ -40,10 +42,17 @@ import { CardText } from './card-references';
         }
       </div>
     </ng-template>
+    }
   `,
   styles: [`
-    :host { display: block; }
-    [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+    :host { display: inline; }
+    .tooltip-trigger {
+      padding: 0; margin-inline-start: 4px; border: 0; background: transparent;
+      color: var(--accent); font: inherit; font-weight: 600; cursor: help;
+      text-decoration: none; text-underline-offset: 3px;
+    }
+    .tooltip-trigger:hover { text-decoration: underline dotted; }
+    .tooltip-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
     .activity-tooltip {
       box-sizing: border-box; width: min(480px, calc(100vw - 24px));
       max-height: min(420px, calc(100dvh - 24px));
@@ -77,6 +86,13 @@ import { CardText } from './card-references';
 })
 export class ActivityTooltip {
   readonly activity = input.required<Activity>();
+  readonly hasDetails = computed(() => {
+    const event = this.activity();
+    if (event.kind === 'preview') return event.field === 'failed';
+    if (event.kind === 'created') return false;
+    if (event.kind === 'note_deleted' || event.kind === 'note_edited') return true;
+    return !['next_actor', 'status', 'archived_at', 'type'].includes(event.field ?? '');
+  });
   readonly details = computed(() => activityDetails(this.activity()));
   readonly tooltipId = input.required<string>();
   readonly open = signal(false);
