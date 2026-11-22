@@ -316,7 +316,11 @@ export async function startLocalServer({
           else fail(404, 'Route not found.');
         }
         else if ((match = path.match(/^\/api\/items\/([^/]+)\/brainstorms(?:\/([^/]+))?$/)) && method === 'GET') result = codex.threads(userId, match[1], match[2]);
-        else if ((match = path.match(/^\/api\/items\/([^/]+)\/fork$/)) && method === 'POST') result = codex.fork(userId, match[1], await body(request));
+        else if ((match = path.match(/^\/api\/items\/([^/]+)\/fork$/))) {
+          if (method === 'GET') result = codex.forkOptions(userId, match[1]);
+          else if (method === 'POST') result = codex.fork(userId, match[1], await body(request));
+          else fail(404, 'Route not found.');
+        }
         else if ((match = path.match(/^\/api\/items\/([^/]+)\/codex(?:\/(reply|stop|start-preview|stop-preview|prepare|merge|manual|managed|destination))?$/))) {
           if (method === 'GET' && !match[2]) result = codex.state(userId, match[1]);
           else if (method === 'POST' && !match[2]) result = await codex.start(userId, match[1], await body(request));

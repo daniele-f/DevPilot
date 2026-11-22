@@ -16,6 +16,30 @@ function fixture(t) {
   return { root, git, service, create: id => service.create(root, id, 'project') };
 }
 
+test('fork options compare progress with branch creation and ask only for committed progress plus dirty work', t => {
+  const { service, create, git } = fixture(t), source = create('options');
+  const run = (...args) => execFileSync('git', args, { cwd: source.path, encoding: 'utf8', windowsHide: true }).trim();
+  assert.equal(source.creation_head, run('rev-parse', 'HEAD'));
+  const options = () => service.forkOptions(source);
+  assert.equal(options().has_commits, false); assert.equal(options().ask, false);
+  writeFileSync(join(source.path, 'app.txt'), 'unfinished');
+  assert.equal(options().has_uncommitted, true); assert.equal(options().include_uncommitted, true); assert.equal(options().ask, false);
+  run('add', '.'); run('commit', '-m', 'progress');
+  assert.equal(options().has_commits, true); assert.equal(options().has_uncommitted, false);
+  assert.equal(options().ask, false); assert.equal(options().include_uncommitted, false);
+  writeFileSync(join(source.path, 'untracked.txt'), 'new work');
+  assert.equal(options().ask, true); assert.equal(options().include_uncommitted, true);
+  const inherited = service.fork(source, 'inherited', 'project', true);
+  assert.equal(service.forkOptions(inherited).has_commits, false);
+  assert.equal(service.forkOptions(inherited).ask, false);
+  const legacy = { ...source, creation_head: null };
+  assert.equal(service.forkOptions(legacy).creation_head, source.creation_head);
+  git('commit', '--allow-empty', '-m', 'project advanced');
+  assert.equal(service.forkOptions(legacy).creation_head, source.creation_head);
+  run('reflog', 'expire', '--expire=all', source.branch);
+  assert.equal(service.forkOptions(legacy).ask, true, 'missing legacy baseline defaults to offering a choice');
+});
+
 test('forks choose committed or current code and preserve source HEAD, index and files', t => {
   const { service, create } = fixture(t), source = create('source');
   const run = (...args) => execFileSync('git', args, { cwd: source.path, encoding: 'utf8', windowsHide: true }).trim();

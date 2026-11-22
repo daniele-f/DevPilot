@@ -41,14 +41,44 @@ test('fork creates fresh story records, resets criteria and persists source rela
   assert.equal(workspace.item(source.id, 'owner').title, source.title);
 });
 
-test('fork validates explicit snapshot choice, ownership, worktree and active writers without creating cards', t => {
+test('fork validates snapshot choice types, ownership, worktree and active writers without creating cards', t => {
   const { runs, source, db } = setup(t);
-  assert.throws(() => runs.fork('owner', source.id, {}), /choose|choice/i);
+  assert.throws(() => runs.fork('owner', source.id, { include_uncommitted: 'yes' }), /choose|choice/i);
   assert.throws(() => runs.fork('other', source.id, { include_uncommitted: false }), /not found/i);
   runs.live.set('active', { itemId: source.id });
   assert.throws(() => runs.fork('owner', source.id, { include_uncommitted: true }), /stop/i);
   runs.live.clear();
   assert.equal(db.prepare('select count(*) n from items').get().n, 1);
+});
+
+test('fork defaults and automatic snapshots follow progress since branch creation', t => {
+  const { runs, source, card, db } = setup(t);
+  const run = (...args) => execFileSync('git', args, { cwd: card.path, encoding: 'utf8', windowsHide: true }).trim();
+  const options = () => runs.forkOptions('owner', source.id);
+  assert.equal(options().title, 'Fork of: Source');
+  assert.equal(options().description, `This is a fork of #${source.card_number}\n\nDescription`);
+  assert.equal(db.prepare('select creation_head from codex_worktrees where item_id=?').get(source.id).creation_head, run('rev-parse', 'HEAD'));
+  writeFileSync(join(card.path, 'unfinished.txt'), 'unfinished');
+  assert.equal(options().ask, false); assert.equal(options().include_uncommitted, true);
+  const initialFork = runs.fork('owner', source.id, { include_uncommitted: false });
+  assert.equal(initialFork.title, 'Fork of: Source'); assert.equal(initialFork.description, options().description);
+  assert.equal(readFileSync(join(runs.worktree('owner', initialFork.id).path, 'unfinished.txt'), 'utf8'), 'unfinished');
+  run('add', '.'); run('commit', '-m', 'committed progress');
+  const clean = options();
+  assert.equal(clean.has_commits, true); assert.equal(clean.ask, false); assert.equal(clean.include_uncommitted, false);
+  const cleanFork = runs.fork('owner', source.id, {});
+  assert.equal(readFileSync(join(runs.worktree('owner', cleanFork.id).path, 'unfinished.txt'), 'utf8'), 'unfinished');
+  writeFileSync(join(card.path, 'unfinished.txt'), 'new edits');
+  assert.equal(options().ask, true); assert.equal(options().include_uncommitted, true);
+  assert.throws(() => runs.fork('owner', source.id, { expected_head: clean.source_head, expected_has_uncommitted: clean.has_uncommitted }), /changed|reload/i);
+  const included = runs.fork('owner', source.id, {}), excluded = runs.fork('owner', source.id, { include_uncommitted: false });
+  assert.equal(readFileSync(join(runs.worktree('owner', included.id).path, 'unfinished.txt'), 'utf8'), 'new edits');
+  assert.equal(readFileSync(join(runs.worktree('owner', excluded.id).path, 'unfinished.txt'), 'utf8'), 'unfinished');
+  assert.equal(readFileSync(join(card.path, 'unfinished.txt'), 'utf8'), 'new edits');
+  db.prepare('update codex_worktrees set creation_head=null where item_id=?').run(source.id);
+  const recovered = options();
+  assert.equal(recovered.has_commits, true);
+  assert.ok(db.prepare('select creation_head from codex_worktrees where item_id=?').get(source.id).creation_head);
 });
 
 test('fork owns copied content images independently of source cards and notes', t => {
@@ -117,6 +147,7 @@ test('HTTP fork endpoint requires a session and returns a persisted independent 
     return { status: response.status, body: await response.json() };
   };
   assert.equal((await api('/items/unknown/fork', 'POST', { include_uncommitted: false })).status, 401);
+  assert.equal((await api('/items/unknown/fork')).status, 401);
   await api('/auth/login', 'POST', { username: 'dev', password: 'dev' });
   const project = (await api('/projects', 'POST', { name: 'Fork API' })).body;
   const source = (await api(`/projects/${project.id}/items`, 'POST', { title: 'Source', description: '', type: 'task', priority: 'medium', status: 'todo' })).body;
@@ -131,7 +162,13 @@ test('HTTP fork endpoint requires a session and returns a persisted independent 
     const workspace = new Workspace(db), owner = db.prepare('select owner_id from projects where id=?').get(project.id).owner_id;
     new CodexRuns(db, workspace, ['unused']).ensureWorktree(owner, source, repo);
   } finally { db.close(); }
-  const result = await api(`/items/${source.id}/fork`, 'POST', { include_uncommitted: true, title: 'API fork' });
+  const options = await api(`/items/${source.id}/fork`);
+  assert.equal(options.status, 200);
+  assert.equal(options.body.title, 'Fork of: Source');
+  assert.equal(options.body.description, `This is a fork of #${source.card_number}\n\n`);
+  assert.equal(options.body.ask, false);
+  const result = await api(`/items/${source.id}/fork`, 'POST', { include_uncommitted: true, title: 'API fork', expected_head: options.body.source_head,
+    expected_has_uncommitted: options.body.has_uncommitted });
   assert.equal(result.status, 200, JSON.stringify(result.body));
   assert.equal(result.body.forked_from_id, source.id);
   assert.equal(result.body.title, 'API fork');

@@ -21,6 +21,18 @@ export function git(cwd, ...args) {
 }
 
 export class CardWorktrees {
+  forkOptions(source) {
+    this.validate(source);
+    const source_head = git(source.path, 'rev-parse', 'HEAD');
+    // Older worktrees predate creation_head. Use the branch's creation record,
+    // never a merge-base that can move when its parent branch advances.
+    const creation_head = source.creation_head || git(source.path, 'reflog', 'show', '--format=%H',
+      '--grep-reflog=^branch: Created from ', `refs/heads/${source.branch}`).split('\n').filter(Boolean).at(-1) || null;
+    const has_commits = !creation_head || Number(git(source.path, 'rev-list', '--count', `${creation_head}..${source_head}`)) > 0;
+    const has_uncommitted = !!git(source.path, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal');
+    return { creation_head, source_head, has_commits, has_uncommitted,
+      ask: has_commits && has_uncommitted, include_uncommitted: has_uncommitted };
+  }
   conflicts(card) {
     return git(card.path, 'diff', '--name-only', '--diff-filter=U', '-z').split('\0').filter(Boolean);
   }
@@ -138,7 +150,7 @@ export class CardWorktrees {
       if (git(root, 'for-each-ref', '--format=%(refname)', `refs/heads/${branch}`)) git(root, 'branch', '-D', branch);
       throw error;
     }
-    return { root, path: realpathSync(path), branch, target_branch, merge_mode: 'managed', status: 'working', review_head: null, review_base: null };
+    return { root, path: realpathSync(path), branch, target_branch, creation_head: git(path, 'rev-parse', 'HEAD'), merge_mode: 'managed', status: 'working', review_head: null, review_base: null };
   }
   validate(card) {
     if (git(card.path, 'symbolic-ref', '--quiet', '--short', 'HEAD') !== card.branch)

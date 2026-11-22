@@ -49,6 +49,19 @@ Files: `src/app/core/models.ts`, `src/app/core/codex-runs.ts`, `src/app/ui/item-
 
 ## Execution ledger
 
+### Approved follow-up: clearer defaults and conditional code choice
+
+The latest user note supersedes the original always-visible snapshot question.
+
+- [x] Persist each new branch's creation commit in `codex_worktrees.creation_head`; recover legacy creation commits from the branch-creation reflog. If that record is unavailable, conservatively treat progress as present rather than silently exclude work.
+- [x] Add backend fork-options coverage for no commits, clean committed progress, and dirty committed progress; verify inherited commits do not count and later project-branch movement does not change the baseline.
+- [x] Add `GET /api/items/:id/fork` for defaults and current choice requirements. POST recalculates state, includes dirty work automatically before any branch commits, uses HEAD for clean branches, and defaults to Include when a choice exists. Reject stale dialog state so a previously hidden choice cannot silently exclude new work.
+- [x] Suggest `Fork of: <previous title>` and `This is a fork of #<ID>\n\n<old description>`, retaining editability and existing size validation.
+- [x] Load options in the dialog with loading/retry states; show the user's exact question and Include/Exclude wording only for committed progress plus dirty files, with Include selected.
+- [x] Run affected backend tests, production build and static diff checking; leave browser and frontend suites to the user.
+
+Follow-up verification: 69/69 affected backend checks passed in the sequential run outside the sandbox, including automatic snapshot selection, creation-baseline recovery, stale-dialog rejection, and existing merge/preview safeguards. Production build and separation verification passed with the bundle-size warning. Independent review found no important gaps. Frontend interaction and visual acceptance remain with the user.
+
 - Initial scope reconciled against every supplied brainstorm message; the final proposal is approved.
 - Task 1: implemented; 11 worktree tests passed. A further regression caught staged files matching .gitignore; fixed by preserving explicit staged paths, then verified the regression passes.
 - Task 2: implemented; five fork tests pass, covering persistence, validation, destination reset, source deletion, rollback and authenticated HTTP routing. Preview guard also blocks the new mutation.

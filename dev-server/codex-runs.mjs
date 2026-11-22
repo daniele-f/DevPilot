@@ -159,13 +159,28 @@ export class CodexRuns {
       .run(card.status, card.merge_mode, card.review_head, card.review_base, card.target_path ?? null, card.target_branch, card.target_item_id ?? null, itemId);
     return card;
   }
+  forkOptions(userId, sourceId) {
+    const source = this.workspace.item(sourceId, userId);
+    const card = this.worktree(userId, sourceId);
+    if (!card) fail(409, 'The source story needs an existing branch and worktree before it can be forked.');
+    const options = this.worktrees.forkOptions(card);
+    if (!card.creation_head && options.creation_head) {
+      this.db.prepare('update codex_worktrees set creation_head=? where item_id=? and creation_head is null').run(options.creation_head, sourceId);
+    }
+    return { ...options, title: `Fork of: ${source.title}`, description: `This is a fork of #${source.card_number}\n\n${source.description}` };
+  }
   fork(userId, sourceId, value) {
     if (this.closing) fail(409, 'DevPilot is shutting down.');
     const source = this.workspace.item(sourceId, userId);
-    if (typeof value.include_uncommitted !== 'boolean') fail(400, 'Choose committed code only or include uncommitted edits.');
+    if (value.include_uncommitted !== undefined && typeof value.include_uncommitted !== 'boolean') fail(400, 'Choose Include changes or Exclude changes.');
     if ([...this.live.values()].some(run => run.itemId === sourceId)) fail(409, 'Stop the source story run before forking.');
     const sourceCard = this.worktree(userId, sourceId);
     if (!sourceCard) fail(409, 'The source story needs an existing branch and worktree before it can be forked.');
+    const options = this.forkOptions(userId, sourceId);
+    if ((value.expected_head !== undefined && value.expected_head !== options.source_head)
+      || (value.expected_has_uncommitted !== undefined && value.expected_has_uncommitted !== options.has_uncommitted))
+      fail(409, 'The source code changed. Reload the starting-code options before forking.');
+    const includeUncommitted = options.ask ? value.include_uncommitted ?? true : options.include_uncommitted;
     let card;
     try {
       return this.workspace.asActor('user', () => {
@@ -182,16 +197,16 @@ export class CodexRuns {
             return prefix + images.get(id);
           });
         const item = this.workspace.writeItem(userId, source.project_id, {
-          title: value.title ?? source.title, description: copyContent(value.description ?? source.description),
+          title: value.title ?? options.title, description: copyContent(value.description ?? options.description),
           type: source.type, priority: source.priority, status: 'todo', next_actor: 'user',
           acceptance_criteria: source.acceptance_criteria.map(entry => ({ text: copyContent(entry.text), completed: false })),
         });
         for (const id of images.values()) this.db.prepare('update card_images set item_id=? where id=?').run(item.id, id);
-        card = this.worktrees.fork(sourceCard, item.id, source.project_id, value.include_uncommitted);
+        card = this.worktrees.fork(sourceCard, item.id, source.project_id, includeUncommitted);
         const projectBranch = sourceCard.project_target_branch || sourceCard.target_branch;
         this.db.prepare('update items set forked_from_id=?,forked_from_number=? where id=?').run(source.id, source.card_number, item.id);
-        this.db.prepare('insert into codex_worktrees(item_id,project_id,root,path,branch,target_branch,project_target_branch) values(?,?,?,?,?,?,?)')
-          .run(item.id, source.project_id, card.root, card.path, card.branch, projectBranch, projectBranch);
+        this.db.prepare('insert into codex_worktrees(item_id,project_id,root,path,branch,target_branch,project_target_branch,creation_head) values(?,?,?,?,?,?,?,?)')
+          .run(item.id, source.project_id, card.root, card.path, card.branch, projectBranch, projectBranch, card.creation_head);
         return this.workspace.item(item.id, userId);
       }, userId);
     } catch (error) {
@@ -207,8 +222,8 @@ export class CodexRuns {
       return this.saveWorktree(item.id, { ...previous, status: 'working', review_head: null, review_base: null });
     }
     const card = this.worktrees.create(root, item.id, item.project_id);
-    this.db.prepare('insert into codex_worktrees(item_id,project_id,root,path,branch,target_branch) values(?,?,?,?,?,?)')
-      .run(item.id, item.project_id, card.root, card.path, card.branch, card.target_branch);
+    this.db.prepare('insert into codex_worktrees(item_id,project_id,root,path,branch,target_branch,creation_head) values(?,?,?,?,?,?,?)')
+      .run(item.id, item.project_id, card.root, card.path, card.branch, card.target_branch, card.creation_head);
     return card;
   }
   async integrate(userId, itemId, action, value = {}) {

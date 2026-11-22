@@ -54,6 +54,7 @@ export interface CodexRun {
   recovery_status?: 'starting' | 'recovered' | 'failed' | null;
 }
 export interface CardWorktree {
+  creation_head?: string | null;
   target_item_id?: string | null;
   project_target_branch?: string | null;
   conflicted?: boolean;
@@ -68,13 +69,30 @@ export interface CardWorktree {
 }
 export type CardWorkspaceAction = 'start-preview' | 'stop-preview' | 'prepare' | 'merge' | 'manual' | 'managed' | 'destination';
 export interface WorkspaceOptions { approved?: boolean; head?: string; base?: string; destination?: 'source' | 'project'; }
+export interface ForkOptions {
+  title: string;
+  description: string;
+  source_head: string;
+  has_commits: boolean;
+  has_uncommitted: boolean;
+  ask: boolean;
+  include_uncommitted: boolean;
+}
+export interface ForkRequest {
+  title: string;
+  description: string;
+  include_uncommitted: boolean;
+  expected_head?: string;
+  expected_has_uncommitted?: boolean;
+}
 export interface CardToolPermissions {
   auto_approve: boolean;
   project_auto_approve: boolean;
   effective_auto_approve: boolean;
 }
 export interface CodexClient {
-  fork?(itemId: string, value: { title: string; description: string; include_uncommitted: boolean }): Promise<Item>;
+  forkOptions?(itemId: string): Promise<ForkOptions>;
+  fork?(itemId: string, value: ForkRequest): Promise<Item>;
   textSettings?(projectId: string, automaticRewriting?: boolean): Promise<{ automatic_rewriting: boolean }>;
   rewrite?(projectId: string, field: 'title' | 'description' | 'criterion' | 'note', text: string, signal?: AbortSignal, requestId?: string, generateTitle?: boolean): Promise<{ text: string; title?: string }>;
   cancelRewrite?(projectId: string, requestId: string): Promise<void>;
@@ -94,7 +112,8 @@ export interface CodexClient {
 export const CODEX_RUNS = new InjectionToken<CodexClient>('Local Codex runs');
 export class LocalCodexRuns implements CodexClient {
   constructor(private readonly api: LocalApi) {}
-  fork(itemId: string, value: { title: string; description: string; include_uncommitted: boolean }): Promise<Item> {
+  forkOptions(itemId: string): Promise<ForkOptions> { return this.api.call(`/items/${encodeURIComponent(itemId)}/fork`); }
+  fork(itemId: string, value: ForkRequest): Promise<Item> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/fork`, 'POST', value);
   }
   textSettings(projectId: string, automaticRewriting?: boolean): Promise<{ automatic_rewriting: boolean }> {
