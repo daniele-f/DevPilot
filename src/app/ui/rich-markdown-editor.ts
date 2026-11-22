@@ -9,6 +9,7 @@ import { MARKDOWN_RICH_MODE } from './markdown-mode';
 import { richMarkdownExtensions } from './rich-markdown';
 import { markdownLinkTooltip } from './markdown-link-tooltip';
 import { editorReferenceAtPoint } from './editor-reference-probe';
+import { pasteMarkdown } from './rich-markdown-paste';
 
 let nextEditorId = 0;
 
@@ -302,7 +303,7 @@ export class RichMarkdownEditor {
           if (text) {
             if (thisEditor.isActive('codeBlock') || thisEditor.isActive('code')) {
               thisEditor.view.dispatch(thisEditor.state.tr.insertText(text));
-            } else thisEditor.commands.insertContent(text, { contentType: 'markdown' });
+            } else pasteMarkdown(thisEditor, text);
           }
           return true;
         },

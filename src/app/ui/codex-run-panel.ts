@@ -380,9 +380,9 @@ export class CodexRunPanel implements OnChanges {
     catch (e) { if (current()) this.error.set(message(e)); }
     finally { if (current()) this.working.set(false); }
   }
-  async start(message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<boolean> {
+  async start(message?: string | (() => Promise<string>), mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<boolean> {
     if (!this.canStart()) return false;
-    const body = message ?? this.followup;
+    const body = typeof message === 'function' ? '' : message ?? this.followup;
     const draftItem = this.item();
     const purpose = this.followupPurpose();
     const imageDraftKey = this.imageDrafts.key(draftItem.project_id, draftItem.id, `codex:${this.drafts.context(draftItem, purpose)}`);
@@ -391,7 +391,9 @@ export class CodexRunPanel implements OnChanges {
       ? this.drafts.clearOnSuccess(this.item(), body, this.followupPurpose()) : () => {};
     let started = false;
     await this.act(async item => {
-      const run = await this.client!.start(item.id, body, mode, action);
+      const preparedBody = typeof message === 'function' ? await message() : body;
+      if (this.destroyed || this.item().id !== item.id) throw new Error('The selected story changed. Retry from the original story.');
+      const run = await this.client!.start(item.id, preparedBody, mode, action);
       clearDraft();
       if (message === undefined && !this.drafts.get(draftItem, purpose)) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
       return run;

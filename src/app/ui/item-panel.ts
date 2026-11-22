@@ -76,7 +76,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
   template: `
     @if (missingTitle()) {
       <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description" [creating]="!item()"
-        (titleAccepted)="acceptGeneratedTitle($event)" (accepted)="useMissingTitle($event)" (descriptionAccepted)="acceptDescriptionRewrite($event)" (cancelled)="closeMissingTitle()" />
+        (accepted)="useMissingTitle($event)" (cancelled)="closeMissingTitle()" />
     }
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -214,14 +214,12 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           </div>
           <div class="description-editor">
           <label class="description-label" for="item-description">Description <span class="muted">optional</span></label>
-          <dp-card-image-field [projectId]="item()?.project_id || projectId()" [itemId]="item()?.id || ''"
-            draftKey="description" [context]="item()?.id || 'new-description'" [(body)]="draft.description" [maximum]="20000" [disabled]="rewriteBlocked()">
           <dp-markdown-field label="Description">
           <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description" [confirmedText]="confirmedAiDescription()"
             [generateTitle]="!draft.title.trim()" (acceptedTitle)="acceptGeneratedTitle($event)"
             [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="acceptDescriptionRewrite($event)"><span class="quick-accept-field"><textarea dpTextareaFit
               #descriptionFit="textareaFit" [collapseAfter]="item() ? 8 : 0" [collapseKey]="item()?.id ?? null"
-              dpRichMarkdown [richMarkdownKey]="item()?.id ?? 'new'" [richMarkdownImageAttachments]="!!repo.uploadCardImages"
+              dpRichMarkdown [richMarkdownKey]="item()?.id ?? 'new'"
               [class.description-with-toggle]="descriptionFit.collapsible()"
               [class.description-collapsed]="descriptionFit.collapsible() && !descriptionFit.expanded()"
               [attr.cdkFocusInitial]="!item() ? '' : null"
@@ -242,7 +240,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             </button>
           }
           </dp-markdown-field>
-          </dp-card-image-field>
           @if (item()) {
             @if (draft.description !== item()?.description) {
               <div class="editor-actions description-actions">
@@ -272,7 +269,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes & activity. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
               <div class="acceptance-row">
-                <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="editingCriteria() || rewriteBlocked()" />
+                <input type="checkbox" [name]="'criterionChecked'+i" [ngModel]="entry.completed" (ngModelChange)="checkCriterion(i, $event)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="editingCriteria() || rewriteBlocked() || fieldImagesPending()" />
                 <div class="criterion-editor">
                   @if (editingCriteria()) {
                   <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
@@ -343,9 +340,9 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               @if (entry.kind === 'activity') {
                 <div class="story-activity">
                   <dp-icon name="activity" />
-                  <dp-activity-tooltip class="story-activity-content" [activity]="entry.activity"
-                    [tooltipId]="'activity-tooltip-' + entry.activity.id">
-                    <span><span [class.note-author-me]="entry.activity.actor === 'user'" [class.note-author-codex]="entry.activity.actor === 'codex'">{{ activityAuthor(entry.activity) }}</span> {{ activityAction(entry.activity) }}</span>
+                  <div class="story-activity-content">
+                    <span><span [class.note-author-me]="entry.activity.actor === 'user'" [class.note-author-codex]="entry.activity.actor === 'codex'">{{ activityAuthor(entry.activity) }}</span> {{ activityAction(entry.activity) }}<dp-activity-tooltip [activity]="entry.activity"
+                      [tooltipId]="'activity-tooltip-' + entry.activity.id" /></span>
                     <time [attr.datetime]="entry.created_at">{{ entry.created_at | date: "MMM d, y · HH:mm" }}</time>
                     @if (entry.activity.kind === 'note_deleted') {
                       <span class="story-activity-private">Only visible to me</span>
@@ -353,7 +350,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                     @if (previewActivityUrl(entry.activity); as url) {
                       <a [href]="url" target="_blank" rel="noopener noreferrer">Open preview</a>
                     }
-                  </dp-activity-tooltip>
+                  </div>
                   @if (entry.activity.kind === 'note_deleted' && entry.activity.actor === 'user') {
                     <button class="icon-button story-activity-remove" type="button"
                       aria-label="Remove history entry" title="Remove history entry"
@@ -562,8 +559,11 @@ export class ItemPanel implements OnInit, OnChanges {
     this.missingTitle.set(true);
     return true;
   }
-  useMissingTitle(title: string): void {
-    if (!this.removed()) this.acceptGeneratedTitle(title);
+  useMissingTitle(suggestion: { title: string; description?: string }): void {
+    if (!this.removed()) {
+      this.acceptGeneratedTitle(suggestion.title);
+      if (suggestion.description !== undefined) this.acceptDescriptionRewrite(suggestion.description);
+    }
     this.closeMissingTitle();
     if (!this.item() && !this.removed()) this.save();
   }
@@ -769,27 +769,35 @@ export class ItemPanel implements OnInit, OnChanges {
     const item = this.item();
     const imageDraftKey = this.noteImageStorageKey();
     if (!panel || !item || this.codexBlocked() || this.noteImageReading() || !this.noteImageDraftReady()) return;
-    if (this.noteImagePreviews().length) {
-      if (!this.repo.uploadCardImages) return;
-      const body = this.noteBody;
-      this.noteBusy.set(true);
-      this.notesError.set('');
-      try {
-        const images = await this.repo.uploadCardImages(item.project_id, item.id, this.noteImagePreviews().map(image => image.upload));
-        const value = [body.trimEnd(), ...images.map(image => `![${image.name.replace(/[\\\[\]\r\n]/g, ' ')}](${image.url})`)].filter(Boolean).join('\n\n');
-        if (value.length > 10000) throw new Error('The message and image references must fit within 10,000 characters. Shorten it and retry.');
-        if (this.item()?.id !== item.id) return;
-        this.noteBody = value;
-        if (imageDraftKey) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
-        this.noteImagePreviews.set([]);
-        this.noteImages()?.clear();
-      } catch (error) {
-        this.notesError.set(message(error));
-        return;
-      } finally { this.noteBusy.set(false); }
+    const prepareMessage = async (): Promise<string> => {
+      if (this.noteImagePreviews().length) {
+        if (!this.repo.uploadCardImages) throw new Error('Image uploads are unavailable.');
+        const body = this.noteBody;
+        this.noteBusy.set(true);
+        this.notesError.set('');
+        try {
+          const images = await this.repo.uploadCardImages(item.project_id, item.id, this.noteImagePreviews().map(image => image.upload));
+          const value = [body.trimEnd(), ...images.map(image => `![${image.name.replace(/[\\\[\]\r\n]/g, ' ')}](${image.url})`)].filter(Boolean).join('\n\n');
+          if (value.length > 10000) throw new Error('The message and image references must fit within 10,000 characters. Shorten it and retry.');
+          if (this.item()?.id !== item.id) throw new Error('The selected story changed. Retry from the original story.');
+          this.noteBody = value;
+          if (imageDraftKey) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
+          this.noteImagePreviews.set([]);
+          this.noteImages()?.clear();
+        } catch (error) {
+          this.notesError.set(message(error));
+          throw error;
+        } finally { this.noteBusy.set(false); }
+      }
+      return this.noteBody;
+    };
+    // Reserve the run before uploading; preparation and sending share one lock.
+    if (await panel.start(prepareMessage, mode)) {
+      this.noteDrafts.set(item, '');
+      if (this.item()?.id === item.id) void this.loadNotes(true);
     }
-    if (await panel.start(this.noteBody, mode)) { this.noteBody = ''; void this.loadNotes(true); }
   }
+
   readonly archived = output<void>();
   readonly deleted = output<void>();
   readonly statuses = STATUSES;
@@ -1520,13 +1528,14 @@ export class ItemPanel implements OnInit, OnChanges {
   criteriaUploading(): boolean {
     return !this.criteriaDraftReady || !!this.criteriaDraftConflict() || this.imageFields().some(field => field.draftKey().startsWith('criterion:') && (!field.draftReady() || !!field.pendingRestore() || field.reading() || field.uploading()));
   }
-  checkCriterion(index: number): void {
-    if (this.editingCriteria() || this.rewriteBlocked()) return;
+  async checkCriterion(index: number, completed: boolean): Promise<void> {
+    if (this.editingCriteria() || this.rewriteBlocked() || this.fieldImagesPending()) return;
     const entry = this.draft.acceptance_criteria?.[index];
     if (!entry) return;
+    entry.completed = completed;
     if (entry.completed) entry.checked_by = "user";
     else delete entry.checked_by;
-    void this.saveFields(['acceptance_criteria']);
+    await this.saveFields(['acceptance_criteria']);
   }
   removeCriterion(index: number): void {
     if (!this.editingCriteria() || this.rewriteBlocked() || this.criteriaUploading()) return;

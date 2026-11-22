@@ -2,6 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checklistUpdate } from './acceptance-checklist.mjs';
 
+test('verification evidence is a Markdown list with multiline evidence kept inside each item', () => {
+  const result = checklistUpdate([
+    { text: 'Backend checks pass', completed: true, evidence: 'Build passed.\n\n- Static checks passed.\n- No errors.' },
+    { text: 'Other result', completed: true, evidence: 'Verified independently.' },
+    { text: 'User tests layout', completed: false, evidence: 'Not verified.' },
+  ], []);
+  assert.equal(result.evidence, '- Backend checks pass: Build passed.\n  \n  - Static checks passed.\n  - No errors.\n\n- Other result: Verified independently.');
+  assert.equal(checklistUpdate([{ text: 'Pending', completed: false, evidence: '' }], []).evidence, '');
+});
+
 test('checklist updates require evidence for newly checked criteria and preserve existing checks', () => {
   const current = [{ text: 'Existing user check', completed: true }];
   const result = checklistUpdate([
