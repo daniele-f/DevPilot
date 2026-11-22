@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { createServer, isIP } from 'node:net';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { backup } from 'node:sqlite';
@@ -14,6 +15,28 @@ async function port(host) {
   const value = server.address().port;
   await new Promise(resolve => server.close(resolve));
   return value;
+}
+
+function prepareDependencies(folder) {
+  const modules = join(folder, 'node_modules');
+  if (git(folder, 'ls-files', '--', 'node_modules')) {
+    fail(409, 'Preview requires an untracked node_modules directory.');
+  }
+  if (lstatSync(modules, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    // Git can reject paths below a symlink. Move it aside while checking
+    // ignore rules, then unlink only the link itself.
+    const savedLink = join(folder, `.devpilot-dependency-link-${randomUUID()}`);
+    renameSync(modules, savedLink);
+    try {
+      git(folder, 'check-ignore', '--', 'node_modules/');
+      unlinkSync(savedLink);
+    } catch (error) {
+      renameSync(savedLink, modules);
+      throw error;
+    }
+  }
+  dependencyPlan(folder);
+  git(folder, 'check-ignore', '--', 'node_modules/.devpilot-dependencies');
 }
 
 export class CardPreviews {
@@ -82,8 +105,7 @@ export class CardPreviews {
   }
   async prepare(card, number, entry) {
     const pkg = JSON.parse(readFileSync(join(card.path, 'package.json'), 'utf8'));
-    dependencyPlan(card.path);
-    git(card.path, 'check-ignore', 'node_modules/.devpilot-dependencies');
+    prepareDependencies(card.path);
     const bootstrap = fileURLToPath(new URL('./preview-bootstrap.mjs', import.meta.url));
     if (pkg.name === 'devpilot' && existsSync(join(card.path, 'dev-server/server.mjs'))) {
       const data = join(git(card.path, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'devpilot-previews', String(number));
