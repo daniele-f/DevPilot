@@ -209,6 +209,15 @@ export class WorkspaceStore {
         this.items.update((all) => all.map((i) => (i.id === id ? item : i)));
     });
   }
+  async setContextStory(itemId: string, contextItemId: string, linked: boolean): Promise<void> {
+    const epoch = this.itemEpoch;
+    await this.mutate(async () => {
+      if (!this.repo.setContextStory) throw new Error('Context stories are unavailable.');
+      const { context_story_ids } = await this.repo.setContextStory(itemId, contextItemId, linked);
+      if (epoch === this.itemEpoch)
+        this.items.update(all => all.map(item => item.id === itemId ? { ...item, context_story_ids } : item));
+    });
+  }
   async deleteItem(id: string): Promise<void> {
     const epoch = this.itemEpoch;
     await this.mutate(async () => {

@@ -316,6 +316,8 @@ export async function startLocalServer({
           else fail(404, 'Route not found.');
         }
         else if ((match = path.match(/^\/api\/items\/([^/]+)\/brainstorms(?:\/([^/]+))?$/)) && method === 'GET') result = codex.threads(userId, match[1], match[2]);
+        else if ((match = path.match(/^\/api\/items\/([^/]+)\/context-stories\/([^/]+)$/)) && ['PUT', 'DELETE'].includes(method))
+          result = workspace.setContextStory(userId, match[1], match[2], method === 'PUT');
         else if ((match = path.match(/^\/api\/items\/([^/]+)\/fork$/))) {
           if (method === 'GET') result = codex.forkOptions(userId, match[1]);
           else if (method === 'POST') result = codex.fork(userId, match[1], await body(request));
@@ -373,24 +375,24 @@ export async function startLocalServer({
           const projectId = match[1];
           const id = match[2];
           if (method === "GET" && !id)
-            result = workspace.items(userId, projectId);
+            result = workspace.items(userId, projectId, true);
           else if ((method === "POST" && !id) || (method === "PATCH" && id))
-            result = workspace.saveItem(
+            result = workspace.withContextStoryIds(workspace.saveItem(
               userId,
               projectId,
               await body(request),
               id,
-            );
+            ));
           else fail(404, "Route not found.");
         } else if (
           (match = path.match(/^\/api\/items\/([^/]+)\/archive$/)) &&
           method === "PATCH"
         )
-          result = workspace.archiveItem(
+          result = workspace.withContextStoryIds(workspace.archiveItem(
             userId,
             match[1],
             (await body(request)).archived,
-          );
+          ));
         else if ((match = path.match(/^\/api\/items\/([^/]+)$/)) && method === "DELETE") {
           result = workspace.deleteItem(userId, match[1]);
         }

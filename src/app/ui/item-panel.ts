@@ -65,6 +65,7 @@ import { storyTimeline, activityAuthor, activityAction, previewActivityUrl } fro
 import { CodexRunPanel } from './codex-run-panel';
 import { CODEX_RUNS } from '../core/codex-runs';
 import { ForkStoryDialog } from './fork-story-dialog';
+import { ContextStories } from './context-stories';
 export interface ItemPanelPosition {
   scrollTop: number;
   fullscreen: boolean;
@@ -74,7 +75,7 @@ export interface ItemPanelPosition {
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [ForkStoryDialog, CardText, CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
+  imports: [ContextStories, ForkStoryDialog, CardText, CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
   template: `
     @if (forkOpen() && item(); as source) {
       <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
@@ -307,6 +308,9 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           }
         </form>
         @if (item(); as current) {
+          @if (!removed() && repo.setContextStory && setContextStory(); as updateContext) {
+            <dp-context-stories [item]="current" [busy]="busy()" [update]="updateContext" />
+          }
           @if (codexPanel()?.client) {
             <hr class="story-section-separator" />
           }
@@ -708,6 +712,7 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly forkOpen = signal(false);
   forkCreated(item: Item): void { this.forkOpen.set(false); this.forked.emit(item); }
   readonly persist = input<((draft: ItemDraft) => Promise<unknown>) | null>(null);
+  readonly setContextStory = input<((itemId: string, contextItemId: string, linked: boolean) => Promise<void>) | null>(null);
   readonly saving = signal(false);
   readonly saveError = signal('');
   private retryFields: Array<keyof ItemDraft> = [];

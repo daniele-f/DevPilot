@@ -14,6 +14,7 @@ import {
 
 export interface StoryView { item_id: string; opened_at: string; }
 export interface Repository {
+  setContextStory?(itemId: string, contextItemId: string, linked: boolean): Promise<Item>;
   storyViews?(projectId: string): Promise<StoryView[]>;
   recordStoryView?(projectId: string, itemId: string): Promise<void>;
   watchWorkspace?(userId: string, changed: () => void, connected: (ready: boolean) => void, noteChanged?: (event: NoteEvent) => void): () => void;

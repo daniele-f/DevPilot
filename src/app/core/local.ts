@@ -87,6 +87,10 @@ export class LocalAuth implements AccountAuth {
 
 export class LocalRepository implements Repository {
   constructor(private readonly api: LocalApi) {}
+  setContextStory(itemId: string, contextItemId: string, linked: boolean): Promise<Item> {
+    return this.api.call(`/items/${encodeURIComponent(itemId)}/context-stories/${encodeURIComponent(contextItemId)}`,
+      linked ? 'PUT' : 'DELETE');
+  }
   storyViews(projectId: string): Promise<StoryView[]> {
     return this.api.call(`/projects/${encodeURIComponent(projectId)}/story-views`);
   }

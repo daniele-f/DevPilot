@@ -13,7 +13,7 @@ const checks = [{ text: 'Acceptance example', completed: false, evidence: '' }, 
 const threadId = 'fixture-thread';
 const turnId = 'fixture-turn';
 function finish(outcome = 'review', attention, acceptance_criteria = null, extra = {}) {
-  send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'final', type: 'agentMessage', phase: 'final_answer', text: JSON.stringify({ outcome, acceptance_criteria, ...extra, summary: outcome === 'review' ? 'Implemented and checked the change. Test the story action.' : 'Which color should the button use?', ...(attention === undefined ? {} : { attention }) }) } } });
+  send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'final', type: 'agentMessage', phase: 'final_answer', text: JSON.stringify({ outcome, acceptance_criteria, summary: outcome === 'review' ? 'Implemented and checked the change. Test the story action.' : 'Which color should the button use?', ...extra, ...(attention === undefined ? {} : { attention }) }) } } });
   send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
 }
 for await (const line of createInterface({ input: process.stdin })) {
@@ -46,7 +46,11 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     send({ id: message.id, result: { turn: { id: turnId, status: 'inProgress' } } });
     send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'progress', type: 'agentMessage', phase: 'commentary', text: 'Reading the project code.' } } });
-    if (mode?.startsWith('conflict') && text.includes('CONFLICT RECOVERY:')) {
+    if (mode === 'linkedcontext') {
+      const background = message.params.input[1]?.text;
+      if (!background?.includes('background only') || text.includes('Private background note')) process.exit(41);
+      finish('review', null, null, { summary: background.slice(background.indexOf('\n') + 1) });
+    } else if (mode?.startsWith('conflict') && text.includes('CONFLICT RECOVERY:')) {
       if (resumed || !text.includes('Backup:') || !text.includes('latest story')) process.exit(40);
       if (mode === 'conflicthold') {
         send({ id: 801, method: 'item/tool/requestUserInput', params: { threadId, turnId, questions: [{ id: 'choice', header: 'Conflict', question: 'Which behavior should win?' }] } });

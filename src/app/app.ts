@@ -834,6 +834,8 @@ export class App {
       this.error.set(message(e));
     }
   }
+  readonly setContextStory = (itemId: string, contextItemId: string, linked: boolean): Promise<void> =>
+    this.store.setContextStory(itemId, contextItemId, linked);
   readonly persistCard = async (draft: ItemDraft): Promise<void> => {
     const item = this.openPanelItem();
     if (!item || this.openPanelRemoved()) throw new Error('This story is no longer available.');

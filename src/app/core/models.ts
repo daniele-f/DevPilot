@@ -33,6 +33,7 @@ export interface ItemDraft {
   acceptance_criteria?: AcceptanceCriterion[];
 }
 export interface Item extends ItemDraft {
+  context_story_ids?: string[];
   forked_from_id?: string | null;
   forked_from_number?: number | null;
   id: string;
