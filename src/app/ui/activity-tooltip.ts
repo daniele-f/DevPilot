@@ -35,7 +35,7 @@ import { CardText } from './card-references';
               <div class="diff-line" [class.diff-removed]="line.kind === 'removed'" [class.diff-added]="line.kind === 'added'">
                 <span class="diff-marker" aria-hidden="true">{{ line.kind === 'removed' ? '−' : line.kind === 'added' ? '+' : ' ' }}</span>
                 <span class="sr-only">{{ line.kind === 'removed' ? 'Removed: ' : line.kind === 'added' ? 'Added: ' : '' }}</span>
-                <span class="diff-text"><dp-card-text [text]="line.text || ' '" /></span>
+                <span class="diff-text"><dp-card-text [literal]="true" [text]="line.text || ' '" /></span>
               </div>
             }
           </div>

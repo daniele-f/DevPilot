@@ -1,4 +1,5 @@
 import { ErrorNotice } from './error-notice';
+import { CardText } from './card-references';
 import { QuickAccept } from "./quick-accept";
 import { Component, DestroyRef, OnChanges, SimpleChanges, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -8,12 +9,12 @@ import { message } from '../core/store';
 
 @Component({
   selector: 'dp-codex-connection-setup',
-  imports: [ErrorNotice, QuickAccept, FormsModule],
+  imports: [CardText, ErrorNotice, QuickAccept, FormsModule],
   template: `
     @if (client) {
       <section class="local-codex-setup" aria-labelledby="local-codex-heading">
         <h3 id="local-codex-heading">{{heading()}}</h3>
-        <p>Set up Codex for <strong>{{project().name}}</strong> here. Then use <strong>Work on this story</strong> on any story in this project.</p>
+        <p>Set up Codex for <strong><dp-card-text [text]="project().name" [links]="false" /></strong> here. Then use <strong>Work on this story</strong> on any story in this project.</p>
         <p class="muted">Codex uses its ChatGPT sign-in on this computer and can edit files in the project folder you choose.</p>
         @if (loading()) { <p class="muted" role="status">Loading local Codex connection…</p> }
         <label for="local-codex-folder">Local project folder</label>

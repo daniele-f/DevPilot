@@ -1,12 +1,14 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { errorInfo } from '../core/error-info';
+import { CardText } from './card-references';
 
 @Component({
   selector: 'dp-error-notice',
+  imports: [CardText],
   template: `
     <div class="error-notice" role="alert">
-      <p class="error-explanation">{{info().summary}}</p>
-      @if (info().recovery) { <p><strong>What to do:</strong> {{info().recovery}}</p> }
+      <p class="error-explanation"><dp-card-text [compact]="true" [text]="info().summary" /></p>
+      @if (info().recovery) { <p><strong>What to do:</strong> <dp-card-text [compact]="true" [text]="info().recovery || ''" /></p> }
       <details (toggle)="copied.set(false); copyFailed.set(false)">
         <summary>Technical details</summary>
         <pre tabindex="0">{{info().details}}</pre>

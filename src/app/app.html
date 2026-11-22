@@ -83,8 +83,8 @@
         (click)="selectProject(p.id)"
         [disabled]="store.busy()"
       >
-        <span class="project-folder"><dp-icon name="folder" /></span><span class="project-name">{{p.name}}</span>
-        <span class="project-shortname" aria-hidden="true">{{p.name.slice(0,2).toUpperCase()}}</span
+        <span class="project-folder"><dp-icon name="folder" /></span><span class="project-name"><dp-card-text [text]="p.name" [links]="false" /></span>
+        <span class="project-shortname" aria-hidden="true">{{(p.name | markdownLabel).slice(0,2).toUpperCase()}}</span
         >@if(p.id===store.projectId()){<span class="project-active-dot"></span
         >}</button
       >}@empty{
@@ -137,7 +137,7 @@
         ><span class="desktop-only">Workspace</span
         ><span class="breadcrumb-slash desktop-only">/</span
         ><dp-icon [name]="settingsOpen() ? 'settings' : 'folder'" /><strong
-          >{{settingsOpen() ? 'Settings' : store.project()?.name || 'Projects'}}</strong
+          ><dp-card-text [text]="settingsOpen() ? 'Settings' : store.project()?.name || 'Projects'" [links]="false" /></strong
         ><dp-preview-badge />
       </div>
       <div class="activity-control">
@@ -183,7 +183,7 @@
       <div class="page-heading">
         <div>
           <div class="eyebrow">PROJECT WORKSPACE</div>
-          <h1>{{project.name}}<span class="project-badge">PROJECT</span></h1>
+          <h1><dp-card-text [text]="project.name" /><span class="project-badge">PROJECT</span></h1>
         </div>
         <div class="heading-actions">
           @if(auth.local){<button
@@ -356,8 +356,8 @@
             >
               <div role="button" tabindex="0"
                 class="card-open"
-                (click)="openItem(item)" (keydown)="activateCard($event, item)"
-                [attr.aria-label]="'Open '+item.title"
+                (click)="clickCard($event, item)" (keydown)="activateCard($event, item)"
+                [attr.aria-label]="'Open '+(item.title | markdownLabel)"
               >
                 <dp-board-card-content [item]="item">
                 @if (noteDrafts.get(item).trim()) { <span class="note-draft-badge"><dp-icon name="note" /> Note draft</span> }
@@ -410,7 +410,7 @@
         </div>
         @for(item of filtered();track item.id){
         <div class="list-row" [class.codex-card-working]="codexWorking(item.id)" [class.codex-card-waiting]="codexWaiting(item.id)">
-          <div role="button" tabindex="0" (click)="openItem(item)" (keydown)="activateCard($event, item)" class="list-title">
+          <div role="button" tabindex="0" (click)="clickCard($event, item)" (keydown)="activateCard($event, item)" class="list-title">
             <span class="type-symbol" [attr.data-type]="item.type"
               >{{item.type==='bug'?'⊗':item.type==='idea'?'✧':item.type==='feature'?'◇':'□'}}</span
             ><span
@@ -421,7 +421,7 @@
               <small>{{item.type | titlecase}} @if(item.card_number){<span class="item-code"> · #{{item.card_number}}</span>}</small><dp-workflow-summary [item]="item" /></span
             ></div
           ><label class="status-select"
-            ><span class="sr-only">Status for {{item.title}}</span
+            ><span class="sr-only">Status for {{item.title | markdownLabel}}</span
             ><i
               class="status-dot"
               [style.background]="statusColor(item.status)"
@@ -530,7 +530,7 @@
     aria-labelledby="project-dialog-title"
     cdkTrapFocus
     [cdkTrapFocusAutoCapture]="true"
-    (keydown.escape)="!store.busy() && projectForm.set(null)"
+      (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); !store.busy() && projectForm.set(null)"
   >
     <header>
       <span class="modal-icon"><dp-icon name="folder" /></span
@@ -600,7 +600,7 @@
   </div>
 }
 @if(toast()){
-<div class="toast" role="status"><dp-icon name="check" /><dp-card-text [markdown]="true" [text]="toast()" /></div>
+<div class="toast" role="status"><dp-icon name="check" /><dp-card-text [compact]="true" [text]="toast()" /></div>
 }
 @if(shortcutsOpen()) {
   <div class="modal-backdrop shortcuts-backdrop" (click)="shortcutsOpen.set(false)">
@@ -612,7 +612,7 @@
         <dt><kbd>↑</kbd> / <kbd>↓</kbd></dt><dd>Focus the previous or next story in a board column.</dd>
         <dt><kbd>←</kbd> / <kbd>→</kbd></dt><dd>Focus the adjacent column, keeping the story position where possible. Navigation stops at the edges.</dd>
         <dt><kbd>Enter</kbd></dt><dd>Open a focused story, or expand/collapse a focused column toggle. Empty and collapsed columns focus their toggle; Down enters an expanded column.</dd>
-        <dt><kbd>Escape</kbd></dt><dd>Dismiss the topmost dialog or local edit. Unsaved changes may require confirmation; busy actions must finish first.</dd>
+          <dt><kbd>Escape</kbd></dt><dd>Close the topmost panel or dialog, including fullscreen stories and while editing a field. Unsaved changes may require confirmation; busy actions must finish first.</dd>
         <dt><kbd>?</kbd></dt><dd>Show this reference when outside a text field.</dd>
         <dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Confirm the current field or form: story title, description, acceptance criteria, notes, project forms and Codex messages where available.</dd>
         <dt><kbd>Tab</kbd> / <kbd>Shift</kbd> + <kbd>Tab</kbd></dt><dd>Move through controls normally. Arrow keys in fields keep their usual behavior.</dd>

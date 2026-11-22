@@ -68,7 +68,7 @@ const cardInstructions = `\nAUTOMATIC CARD TEXT: Once the task is clear, automat
 const brainstormInstructions = (instructions + attentionInstructions + cardInstructions)
   .replace('Implement the requested story using its description, notes and acceptance criteria as task context.', 'Discuss the requested idea using its description, notes and acceptance criteria as context.')
   .replace('Permitted backend tests, builds and static checks should be run.', 'Read-only investigation is allowed; do not run builds or tests during brainstorming.')
-  + `\nBRAINSTORM MODE: Clarify requirements, goals, alternatives and acceptance criteria with the user. Do not implement, edit files, install dependencies or write an implementation plan. Keep the story in Brainstorm. Ask focused questions and summarize agreed requirements in your responses. When requirements are ready for approval, use attention kind proposal and explain that approving the proposal starts implementation. The integration switches to implementation when the user chooses Approve proposal; ordinary replies continue brainstorming. Always return outcome needs_input. Never return review in this mode.`;
+  + `\nBRAINSTORM MODE: Clarify requirements, goals, alternatives and acceptance criteria with the user. Do not implement, edit files, install dependencies or write an implementation plan. Keep the story in Brainstorm. Ask focused questions and summarize agreed requirements in your responses. When requirements are ready for approval, use attention kind proposal and explain that approving the proposal moves the story to To Do and waits for a separate implementation start. The integration closes the brainstorm and moves the story to To Do when the user chooses Approve proposal; ordinary replies continue brainstorming. Always return outcome needs_input. Never return review in this mode.`;
 
 const brainstormProposalInstructions = `\nCODEX-INITIATED BRAINSTORMING: If unresolved requirements or design choices need a brainstorming session, explain why in summary and return outcome needs_input with attention kind proposal, proposal_action start_brainstorm, answer_type null, external_action null and options []. Stop implementation while waiting. The UI offers Start brainstorming; only explicit approval moves the ticket into Brainstorm and opens a read-only discussion. Do not move the ticket or start that discussion yourself. Ordinary replies do not approve the transition. Use proposal_action null for all other responses, including ordinary implementation proposals and proposals to approve requirements in Brainstorm.`;
 
@@ -471,11 +471,26 @@ Preserve compatible behavior from both branches and all unfinished edits. Do not
       if (previous?.status !== 'needs_input' || previous.attention?.kind !== kind) fail(409, 'This Codex response is not waiting for that action.');
       const intent = kind === 'proposal' ? (startingBrainstorm
         ? 'I approve starting a brainstorm for the reasons in your last proposal. Discuss the unresolved requirements and ask a focused first question. Do not implement yet.' : approvingBrainstorm
-        ? 'I approve the brainstorm proposal. Write the implementation plan and start implementing the agreed requirements now. Do not ask for another plan approval or execution-method choice.'
+        ? 'I approve the brainstorm proposal. Move the story to To Do and wait for a separate implementation start.'
         : 'I approve the proposal in your last message. Continue with the agreed next step.')
         : 'I have completed the action you requested. Recheck the blocker and retry the next step.';
       userNote = (kind === 'proposal' ? startingBrainstorm ? 'I approve starting a brainstorm.' : 'I approve the proposal.' : "I've completed the requested action. Please retry.") + (userNote ? `\n\n${userNote}` : '');
       message = intent + (message ? `\n\nAdditional context:\n${message}` : '');
+    }
+    if (approvingBrainstorm && !startingBrainstorm) {
+      if (!openThread || item.status !== 'brainstorm' || previous.brainstorm_finished)
+        fail(409, 'There is no open brainstorm proposal to approve.');
+      const summary = 'Brainstorm approved. Moved to To Do. Start working on this story when you are ready to implement the agreed requirements.';
+      this.workspace.asActor('codex', () => {
+        this.note(userId, itemId, userNote, 'user');
+        this.note(userId, itemId, summary);
+        this.db.prepare('update brainstorm_threads set closed_at=? where id=? and closed_at is null')
+          .run(new Date().toISOString(), openThread.id);
+        this.update(previous.id, { status: 'needs_input', attention: null, pending: [], brainstorm_finished: 1, summary });
+        this.cardNote(userId, itemId, summary);
+        this.handoff(userId, itemId, 'user', 'todo');
+      }, userId);
+      return this.state(userId, itemId);
     }
     const id = randomUUID(), now = new Date().toISOString();
     const mode = resolvingConflicts ? 'implementation' : startingBrainstorm ? 'brainstorm' : approvingBrainstorm ? 'implementation' : value.mode ?? (['ideas', 'brainstorm'].includes(item.status) ? 'brainstorm' : 'implementation');
