@@ -170,17 +170,20 @@ export class Workspace {
   setContextStory(userId, itemId, contextItemId, linked) {
     return this.asActor('user', () => {
       const item = this.item(itemId, userId);
-      const context = this.item(contextItemId, userId);
-      if (item.id === context.id) fail(400, 'A story cannot link to itself.');
-      if (item.project_id !== context.project_id) fail(404, 'Context story not found in this project.');
-      if (linked) {
-        this.db.prepare(`insert into context_stories(project_id,item_id,context_item_id) values(?,?,?)
-          on conflict(item_id,context_item_id) do nothing`).run(item.project_id, itemId, contextItemId);
-      } else {
-        this.db.prepare('delete from context_stories where item_id=? and context_item_id=?').run(itemId, contextItemId);
-      }
+      this.writeContextStory(userId, item, contextItemId, linked);
       return this.withContextStoryIds(item);
     }, userId);
+  }
+  writeContextStory(userId, item, contextItemId, linked) {
+    const context = this.item(contextItemId, userId);
+    if (item.id === context.id) fail(400, 'A story cannot link to itself.');
+    if (item.project_id !== context.project_id) fail(404, 'Context story not found in this project.');
+    if (linked) {
+      this.db.prepare(`insert into context_stories(project_id,item_id,context_item_id) values(?,?,?)
+        on conflict(item_id,context_item_id) do nothing`).run(item.project_id, item.id, contextItemId);
+    } else {
+      this.db.prepare('delete from context_stories where item_id=? and context_item_id=?').run(item.id, contextItemId);
+    }
   }
   contextStories(userId, itemId) {
     this.item(itemId, userId);
@@ -190,7 +193,17 @@ export class Workspace {
       .map(row => ({ ...row, acceptance_criteria: JSON.parse(row.acceptance_criteria) }));
   }
   saveItem(userId, projectId, value, id) {
-    return this.asActor("user", () => this.writeItem(userId, projectId, value, id), userId);
+    return this.asActor("user", () => {
+      const item = this.writeItem(userId, projectId, value, id);
+      if (!id && Object.hasOwn(value, 'context_story_ids')) {
+        const ids = value.context_story_ids;
+        if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !id.trim()))
+          fail(400, 'Context story IDs must be a list of story IDs.');
+        for (const contextItemId of new Set(ids))
+          this.writeContextStory(userId, item, contextItemId, true);
+      }
+      return item;
+    }, userId);
   }
   writeItem(userId, projectId, value, id) {
     this.project(projectId, userId);

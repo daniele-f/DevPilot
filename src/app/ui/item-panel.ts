@@ -307,10 +307,12 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <dp-error-notice context="Story action failed." [error]="error() || validationError()" />
           }
         </form>
+        @if (!removed() && repo.setContextStory && setContextStory()) {
+          <dp-context-stories [projectId]="item()?.project_id ?? projectId()" [itemId]="item()?.id ?? null"
+            [linkedStoryIds]="item() ? item()?.context_story_ids ?? [] : draftContextStoryIds()"
+            [busy]="busy()" [update]="updateContextStory" />
+        }
         @if (item(); as current) {
-          @if (!removed() && repo.setContextStory && setContextStory(); as updateContext) {
-            <dp-context-stories [item]="current" [busy]="busy()" [update]="updateContext" />
-          }
           @if (codexPanel()?.client) {
             <hr class="story-section-separator" />
           }
@@ -715,6 +717,17 @@ export class ItemPanel implements OnInit, OnChanges {
   forkCreated(item: Item): void { this.forkOpen.set(false); this.forked.emit(item); }
   readonly persist = input<((draft: ItemDraft) => Promise<unknown>) | null>(null);
   readonly setContextStory = input<((itemId: string, contextItemId: string, linked: boolean) => Promise<void>) | null>(null);
+  readonly draftContextStoryIds = signal<string[]>([]);
+  readonly updateContextStory = async (contextItemId: string, linked: boolean): Promise<void> => {
+    const item = this.item();
+    if (item) {
+      await this.setContextStory()!(item.id, contextItemId, linked);
+    } else {
+      this.draftContextStoryIds.update(ids => linked
+        ? [...new Set([...ids, contextItemId])]
+        : ids.filter(id => id !== contextItemId));
+    }
+  };
   readonly saving = signal(false);
   readonly saveError = signal('');
   private retryFields: Array<keyof ItemDraft> = [];
@@ -1318,11 +1331,13 @@ export class ItemPanel implements OnInit, OnChanges {
     if (changes['item'] && changes['item'].previousValue?.id !== item?.id) {
       this.noteImagePreviews.set([]);
       this.noteImageReading.set(false);
+      this.draftContextStoryIds.set([]);
     }
     if ((changes['item']?.previousValue && changes['item'].previousValue.id !== item?.id)
       || (changes['projectId'] && !changes['projectId'].firstChange)) {
       this.confirmedAiTitle.set(null);
       this.confirmedAiDescription.set(null);
+      this.draftContextStoryIds.set([]);
     }
     if (this.removed() || (changes['item'] && changes['item'].previousValue?.id !== item?.id)) this.missingTitle.set(false);
     if (!this.initialized || !item || this.removed()) return;
@@ -1428,7 +1443,7 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   requestReferenceNavigation(navigate: () => void, message = 'Discard your unsaved changes and open the referenced story?'): void {
     if (this.confirmation() || this.confirmationBusy()) return;
-    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length || this.fieldImagesPending()) {
+    if (this.hasUnsavedChanges()) {
       this.referenceNavigation = navigate;
       this.confirmation.set({ message, action: 'reference' });
       return;
@@ -1440,10 +1455,15 @@ export class ItemPanel implements OnInit, OnChanges {
     if (this.canGoBack()) this.backRequested.emit();
     else this.requestClose();
   }
+  private hasUnsavedChanges(): boolean {
+    return this.initial !== JSON.stringify(this.draft) || this.draftContextStoryIds().length > 0
+      || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length > 0
+      || this.fieldImagesPending();
+  }
   requestClose(action: 'close' | 'tool-permissions' = 'close'): void {
     if (this.confirmation()) return;
     if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
-    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length || this.fieldImagesPending()) {
+    if (this.hasUnsavedChanges()) {
       this.confirmation.set({ message: 'Discard your unsaved changes?', action });
       return;
     }
@@ -1587,7 +1607,9 @@ export class ItemPanel implements OnInit, OnChanges {
     if (!this.canFinish()) return;
     if (this.offerMissingTitle()) return;
     try {
-      this.saved.emit(validateItem({ ...this.draft, title: validateCardTitle(this.draft.title) }));
+      const value = validateItem({ ...this.draft, title: validateCardTitle(this.draft.title) });
+      const contextStoryIds = this.draftContextStoryIds();
+      this.saved.emit(contextStoryIds.length ? { ...value, context_story_ids: contextStoryIds } : value);
     } catch (e) {
       this.validationError.set(message(e));
       document.getElementById("item-title")?.focus();

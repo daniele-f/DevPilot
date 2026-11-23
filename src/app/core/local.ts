@@ -147,7 +147,10 @@ export class LocalRepository implements Repository {
     return this.api.call(
       `/projects/${encodeURIComponent(projectId)}/items${id ? "/" + encodeURIComponent(id) : ""}`,
       id ? "PATCH" : "POST",
-      validateItem(draft),
+      {
+        ...validateItem(draft),
+        ...(!id && draft.context_story_ids?.length ? { context_story_ids: draft.context_story_ids } : {}),
+      },
     );
   }
   archiveItem(id: string, archived: boolean): Promise<Item> {

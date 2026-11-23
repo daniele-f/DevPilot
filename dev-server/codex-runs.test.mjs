@@ -132,14 +132,36 @@ test('context links are unique, same-project, shared, and leave story workflow i
   assert.deepEqual((await stories()).find(story => story.id === second.id).context_story_ids, []);
 });
 
+test('story creation saves context links atomically and deduplicates selections', async t => {
+  const { request, project, item } = await setup(t);
+  const first = await item('first');
+  const second = await item('second');
+  const otherProject = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  const draft = { title: 'New story', description: '', type: 'task', priority: 'medium', status: 'todo' };
+  const other = (await request(`/projects/${otherProject.id}/items`, 'POST', draft)).body;
+  const path = `/projects/${project.id}/items`;
+  const create = context_story_ids => request(path, 'POST', { ...draft, context_story_ids });
+  for (const [ids, status] of [[first.id, 400], [[42], 400], [[first.id, 'missing'], 404], [[first.id, other.id], 404]]) {
+    assert.equal((await create(ids)).status, status);
+    assert.deepEqual((await request(path)).body.map(story => story.id).sort(), [first.id, second.id].sort());
+  }
+  const created = await create([first.id, second.id, first.id]);
+  assert.equal(created.status, 200);
+  assert.deepEqual(created.body.context_story_ids, [first.id, second.id].sort());
+  assert.deepEqual((await request(path)).body.find(story => story.id === created.body.id).context_story_ids,
+    created.body.context_story_ids);
+});
+
 test('each Codex turn receives fresh direct context story fields, including after removal', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
-  const active = await item('linkedcontext');
   const background = await item('background');
   const nested = await item('nested');
+  const active = (await request(`/projects/${project.id}/items`, 'POST', {
+    title: 'Run story', description: 'MODE:linkedcontext', type: 'feature', priority: 'medium', status: 'todo',
+    context_story_ids: [background.id],
+  })).body;
   const activeLink = `/items/${active.id}/context-stories/${background.id}`;
-  await request(activeLink, 'PUT');
   await request(`/items/${background.id}/context-stories/${nested.id}`, 'PUT');
   await request(`/items/${background.id}/notes`, 'POST', { body: 'Private background note' });
   const start = async message => {

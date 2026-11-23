@@ -31,9 +31,9 @@ export interface ItemDraft {
   next_actor?: "user" | "codex" | null;
   next_action?: string;
   acceptance_criteria?: AcceptanceCriterion[];
+  context_story_ids?: string[];
 }
 export interface Item extends ItemDraft {
-  context_story_ids?: string[];
   forked_from_id?: string | null;
   forked_from_number?: number | null;
   id: string;
