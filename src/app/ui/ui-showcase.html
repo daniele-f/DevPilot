@@ -1,0 +1,308 @@
+<main class="showcase">
+  <header class="showcase-heading">
+    <a class="workspace-link" href="/"><dp-icon name="arrow-left" /> Back to DevPilot</a>
+    <h1>UI Component Showcase</h1>
+    <p>Reference for DevPilot's shared components and styles. Try each example with sample data.</p>
+  </header>
+  <nav #sectionNav class="showcase-links" aria-label="Showcase sections">
+    <a [href]="sectionLinkBase + '#showcase-buttons'">Buttons</a>
+    <a [href]="sectionLinkBase + '#showcase-fields'">Form controls</a>
+    <a [href]="sectionLinkBase + '#showcase-board'">Board controls</a>
+    <a [href]="sectionLinkBase + '#showcase-stories'">Story workflow</a>
+    <a [href]="sectionLinkBase + '#showcase-timeline'">Notes &amp; activity</a>
+    <a [href]="sectionLinkBase + '#showcase-feedback'">Feedback</a>
+  </nav>
+
+  <section aria-labelledby="showcase-buttons">
+    <h2 id="showcase-buttons">Buttons</h2>
+    <dl class="examples">
+      <div class="example">
+        <dt>Primary</dt>
+        <dd>Use for the main action in a view or dialog, such as saving a story.</dd>
+        <dd class="sample"><button type="button" class="primary" (click)="lastAction.set('Sample story saved.')">Save changes</button></dd>
+      </div>
+      <div class="example">
+        <dt>Secondary</dt>
+        <dd>Use for a supporting action alongside the primary one, such as canceling an edit.</dd>
+        <dd class="sample"><button type="button" class="secondary" (click)="lastAction.set('Sample edit canceled.')">Cancel</button></dd>
+      </div>
+      <div class="example">
+        <dt>Danger</dt>
+        <dd>Use for actions that discard work or remove data. Ask for confirmation when the action is hard to undo.</dd>
+        <dd class="sample"><button type="button" class="danger" (click)="confirmationOpen.set(true)">Discard changes</button></dd>
+      </div>
+      <div class="example">
+        <dt>Text</dt>
+        <dd>Use for low-emphasis actions, such as refreshing a list.</dd>
+        <dd class="sample"><button type="button" class="text-button" (click)="lastAction.set('Sample list refreshed.')"><dp-icon name="refresh" /> Refresh</button></dd>
+      </div>
+      <div class="example">
+        <dt>Icon</dt>
+        <dd>Use for a familiar action in a compact space. Give the button an accessible name.</dd>
+        <dd class="sample">
+          <button type="button" class="icon-button" aria-label="Add note" title="Add note" (click)="lastAction.set('Sample note action selected.')"><dp-icon name="plus" /></button>
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Side-panel collapse button</dt>
+        <dd>Use at the edge of the project sidebar to make room for the board. Expand the sidebar to see project names again.</dd>
+        <dd class="sample">
+          <div class="sample-sidebar" [class.is-collapsed]="sampleSidebarCollapsed()">
+            <button dpCollapseToggle class="sidebar-toggle"
+              target="sample sidebar" titleTarget="sidebar" controls="showcase-sidebar-content"
+              [expanded]="!sampleSidebarCollapsed()"
+              (click)="sampleSidebarCollapsed.set(!sampleSidebarCollapsed())"></button>
+            <div id="showcase-sidebar-content" [hidden]="sampleSidebarCollapsed()">
+              <div class="sample-sidebar-project"><dp-icon name="folder" /> Sample project</div>
+            </div>
+            @if (sampleSidebarCollapsed()) {
+              <span class="sample-sidebar-initials" aria-hidden="true">SP</span>
+              <span class="sr-only">Sample project</span>
+            }
+          </div>
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Disabled</dt>
+        <dd>Use when an action is temporarily unavailable, such as saving before a required field is filled in.</dd>
+        <dd class="sample"><button type="button" class="primary" disabled>Save changes</button></dd>
+      </div>
+    </dl>
+    <p class="demo-status" role="status">{{ lastAction() }}</p>
+  </section>
+
+  <section aria-labelledby="showcase-fields">
+    <h2 id="showcase-fields">Form controls</h2>
+    <dl class="examples">
+      <div class="example">
+        <dt>Text field</dt>
+        <dd>Use for short, single-line values such as story titles.</dd>
+        <dd class="sample"><label>Story title <input type="text" value="Improve board navigation" /></label></dd>
+      </div>
+      <div class="example">
+        <dt>Text area</dt>
+        <dd>Use for longer, plain-text input such as a short explanation or feedback.</dd>
+        <dd class="sample"><label>Feedback <textarea rows="3" placeholder="Describe what happened"></textarea></label></dd>
+      </div>
+      <div class="example">
+        <dt>Select</dt>
+        <dd>Use when someone needs to choose one value from a predefined list.</dd>
+        <dd class="sample">
+          <label>Priority
+            <select>
+              <option>Low</option>
+              <option selected>Medium</option>
+              <option>High</option>
+              <option>Urgent</option>
+            </select>
+          </label>
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="showcase-board">
+    <h2 id="showcase-board">Board controls</h2>
+    <dl class="examples">
+      <div class="example">
+        <dt>View switcher</dt>
+        <dd>Use to switch between the status board, the story list, and the archive.</dd>
+        <dd class="sample sample-stack">
+          <div dpStoryViewSwitcher class="showcase-view-tabs" [view]="view()" (viewSelected)="view.set($event)"></div>
+          @switch (view()) {
+            @case ('board') {
+              <article class="item-card">
+                <div class="card-open"><dp-board-card-content [item]="sampleStory" [preview]="true" /></div>
+              </article>
+            }
+            @case ('list') {
+              <p class="sample-result"><span class="item-code">#{{ sampleStory.card_number }}</span> {{ sampleStory.title }}</p>
+            }
+            @case ('archive') {
+              <p>No archived sample stories.</p>
+            }
+          }
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Story search</dt>
+        <dd>Use to filter stories by title, description, or story number.</dd>
+        <dd class="sample sample-stack">
+          <label dpStorySearch label="Search sample stories" placeholder="Search stories"
+            [query]="query()" (queryChange)="query.set($event)"></label>
+          <div role="status">
+            @for (story of sampleResults(); track story.id) {
+              <p class="sample-result"><span class="item-code">#{{ story.card_number }}</span> {{ story.title }}</p>
+            } @empty {
+              <p>No matching sample stories.</p>
+            }
+          </div>
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Collapsible lane</dt>
+        <dd>Use to group stories by status. Keep the status and story count visible when the lane is collapsed.</dd>
+        <dd class="sample">
+          <div class="board-column showcase-lane">
+            <header>
+              <h2><span class="status-dot" aria-hidden="true" [style.background]="todo.color"></span>{{ todo.label }} <span class="count">1</span></h2>
+              <button dpCollapseToggle class="lane-toggle" [target]="todo.label + ' lane'" [titleTarget]="todo.label"
+                controls="sample-lane" [expanded]="laneOpen()" (click)="laneOpen.set(!laneOpen())"></button>
+            </header>
+            <p class="sample-result" id="sample-lane" [hidden]="!laneOpen()">{{ sampleStory.title }}</p>
+          </div>
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Project progress</dt>
+        <dd>Use to show the share of stories completed alongside their counts.</dd>
+        <dd class="sample">
+          <div dpProjectSummary class="showcase-progress" [activeCount]="3" [completedCount]="2"
+            [progress]="40" progressLabel="Sample project completion"></div>
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="showcase-stories">
+    <h2 id="showcase-stories">Story workflow</h2>
+    <dl class="examples">
+      <div class="example">
+        <dt>Story card</dt>
+        <dd>Use on the board to summarize a story's type, title, description, and priority.</dd>
+        <dd class="sample">
+          <article class="item-card">
+            <div class="card-open"><dp-board-card-content [item]="sampleStory" [preview]="true" /></div>
+          </article>
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Story type labels</dt>
+        <dd>Use to distinguish ideas, features, bugs, and tasks at a glance.</dd>
+        <dd class="sample status-examples">
+          @for (type of types; track type) {
+            <span dpStoryTypeLabel [type]="type"></span>
+          }
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Priority indicators</dt>
+        <dd>Use to communicate urgency in compact spaces. Keep the text label alongside the bars.</dd>
+        <dd class="sample status-examples">
+          @for (priority of priorities; track priority) {
+            <span dpStoryPriority [priority]="priority"></span>
+          }
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Handoff summary</dt>
+        <dd>Use on story cards to identify who acts next and how many acceptance checks are complete.</dd>
+        <dd class="sample"><dp-workflow-summary [item]="handoff()" /></dd>
+      </div>
+      <div class="example">
+        <dt>Acceptance checklist</dt>
+        <dd>Use to track observable results. Check an item after verifying it. These boxes update the sample handoff summary above.</dd>
+        <dd class="sample">
+          @for (entry of checklist(); track entry.text; let index = $index) {
+            <label class="acceptance-row showcase-criterion">
+              <input #criterion type="checkbox" [checked]="entry.completed"
+                (change)="toggleCriterion(index, criterion.checked)" />
+              <span>{{ entry.text }}</span>
+            </label>
+          }
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Codex status pill</dt>
+        <dd>Use next to a story or activity to show whether Codex is working or needs attention.</dd>
+        <dd class="sample status-examples">
+          <dp-codex-status-pill status="running" />
+          <dp-codex-status-pill status="waiting" [approval]="true" />
+          <dp-codex-status-pill status="review" />
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="showcase-timeline">
+    <h2 id="showcase-timeline">Notes &amp; activity</h2>
+    <dl class="examples">
+      <div class="example">
+        <dt>Formatted note</dt>
+        <dd>Use Markdown to preserve emphasis, lists, and other structure in story notes.</dd>
+        <dd class="sample">
+          <article class="note"><div class="note-meta">
+            <span class="note-author note-author-codex">Codex</span>
+            <time datetime="2026-01-15T12:00:00Z">Jan 15, 2026</time>
+          </div><dp-note-content [body]="sampleNote" /></article>
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Activity details tooltip</dt>
+        <dd>Use next to a timeline entry to show what changed. Hover over or focus the question mark to see the details.</dd>
+        <dd class="sample">
+          <span>Me changed the title</span><dp-activity-tooltip [activity]="sampleActivity" tooltipId="showcase-activity-tooltip" />
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Timeline filter</dt>
+        <dd>Use to control whether the story timeline shows notes, activity, or both.</dd>
+        <dd class="sample sample-stack">
+          <div class="timeline-demo-toolbar"><dp-timeline-filter /></div>
+          <div class="sample-result" role="status">
+            @if (timeline.showNotes()) { <p><strong>Note</strong> · Keyboard review is ready.</p> }
+            @if (timeline.showActivities()) { <p><strong>Activity</strong> · You changed the title.</p> }
+            @if (!timeline.showNotes() && !timeline.showActivities()) { <p>No entries match the current filters.</p> }
+          </div>
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="showcase-feedback">
+    <h2 id="showcase-feedback">Feedback</h2>
+    <dl class="examples">
+      <div class="example">
+        <dt>Success notice</dt>
+        <dd>Use after an action succeeds when the result would otherwise be easy to miss.</dd>
+        <dd class="sample"><p class="notice">Sample changes saved.</p></dd>
+      </div>
+      <div class="example">
+        <dt>Loading skeleton</dt>
+        <dd>Use while fetching stories to reserve space and show the approximate shape of the content.</dd>
+        <dd class="sample">
+          <div dpStoryCardSkeleton></div>
+          <span class="sr-only">Example loading placeholder for a story card</span>
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Empty state</dt>
+        <dd>Use when a view has no results. Explain what is missing and give the reader a way to recover.</dd>
+        <dd class="sample">
+          <div dpStoryListEmpty class="showcase-empty" icon="search" description="Try a different title or story number.">
+            <h3>No matching stories</h3>
+            <a [href]="sectionLinkBase + '#showcase-board'">Back to board controls</a>
+          </div>
+        </dd>
+      </div>
+      <div class="example">
+        <dt>Error notice</dt>
+        <dd>Use when an action fails. Explain how to recover and put diagnostic information under Technical details.</dd>
+        <dd class="sample"><dp-error-notice [error]="sampleError" /></dd>
+      </div>
+      <div class="example">
+        <dt>Confirmation dialog</dt>
+        <dd>Use before discarding edits. Name the consequence and offer a way back.</dd>
+        <dd class="sample"><button type="button" class="secondary" (click)="confirmationOpen.set(true)">Open confirmation</button></dd>
+      </div>
+    </dl>
+  </section>
+
+  @if (confirmationOpen()) {
+    <dp-confirmation-dialog
+      message="Discard the edits in this example?"
+      (cancelled)="confirmationOpen.set(false)"
+      (discarded)="confirmationOpen.set(false); lastAction.set('Sample edits discarded.')"
+    />
+  }
+</main>

@@ -1233,7 +1233,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     height: 30px;
     margin-bottom: 10px;
   }
-  .empty-list h2 {
+  .empty-list :is(h2, h3) {
     font-size: 21px;
   }
   .empty-list p {
