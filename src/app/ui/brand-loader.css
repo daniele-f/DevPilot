@@ -1,6 +1,6 @@
 :host { display: inline-block; vertical-align: middle; }
 .loader { display: flex; align-items: center; justify-content: center; width: 172px; height: 132px; overflow: hidden; perspective: 240px; }
-.orbit-scene { --orbit-green: #b2ec8c; --orbit-ink: #182413; --depth: .65; --tilt: -10deg; display: block; position: relative; width: 172px; height: 104px; isolation: isolate; }
+.orbit-scene { --orbit-green: #b2ec8c; --orbit-ink: #182413; --depth: .65; --tilt: -10deg; --arrow-tip: 92.6772727% 50%; display: block; position: relative; width: 172px; height: 104px; isolation: isolate; }
 .orbit-box { position: absolute; width: 48px; height: 48px; left: calc(50% - 24px); top: calc(50% - 24px); background: var(--orbit-green); border-radius: 12px; transform: rotate(var(--tilt)); z-index: 1; }
 .orbit-arrow { position: absolute; width: 34px; height: 34px; left: 0; top: 0; overflow: visible; fill: var(--orbit-ink); offset-path: var(--orbit-path); offset-anchor: 50% 50%; offset-rotate: auto; offset-distance: 0%; }
 .orbit-arrow { offset-distance: calc(var(--dp-orbit-progress) * 100%); transform: scale(calc(1 + (var(--depth) - 1) * var(--perspective-enabled, 1) * min(var(--dp-orbit-progress) * 2, (1 - var(--dp-orbit-progress)) * 2))); }
@@ -10,7 +10,7 @@
 @property --dp-orbit-progress { syntax: '<number>'; inherits: true; initial-value: 0; }
 .orbit-scene { animation-name: orbit-progress; }
 .paused .orbit-scene { animation-play-state: paused; }
-.tip-spin { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 92.6772727% 50%; transform: rotateY(calc(180deg * (clamp(0, (var(--dp-orbit-progress) - .125) * 4, 1) - clamp(0, (var(--dp-orbit-progress) - .625) * 4, 1)))); }
+.tip-spin { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: var(--arrow-tip); transform: rotateY(calc(180deg * (clamp(0, (var(--dp-orbit-progress) - .125) * 4, 1) - clamp(0, (var(--dp-orbit-progress) - .625) * 4, 1)))); }
 .tip-scene .orbit-arrow { offset-rotate: 0deg; perspective: 180px; }
 .level-scene .orbit-box { transform: none; animation: none; }
 .orbit-arrow { left: var(--arrow-x, 0px); top: var(--arrow-y, 0px); }
@@ -35,6 +35,8 @@
 .orbit-box { rotate: var(--box-angle, 0deg); }
 .box-docked .orbit-box { rotate: 0deg; }
 @media (prefers-reduced-motion: no-preference) {
+  /* Keep the SVG tip (20.389, 11 in the 22-unit viewBox) on the guide through flips and scaling. */
+  .icon-start .orbit-arrow { offset-anchor: var(--arrow-tip); transform-origin: var(--arrow-tip); }
   .orbit-scene { animation-duration: var(--orbit-duration); animation-timing-function: var(--orbit-easing, linear); animation-iteration-count: infinite; }
   .element-tilt { animation-duration: var(--tilt-duration); animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
 }
