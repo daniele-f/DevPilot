@@ -43,6 +43,11 @@ import { DestroyRef, ElementRef, untracked } from '@angular/core';
 import { CardReferences, CardText, MarkdownLabel } from './ui/card-references';
 import { CardReferencePreview } from './ui/card-reference-preview';
 import { BoardCardContent } from './ui/board-card-content';
+import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './ui/board-controls';
+import { CollapseToggle } from './ui/collapse-toggle';
+import { StoryCardSkeleton } from './ui/story-card-skeleton';
+import { StoryListEmpty } from './ui/story-list-empty';
+import { StoryPriority, StoryTypeSymbol } from './ui/story-indicators';
 import { CardReferenceTransition } from './ui/card-reference-transition';
 
 interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
@@ -66,6 +71,14 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     PreviewStatus,
     PreviewChecklist,
     CodexStatusPill,
+    CollapseToggle,
+    ProjectSummary,
+    StoryCardSkeleton,
+    StoryListEmpty,
+    StoryPriority,
+    StorySearch,
+    StoryTypeSymbol,
+    StoryViewSwitcher,
   ],
   templateUrl: "./app.html",
 })
@@ -234,6 +247,11 @@ export class App {
   readonly view = signal<"board" | "list">("board");
   readonly archived = signal(false);
   readonly search = signal("");
+
+  selectStoryView(view: StoryDisplayMode): void {
+    if (view !== 'archive') this.view.set(view);
+    this.archived.set(view === 'archive');
+  }
   readonly mobileNav = signal(false);
   readonly sidebarCollapsed = signal(false);
   readonly collapsedLanes = signal<Readonly<Record<string, readonly Status[]>>>({});

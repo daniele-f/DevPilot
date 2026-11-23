@@ -36,15 +36,13 @@
   >
     <div class="brand">
       <span class="brand-mark"><svg viewBox="0 0 22 22" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span><span class="brand-name">DevPilot</span>
-      <button
-        class="icon-button sidebar-toggle desktop-only"
-        [attr.aria-label]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
-        [title]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
-        [attr.aria-expanded]="settingsOpen() || !sidebarCollapsed()"
+      <button dpCollapseToggle
+        class="sidebar-toggle desktop-only"
+        target="sidebar" controls="project-navigation"
+        [expanded]="!sidebarCollapsed()" [forceExpanded]="settingsOpen()"
         [disabled]="settingsOpen()"
-        aria-controls="project-navigation"
         (click)="sidebarCollapsed.set(!sidebarCollapsed())"
-      ><dp-icon [name]="sidebarCollapsed() ? 'lane-expand' : 'lane-collapse'" /></button>
+      ></button>
       <button
         class="icon-button mobile-only"
         aria-label="Close navigation"
@@ -222,49 +220,12 @@
           </button>
         </div>
       </div>
-      <div class="project-summary">
-        <span
-          ><i class="status-dot green"></i>{{active().length}} active
-          stories</span
-        ><span class="summary-divider"></span><span>{{done()}} completed</span>
-        <div
-          class="progress-track"
-          role="progressbar"
-          [attr.aria-valuenow]="progress()"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-label="Project completion"
-        >
-          <span [style.width.%]="progress()"></span>
-        </div>
-        <span class="progress-value">{{progress()}}%</span>
-      </div>
+      <div dpProjectSummary [activeCount]="active().length" [completedCount]="done()" [progress]="progress()"></div>
       <div class="view-toolbar">
         <button type="button" class="text-button" (click)="reopenLastStory()"
           [disabled]="!lastStory() || reopening() || store.busy() || store.loading()">Reopen last story</button>
-        <div class="view-tabs" role="group" aria-label="View">
-          <button
-            [class.active]="view()==='board' && !archived()"
-            (click)="view.set('board');archived.set(false)"
-          >
-            <dp-icon name="board" /> Board</button
-          ><button
-            [class.active]="view()==='list' && !archived()"
-            (click)="view.set('list');archived.set(false)"
-          >
-            <dp-icon name="list" /> List</button
-          ><button [class.active]="archived()" (click)="archived.set(true)">
-            <dp-icon name="archive" /> Archive
-          </button>
-        </div>
-        <label class="search-box"
-          ><dp-icon name="search" /><input
-            type="search"
-            aria-label="Search stories"
-            placeholder="Search..."
-            [ngModel]="search()"
-            (ngModelChange)="search.set($event)"
-        /></label>
+        <div dpStoryViewSwitcher [view]="archived() ? 'archive' : view()" (viewSelected)="selectStoryView($event)"></div>
+        <label dpStorySearch [query]="search()" (queryChange)="search.set($event)"></label>
         <button
           class="icon-button"
           aria-label="Refresh stories"
@@ -288,15 +249,7 @@
             @if(!laneCollapsed(status.id)){
             <div class="column-items">
               @for(placeholder of [1,2,3];track placeholder){
-              <div class="item-card skeleton-card">
-                <div class="card-open">
-                  <div class="card-meta"><span class="skeleton skeleton-short"></span><span class="skeleton skeleton-short"></span></div>
-                  <span class="skeleton skeleton-title"></span>
-                  <span class="skeleton"></span>
-                  <span class="skeleton skeleton-description"></span>
-                  <footer><span class="skeleton skeleton-short"></span><span class="skeleton skeleton-short"></span></footer>
-                </div>
-              </div>
+              <div dpStoryCardSkeleton></div>
               }
             </div>
             }
@@ -333,14 +286,10 @@
                 >{{column(status.id).length > 99 ? '99+' : column(status.id).length}}</span
               >
             </h2>
-            <button type="button" class="icon-button lane-toggle"
-              [attr.aria-label]="(laneCollapsed(status.id) ? 'Expand ' : 'Collapse ') + status.label + ' lane'"
-              [attr.aria-expanded]="!laneCollapsed(status.id)"
-              [attr.aria-controls]="'lane-items-' + status.id"
-              [title]="(laneCollapsed(status.id) ? 'Expand ' : 'Collapse ') + status.label"
-              (click)="toggleLane(status.id)">
-              <dp-icon [name]="laneCollapsed(status.id) ? 'lane-expand' : 'lane-collapse'" />
-            </button>
+            <button dpCollapseToggle class="lane-toggle"
+              [target]="status.label + ' lane'" [titleTarget]="status.label"
+              [expanded]="!laneCollapsed(status.id)" [controls]="'lane-items-' + status.id"
+              (click)="toggleLane(status.id)"></button>
           </header>
           <div
             class="column-items"
@@ -415,8 +364,7 @@
         @for(item of filtered();track item.id){
         <div class="list-row" [class.codex-card-working]="codexWorking(item.id)" [class.codex-card-waiting]="codexWaiting(item.id)">
           <div role="button" tabindex="0" (click)="clickCard($event, item)" (keydown)="activateCard($event, item)" class="list-title">
-            <span class="type-symbol" [attr.data-type]="item.type"
-              >{{item.type==='bug'?'⊗':item.type==='idea'?'✧':item.type==='feature'?'◇':'□'}}</span
+            <span dpStoryTypeSymbol class="type-symbol" [type]="item.type"></span
             ><span
               ><strong><dp-card-text [text]="item.title" /></strong>
               @if (noteDrafts.get(item).trim()) { <span class="note-draft-badge"><dp-icon name="note" /> Note draft</span> }
@@ -441,22 +389,16 @@
               </option>
               }
             </select></label
-          ><span
-            class="priority list-priority"
-            [attr.data-priority]="item.priority"
-            >{{item.priority | titlecase}}</span
+          ><span dpStoryPriority class="list-priority" [priority]="item.priority" [showBars]="false"></span
           ><span class="list-date">{{item.created_at | date:'MMM d, y'}}</span>
         </div>
         }@empty{
-        <div class="empty-list">
-          <dp-icon [name]="archived()?'archive':'list'" />
+        <div dpStoryListEmpty [icon]="archived()?'archive':'list'"
+          [description]="search()?'Try a different search.':archived()?'Stories you archive are kept here so you can find them later. Open an archived story to restore it to the project.':'Use Add Story to capture an idea, report a bug, or describe a task.'">
           <h2>
             {{search()?'No matching stories':archived()?'A clean archive.':'Every
             project starts with an idea.'}}
           </h2>
-          <p>
-            {{search()?'Try a different search.':archived()?'Stories you archive are kept here so you can find them later. Open an archived story to restore it to the project.':'Use Add Story to capture an idea, report a bug, or describe a task.'}}
-          </p>
         </div>
         }
       </div>
