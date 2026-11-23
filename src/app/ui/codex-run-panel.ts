@@ -21,7 +21,7 @@ import { CodexMessageField } from './codex-message-field';
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
         <header><h3 id="codex-work-heading">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
         @if (rewriteProposal(); as proposal) {
-          <section class="codex-request" aria-label="Proposed card text changes">
+          <section #rewriteReview class="codex-request" aria-label="Proposed card text changes" tabindex="-1">
             <h4>Proposed card text changes</h4>
             <p>Saved text stays unchanged until you approve.</p>
             @for (field of rewriteFields; track field.key) {
@@ -292,6 +292,13 @@ export class CodexRunPanel implements OnChanges {
   readonly rewriteNotice = signal('');
   readonly rewriteAvailable = signal(true);
   readonly rewriteFields = [{ key: 'title', label: 'Title' }, { key: 'description', label: 'Description' }, { key: 'type', label: 'Type' }] as const;
+  private readonly rewriteReview = viewChild<ElementRef<HTMLElement>>('rewriteReview');
+  focusRewriteProposal(): void {
+    const review = this.rewriteReview()?.nativeElement;
+    if (!review) return;
+    review.scrollIntoView({ block: 'start' });
+    review.focus({ preventScroll: true });
+  }
   async decideRewrite(decision: 'approve' | 'reject'): Promise<void> {
     const proposal = this.rewriteProposal();
     if (!proposal || !this.client?.cardRewrite) return;

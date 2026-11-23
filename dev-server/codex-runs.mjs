@@ -340,7 +340,7 @@ export class CodexRuns {
     if (row.text_version !== this.cardTextVersion(itemId)) fail(409, 'Card text changed. Reject this outdated proposal and request a fresh one.');
     const settings = this.textSettings(userId, item.project_id), after = JSON.parse(row.after_text);
     if (!settings.automatic_rewriting) fail(409, 'Automatic rewriting is disabled. Reject this proposal or enable rewriting before approval.');
-    if (settings.description_additions_only && (after.title !== item.title || after.type !== item.type || !after.description.startsWith(item.description)))
+    if (settings.description_additions_only && (after.title !== item.title || !after.description.startsWith(item.description)))
       fail(409, 'Current settings allow description additions only. Reject this proposal and request an append-only proposal.');
     this.workspace.asActor('codex', () => {
       this.workspace.writeItem(userId, item.project_id, after, itemId);
@@ -557,7 +557,7 @@ Preserve compatible behavior from both branches and all unfinished edits. Do not
       params.developerInstructions = params.developerInstructions.replace(cardInstructions,
         '\nAUTOMATIC CARD TEXT DISABLED: The project setting disables automatic card text editing. Preserve the title, description and type. Return card_update null in all messages. Manual field AI buttons remain available to the user.');
     }
-    if (textSettings.automatic_rewriting && textSettings.description_additions_only) params.developerInstructions += '\nAPPEND-ONLY CARD TEXT: Preserve title and type exactly. Only append new text to the existing description, preserving every existing character, including whitespace. Return the complete description with its unchanged prefix.';
+    if (textSettings.automatic_rewriting && textSettings.description_additions_only) params.developerInstructions += '\nAPPEND-ONLY CARD TEXT: Preserve the title exactly. You may update the story type. Only append new text to the existing description, preserving every existing character, including whitespace. Return the complete description with its unchanged prefix.';
     if (textSettings.automatic_rewriting && textSettings.require_approval) params.developerInstructions += '\nCARD TEXT APPROVAL: card_update creates a pending proposal. Saved card text changes only when the user approves it in the card before/after review. Do not claim the proposal has been applied.';
     params.developerInstructions += run.mode === 'implementation' ? brainstormProposalInstructions : '\nSet proposal_action null for all responses in Brainstorm.';
     const result = await rpc.request(threadId ? 'thread/resume' : 'thread/start', { ...params, ...(threadId ? { threadId } : {}) });
@@ -665,7 +665,7 @@ Preserve compatible behavior from both branches and all unfinished edits. Do not
       const settings = this.textSettings(run.userId, item.project_id);
       if (!settings.automatic_rewriting) return;
       if (settings.description_additions_only) {
-        delete replacements.title; delete replacements.type;
+        delete replacements.title;
         if (typeof value.description !== 'string' || value.description.length > 20000 || !value.description.startsWith(item.description)) fail(400, 'Only description additions are allowed; preserve the existing description exactly.');
         replacements.description = value.description;
       }
