@@ -1,5 +1,7 @@
 # DevPilot project preferences
 
+- Before adding or changing UI, check `src/app/ui` and `src/styles.css` for the existing component, style variant, or icon. Reuse it when it fits, or extend the shared definition with a variant when an existing control needs a new state. Keep the workspace and `/ui-showcase` on the same definitions so a change propagates to both. Keep showcase-specific code focused on sample data, usage notes, and layout.
+
 - Once the user approves a design, write the implementation plan and proceed directly with implementation in the current chat. Treat design approval as authorization for planning and implementation; do not ask for another plan approval or execution-method choice. Ask again only if there is a material scope change or a blocker requiring the user's decision. This preference overrides additional approval gates in skills.
 - When interpreting a story, use the latest text of its title, description, and notes. If the user edits that text, treat the current version as authoritative and ignore superseded versions, including older copies in conversation history.
 - Do not open or control browsers, request Firefox or other browser access, or perform manual, visual frontend/UI verification unless the user explicitly requests an exception.
