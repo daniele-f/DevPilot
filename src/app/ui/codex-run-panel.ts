@@ -1,7 +1,7 @@
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
 import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { CODEX_RUNS, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
+import { CODEX_RUNS, CardRewrite, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { LocalApiError } from '../core/local';
 import { message } from '../core/store';
@@ -20,6 +20,31 @@ import { CodexMessageField } from './codex-message-field';
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
         <header><h3 id="codex-work-heading">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
+        @if (rewriteProposal(); as proposal) {
+          <section class="codex-request" aria-label="Proposed card text changes">
+            <h4>Proposed card text changes</h4>
+            <p>Saved text stays unchanged until you approve.</p>
+            @for (field of rewriteFields; track field.key) {
+              @if (proposal.before[field.key] !== proposal.after[field.key]) {
+                <h5>{{field.label}}</h5>
+                <div class="rewrite-comparison">
+                  <div><strong>Before</strong><pre>{{proposal.before[field.key] || '(empty)'}}</pre></div>
+                  <div><strong>After</strong><pre>{{proposal.after[field.key] || '(empty)'}}</pre></div>
+                </div>
+              }
+            }
+            @if (proposal.stale) { <p role="status">Card text changed. Reject this outdated proposal and ask Codex for a fresh one.</p> }
+            <div class="codex-actions">
+              <button type="button" class="primary" (click)="decideRewrite('approve')"
+                [disabled]="working() || blocked() || proposal.stale || !!item().archived_at || item().status === 'done'">Approve</button>
+              <button type="button" class="secondary" (click)="decideRewrite('reject')" [disabled]="working()">Reject</button>
+            </div>
+          </section>
+        }
+        @if (rewriteNotice()) { <p role="status">{{rewriteNotice()}}</p> }
+        @if (client.cardRewrite && !rewriteAvailable()) {
+          <p class="muted" role="status">Restart DevPilot to enable card text proposal review. You can still respond to this story below.</p>
+        }
         @if (client.cardPermissions && loaded() && !permissions()) {
           <p class="muted" role="status">Restart DevPilot to enable tool-permission settings. You can still respond to this story below.</p>
         }
@@ -245,6 +270,9 @@ import { CodexMessageField } from './codex-message-field';
     }
   `,
   styles: `
+    .rewrite-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
+    .rewrite-comparison > div { min-width: 0; }
+    .rewrite-comparison pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; max-height: 24rem; overflow: auto; }
     .done-story-warning a { color: inherit; text-decoration: underline; }
     .preview-start-dots > span {
       display: inline-block;
@@ -260,6 +288,18 @@ import { CodexMessageField } from './codex-message-field';
   `,
 })
 export class CodexRunPanel implements OnChanges {
+  readonly rewriteProposal = signal<CardRewrite | null>(null);
+  readonly rewriteNotice = signal('');
+  readonly rewriteAvailable = signal(true);
+  readonly rewriteFields = [{ key: 'title', label: 'Title' }, { key: 'description', label: 'Description' }, { key: 'type', label: 'Type' }] as const;
+  async decideRewrite(decision: 'approve' | 'reject'): Promise<void> {
+    const proposal = this.rewriteProposal();
+    if (!proposal || !this.client?.cardRewrite) return;
+    await this.act(item => this.client!.cardRewrite!(item.id, { id: proposal.id, decision }), result => {
+      this.rewriteProposal.set(result);
+      this.rewriteNotice.set(decision === 'approve' ? 'Card text changes approved and applied.' : 'Proposal rejected. Saved text was preserved.');
+    });
+  }
   readonly threads = signal<BrainstormThread[]>([]);
   readonly thread = signal<BrainstormThread | null>(null);
   private readonly chat = viewChild<ElementRef<HTMLElement>>('brainstormChat');
@@ -345,6 +385,7 @@ export class CodexRunPanel implements OnChanges {
     if (!this.client || !changes['item'] || changes['item'].previousValue?.id === this.item().id) return;
     clearTimeout(this.timer);
     this.generation++;
+    this.rewriteProposal.set(null); this.rewriteNotice.set(''); this.rewriteAvailable.set(true);
     this.previewStartPending.set(false);
     this.closeThread(); this.threads.set([]);
     this.run.set(null); this.permissions.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.error.set('');
@@ -365,10 +406,18 @@ export class CodexRunPanel implements OnChanges {
         if (error instanceof LocalApiError && error.status === 404) return null;
         throw error;
       }) ?? Promise.resolve(null);
-      const [run, settings, threads, permissions] = await Promise.all([this.client.state(item.id), this.client.config(item.project_id), this.client.threads?.(item.id) ?? Promise.resolve([]), permissionsRequest]);
+      const proposalRequest = this.client.cardRewrite?.(item.id)
+        .then(proposal => ({ available: true, proposal }))
+        .catch(error => {
+          // Existing backend processes may predate this optional review route.
+          if (error instanceof LocalApiError && error.status === 404) return { available: false, proposal: null };
+          throw error;
+        }) ?? Promise.resolve({ available: true, proposal: null });
+      const [run, settings, threads, permissions, review] = await Promise.all([this.client.state(item.id), this.client.config(item.project_id), this.client.threads?.(item.id) ?? Promise.resolve([]), permissionsRequest, proposalRequest]);
       if (generation !== this.generation || mutation !== this.mutation || this.destroyed) return;
       if (!this.working()) this.run.set(run);
       this.permissions.set(permissions);
+      this.rewriteProposal.set(review.proposal); this.rewriteAvailable.set(review.available);
       this.threads.set(threads);
       if (this.selectedThread) void this.openThread(this.selectedThread);
       this.configured.set(!!settings.cwd);

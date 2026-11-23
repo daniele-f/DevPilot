@@ -18,6 +18,14 @@ import { ErrorNotice } from './error-notice';
             <p id="automatic-rewriting-help">When enabled, Codex automatically improves card titles and descriptions and updates story types during runs for all cards in this project. You can still use the AI buttons to rewrite fields manually.</p>
           </div>
         </div>
+        <div class="sub-options">
+          <label><input type="checkbox" [checked]="additionsOnly()" [disabled]="!loaded() || saving() || !enabled()"
+            (change)="save($event, 'description_additions_only')" aria-describedby="description-additions-help" /> Only allow additions to the description</label>
+          <p id="description-additions-help">Preserves the existing description, title, and type exactly. Codex can only append new description text.</p>
+          <label><input type="checkbox" [checked]="approval()" [disabled]="!loaded() || saving() || !enabled()"
+            (change)="save($event, 'require_approval')" aria-describedby="rewrite-approval-help" /> Apply changes only after approval</label>
+          <p id="rewrite-approval-help">Review the before/after comparison on each card, then approve or reject the proposal. Manual AI buttons are unaffected.</p>
+        </div>
         @if (saving()) { <p role="status">Saving text editing settings...</p> }
         @if (saved()) { <p role="status">Text editing settings saved.</p> }
         @if (error()) { <dp-error-notice context="Couldn’t load or save text editing settings." [error]="error()" /> }
@@ -33,12 +41,19 @@ import { ErrorNotice } from './error-notice';
     label { display: block; margin: 0; cursor: pointer; }
     input { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 3px; accent-color: var(--accent); }
     p { margin: 12px 0 0; font-size: 12px; line-height: 1.5; }
+    .sub-options { margin-inline-start: 24px; margin-block-start: 12px; }
+    .sub-options label { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; min-height: 44px; }
+    .sub-options label:has(input:disabled) { opacity: 0.6; cursor: default; }
+    .sub-options input { margin: 0; }
+    .sub-options p { margin: 0 0 12px 24px; }
   `],
 })
 export class ProjectTextSettings implements OnChanges {
   readonly projectId = input.required<string>();
   readonly client = inject(CODEX_RUNS, { optional: true });
   readonly enabled = signal(false);
+  readonly additionsOnly = signal(false);
+  readonly approval = signal(false);
   readonly loaded = signal(false);
   readonly saving = signal(false);
   readonly saved = signal(false);
@@ -49,7 +64,7 @@ export class ProjectTextSettings implements OnChanges {
 
   ngOnChanges(): void {
     const version = ++this.version;
-    this.loaded.set(false); this.enabled.set(false); this.saving.set(false); this.saved.set(false); this.error.set('');
+    this.loaded.set(false); this.enabled.set(false); this.additionsOnly.set(false); this.approval.set(false); this.saving.set(false); this.saved.set(false); this.error.set('');
     void this.load(version);
   }
 
@@ -59,20 +74,25 @@ export class ProjectTextSettings implements OnChanges {
       const state = await this.client.textSettings(this.projectId());
       if (version !== this.version) return;
       this.enabled.set(state.automatic_rewriting); this.loaded.set(true);
+      this.additionsOnly.set(state.description_additions_only ?? false); this.approval.set(state.require_approval ?? false);
     } catch (error) { if (version === this.version) this.error.set(message(error)); }
   }
 
-  async save(event: Event): Promise<void> {
+  async save(event: Event, key: 'automatic_rewriting' | 'description_additions_only' | 'require_approval' = 'automatic_rewriting'): Promise<void> {
     const control = event.target as HTMLInputElement;
     const enabled = control.checked;
-    control.checked = this.enabled();
+    const settings = { automatic_rewriting: this.enabled(), description_additions_only: this.additionsOnly(), require_approval: this.approval() };
+    control.checked = settings[key];
+    settings[key] = enabled;
     if (!this.client?.textSettings || !this.loaded() || this.saving()) return;
+    if (key !== 'automatic_rewriting' && !this.enabled()) return;
     const version = this.version;
     this.saving.set(true); this.saved.set(false); this.error.set('');
     try {
-      const state = await this.client.textSettings(this.projectId(), enabled);
+      const state = await this.client.textSettings(this.projectId(), settings.automatic_rewriting, settings);
       if (version !== this.version) return;
       this.enabled.set(state.automatic_rewriting); this.saved.set(true);
+      this.additionsOnly.set(state.description_additions_only ?? false); this.approval.set(state.require_approval ?? false);
     } catch (error) { if (version === this.version) this.error.set(message(error)); }
     finally { if (version === this.version) this.saving.set(false); }
   }

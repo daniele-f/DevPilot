@@ -13,11 +13,95 @@ async function setup(t, automaticRewriting = true) {
   db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
   const workspace = new Workspace(db), runs = new CodexRuns(db, workspace);
   const project = workspace.createProject('owner', 'Project');
-  if (automaticRewriting) runs.textSettings('owner', project.id, { automatic_rewriting: true });
+  if (automaticRewriting) runs.textSettings('owner', project.id, { automatic_rewriting: true, description_additions_only: false, require_approval: false });
   const item = workspace.saveItem('owner', project.id, { title: 'Description', description: 'Keep CSV export.', type: 'task', priority: 'medium', status: 'in_progress' });
   const run = { userId: 'owner', itemId: item.id, cardSnapshot: { title: item.title, description: item.description, type: item.type } };
   return { workspace, runs, run, project, saved: () => workspace.item(item.id, 'owner') };
 }
+
+test('rewrite sub-options default off and append-only preserves exact text and metadata', async t => {
+  const { runs, run, project, saved } = await setup(t);
+  assert.equal(runs.textSettings('owner', project.id).description_additions_only, false);
+  runs.textSettings('owner', project.id, { automatic_rewriting: true, description_additions_only: true });
+  runs.applyCardUpdate(run, { title: 'Changed', description: 'Replacement', type: 'feature' });
+  assert.equal(saved().description, 'Keep CSV export.');
+  runs.applyCardUpdate(run, { title: 'Changed', description: 'Keep CSV export.\n\nMore scope.', type: 'feature' });
+  assert.equal(saved().title, 'Description');
+  assert.equal(saved().type, 'task');
+  assert.equal(saved().description, 'Keep CSV export.\n\nMore scope.');
+});
+
+test('append-only retains leading/trailing whitespace and no-op descriptions exactly', async t => {
+  const { runs, run, workspace, project, saved } = await setup(t);
+  const original = '  Keep CSV export.\n  ';
+  workspace.saveItem('owner', project.id, { description: original }, run.itemId);
+  run.cardSnapshot.description = original;
+  runs.textSettings('owner', project.id, { automatic_rewriting: true, description_additions_only: true });
+  runs.applyCardUpdate(run, { title: 'Changed', description: original, type: 'feature' });
+  assert.equal(saved().description, original);
+  runs.applyCardUpdate(run, { title: 'Changed', description: original + '\nMore.  ', type: 'feature' });
+  assert.equal(saved().description, original + '\nMore.  ');
+});
+
+test('proposals survive manager recreation, preserve unrelated changes, and enforce access and card state', async t => {
+  const { runs, run, workspace, project, saved } = await setup(t);
+  runs.textSettings('owner', project.id, { automatic_rewriting: true, require_approval: true, description_additions_only: true });
+  runs.applyCardUpdate(run, { title: 'Ignored', description: 'Keep CSV export. More.', type: 'feature' });
+  const restored = new CodexRuns(workspace.db, workspace);
+  const proposal = restored.cardRewrite('owner', run.itemId);
+  assert.equal(proposal.after.title, 'Description');
+  assert.equal(proposal.after.type, 'task');
+  assert.throws(() => restored.cardRewrite('stranger', run.itemId), /not found/i);
+  assert.throws(() => restored.cardRewrite('stranger', run.itemId, { id: proposal.id, decision: 'approve' }), /not found/i);
+  runs.textSettings('owner', project.id, { automatic_rewriting: false });
+  assert.throws(() => restored.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'approve' }), /disabled/i);
+  runs.textSettings('owner', project.id, { automatic_rewriting: true });
+  workspace.saveItem('owner', project.id, { status: 'done' }, run.itemId);
+  assert.throws(() => restored.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'approve' }), /reopen/i);
+  workspace.saveItem('owner', project.id, { status: 'testing', priority: 'high' }, run.itemId);
+  restored.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'approve' });
+  assert.equal(saved().priority, 'high');
+  assert.equal(saved().description, 'Keep CSV export. More.');
+  assert.equal(workspace.activity('owner', run.itemId).findLast(e => e.field === 'description').actor, 'codex');
+});
+
+test('approval stages durable before/after, rejects, and approves only the latest proposal', async t => {
+  const { runs, run, project, saved } = await setup(t);
+  runs.textSettings('owner', project.id, { automatic_rewriting: true, require_approval: true });
+  const update = { title: 'Proposal', description: 'Revised scope.', type: 'feature' };
+  runs.applyCardUpdate(run, update);
+  assert.equal(saved().title, 'Description');
+  const proposal = runs.cardRewrite('owner', run.itemId);
+  assert.equal(proposal.before.title, 'Description');
+  assert.equal(proposal.after.title, 'Proposal');
+  runs.applyCardUpdate(run, { ...update, title: 'New proposal' });
+  assert.throws(() => runs.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'approve' }), /changed|latest/i);
+  let latest = runs.cardRewrite('owner', run.itemId);
+  runs.cardRewrite('owner', run.itemId, { id: latest.id, decision: 'reject' });
+  assert.equal(runs.cardRewrite('owner', run.itemId), null);
+  assert.equal(saved().title, 'Description');
+  runs.applyCardUpdate(run, update);
+  latest = runs.cardRewrite('owner', run.itemId);
+  runs.cardRewrite('owner', run.itemId, { id: latest.id, decision: 'approve' });
+  assert.equal(saved().title, 'Proposal');
+  assert.equal(runs.cardRewrite('owner', run.itemId), null);
+});
+
+test('approval blocks concurrent text edits and enforces current append-only settings', async t => {
+  const { runs, run, workspace, project, saved } = await setup(t);
+  runs.textSettings('owner', project.id, { automatic_rewriting: true, require_approval: true });
+  runs.applyCardUpdate(run, { title: 'Proposal', description: 'Replacement', type: 'feature' });
+  let proposal = runs.cardRewrite('owner', run.itemId);
+  runs.textSettings('owner', project.id, { automatic_rewriting: true, description_additions_only: true });
+  assert.throws(() => runs.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'approve' }), /append|addition/i);
+  runs.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'reject' });
+  runs.applyCardUpdate(run, { title: 'Description', description: 'Keep CSV export. More.', type: 'task' });
+  proposal = runs.cardRewrite('owner', run.itemId);
+  workspace.saveItem('owner', project.id, { title: 'User title' }, run.itemId);
+  assert.equal(runs.cardRewrite('owner', run.itemId).stale, true);
+  assert.throws(() => runs.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'approve' }), /changed|outdated/i);
+  assert.equal(saved().description, 'Keep CSV export.');
+});
 
 test('card updates record Codex before/after history and repeated values are no-ops', async t => {
   const { workspace, runs, run, saved } = await setup(t);
@@ -96,16 +180,16 @@ test('default-off migration preserves existing choices and defaults new rows to 
 
 test('automatic rewriting defaults off, can be disabled during a run, and can be restored', async t => {
   const { runs, run, project, saved } = await setup(t, false);
-  assert.deepEqual(runs.textSettings('owner', project.id), { automatic_rewriting: false });
+  assert.deepEqual(runs.textSettings('owner', project.id), { automatic_rewriting: false, description_additions_only: false, require_approval: false });
   runs.applyCardUpdate(run, { title: 'Unwanted default', description: 'Unwanted default', type: 'bug' });
   assert.equal(saved().title, 'Description');
-  runs.textSettings('owner', project.id, { automatic_rewriting: true });
-  runs.textSettings('owner', project.id, { automatic_rewriting: false });
+  runs.textSettings('owner', project.id, { automatic_rewriting: true, description_additions_only: false, require_approval: false });
+  runs.textSettings('owner', project.id, { automatic_rewriting: false, description_additions_only: false, require_approval: false });
   runs.applyCardUpdate(run, { title: 'Unwanted title', description: 'Unwanted description', type: 'bug' });
   assert.equal(saved().title, 'Description');
   assert.equal(saved().description, 'Keep CSV export.');
   assert.equal(saved().type, 'task');
-  runs.textSettings('owner', project.id, { automatic_rewriting: true });
+  runs.textSettings('owner', project.id, { automatic_rewriting: true, description_additions_only: false, require_approval: false });
   runs.applyCardUpdate(run, { title: 'Wanted title', description: 'Wanted description', type: 'feature' });
   assert.equal(saved().title, 'Wanted title');
 });
