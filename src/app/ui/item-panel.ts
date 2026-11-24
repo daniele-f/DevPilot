@@ -65,16 +65,18 @@ import { storyTimeline, activityAuthor, activityAction, previewActivityUrl } fro
 import { CodexRunPanel } from './codex-run-panel';
 import { CODEX_RUNS } from '../core/codex-runs';
 import { ForkStoryDialog } from './fork-story-dialog';
+import { ContextStories, type ContextStoriesView } from './context-stories';
 export interface ItemPanelPosition {
   scrollTop: number;
   fullscreen: boolean;
   stacked?: boolean;
   follow: 'top' | 'bottom' | null;
+  contextStories?: ContextStoriesView;
 }
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [ForkStoryDialog, CardText, CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
+  imports: [ContextStories, ForkStoryDialog, CardText, CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
   template: `
     @if (forkOpen() && item(); as source) {
       <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
@@ -120,6 +122,11 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           @if (panel.run(); as run) { @if (run.id) {
             <dp-codex-status-pill [status]="run.status" />
           } }
+          @if (panel.rewriteProposal(); as proposal) {
+            <button type="button" class="secondary" (click)="stopAutoScroll(); panel.focusRewriteProposal()">
+              {{proposal.stale ? 'Review outdated changes' : 'Changes need approval'}}
+            </button>
+          }
         }</div>
         <div #headerTitle class="card-header-title" [class.card-header-title-visible]="headerTitleVisible()" aria-hidden="true">
           <div><span><dp-card-text [text]="draft.title" /></span></div>
@@ -306,6 +313,12 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <dp-error-notice context="Story action failed." [error]="error() || validationError()" />
           }
         </form>
+        @if (!removed() && repo.setContextStory && setContextStory()) {
+          <dp-context-stories [projectId]="item()?.project_id ?? projectId()" [itemId]="item()?.id ?? null"
+            [currentNumber]="item()?.card_number ?? undefined"
+            [title]="draft.title" [description]="draft.description" [linkedStoryIds]="item() ? item()?.context_story_ids ?? [] : draftContextStoryIds()"
+            [initialView]="initialContextStoriesView" [busy]="busy()" [update]="updateContextStory" />
+        }
         @if (item(); as current) {
           @if (codexPanel()?.client) {
             <hr class="story-section-separator" />
@@ -632,6 +645,8 @@ export class ItemPanel implements OnInit, OnChanges {
   private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
   private focusedAttention = '';
   readonly codexPanel = viewChild(CodexRunPanel);
+  private readonly contextStories = viewChild(ContextStories);
+  protected initialContextStoriesView?: ContextStoriesView;
   readonly noteImages = viewChild(NoteAttachments);
   readonly noteImagePreviews = signal<ImagePreview[]>([]);
   readonly noteImageReading = signal(false);
@@ -710,6 +725,18 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly forkOpen = signal(false);
   forkCreated(item: Item): void { this.forkOpen.set(false); this.forked.emit(item); }
   readonly persist = input<((draft: ItemDraft) => Promise<unknown>) | null>(null);
+  readonly setContextStory = input<((itemId: string, contextItemId: string, linked: boolean) => Promise<void>) | null>(null);
+  readonly draftContextStoryIds = signal<string[]>([]);
+  readonly updateContextStory = async (contextItemId: string, linked: boolean): Promise<void> => {
+    const item = this.item();
+    if (item) {
+      await this.setContextStory()!(item.id, contextItemId, linked);
+    } else {
+      this.draftContextStoryIds.update(ids => linked
+        ? [...new Set([...ids, contextItemId])]
+        : ids.filter(id => id !== contextItemId));
+    }
+  };
   readonly saving = signal(false);
   readonly saveError = signal('');
   private retryFields: Array<keyof ItemDraft> = [];
@@ -989,8 +1016,7 @@ export class ItemPanel implements OnInit, OnChanges {
     // Run after textarea fitting and other render writes have changed content height.
     afterEveryRender({ read: () => {
       if (this.restoringPosition) {
-        const root = this.scrollArea()?.nativeElement;
-        if (root) root.scrollTop = this.initialPosition()?.scrollTop ?? 0;
+        this.restoreScrollPosition(this.initialPosition()?.scrollTop ?? 0);
         if (!this.notesLoading()) this.restoringPosition = false;
       }
       this.followScrollEdge();
@@ -1034,9 +1060,19 @@ export class ItemPanel implements OnInit, OnChanges {
     });
   }
   visitPosition(): ItemPanelPosition {
-    return { scrollTop: this.scrollArea()?.nativeElement.scrollTop ?? 0, fullscreen: this.fullscreen(), stacked: !!this.initialPosition()?.stacked, follow: this.autoScroll() };
+    return {
+      scrollTop: this.scrollArea()?.nativeElement.scrollTop ?? 0,
+      fullscreen: this.fullscreen(),
+      stacked: !!this.initialPosition()?.stacked,
+      follow: this.autoScroll(),
+      contextStories: this.contextStories()?.visitView(),
+    };
   }
   referenceSheet(): HTMLElement | null { return this.element.nativeElement.querySelector('.item-sheet'); }
+  restoreScrollPosition(scrollTop: number): void {
+    const root = this.scrollArea()?.nativeElement;
+    if (root) root.scrollTop = scrollTop;
+  }
   focusReference(): void {
     this.element.nativeElement.querySelector<HTMLElement>('.card-reference-back, #edit-item-title, #item-title')?.focus({ preventScroll: true });
   }
@@ -1276,6 +1312,7 @@ export class ItemPanel implements OnInit, OnChanges {
   ngOnInit(): void {
     const position = this.initialPosition();
     if (position) {
+      this.initialContextStoriesView = position.contextStories;
       this.fullscreen.set(position.fullscreen);
       this.autoScroll.set(position.follow);
       this.restoringPosition = true;
@@ -1313,11 +1350,13 @@ export class ItemPanel implements OnInit, OnChanges {
     if (changes['item'] && changes['item'].previousValue?.id !== item?.id) {
       this.noteImagePreviews.set([]);
       this.noteImageReading.set(false);
+      this.draftContextStoryIds.set([]);
     }
     if ((changes['item']?.previousValue && changes['item'].previousValue.id !== item?.id)
       || (changes['projectId'] && !changes['projectId'].firstChange)) {
       this.confirmedAiTitle.set(null);
       this.confirmedAiDescription.set(null);
+      this.draftContextStoryIds.set([]);
     }
     if (this.removed() || (changes['item'] && changes['item'].previousValue?.id !== item?.id)) this.missingTitle.set(false);
     if (!this.initialized || !item || this.removed()) return;
@@ -1423,7 +1462,7 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   requestReferenceNavigation(navigate: () => void, message = 'Discard your unsaved changes and open the referenced story?'): void {
     if (this.confirmation() || this.confirmationBusy()) return;
-    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length || this.fieldImagesPending()) {
+    if (this.hasUnsavedChanges()) {
       this.referenceNavigation = navigate;
       this.confirmation.set({ message, action: 'reference' });
       return;
@@ -1435,10 +1474,15 @@ export class ItemPanel implements OnInit, OnChanges {
     if (this.canGoBack()) this.backRequested.emit();
     else this.requestClose();
   }
+  private hasUnsavedChanges(): boolean {
+    return this.initial !== JSON.stringify(this.draft) || this.draftContextStoryIds().length > 0
+      || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length > 0
+      || this.fieldImagesPending();
+  }
   requestClose(action: 'close' | 'tool-permissions' = 'close'): void {
     if (this.confirmation()) return;
     if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
-    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length || this.fieldImagesPending()) {
+    if (this.hasUnsavedChanges()) {
       this.confirmation.set({ message: 'Discard your unsaved changes?', action });
       return;
     }
@@ -1582,7 +1626,9 @@ export class ItemPanel implements OnInit, OnChanges {
     if (!this.canFinish()) return;
     if (this.offerMissingTitle()) return;
     try {
-      this.saved.emit(validateItem({ ...this.draft, title: validateCardTitle(this.draft.title) }));
+      const value = validateItem({ ...this.draft, title: validateCardTitle(this.draft.title) });
+      const contextStoryIds = this.draftContextStoryIds();
+      this.saved.emit(contextStoryIds.length ? { ...value, context_story_ids: contextStoryIds } : value);
     } catch (e) {
       this.validationError.set(message(e));
       document.getElementById("item-title")?.focus();

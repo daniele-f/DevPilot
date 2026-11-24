@@ -805,7 +805,12 @@ export class App {
         if (previous) this.referenceHistory.update(history => history.slice(0, -1));
         else if (source) this.referenceHistory.update(history => [...history.slice(-49), { item: source, position: sourcePosition }]);
         else this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        const position = previous?.position ?? { ...sourcePosition, scrollTop: 0, stacked: sourcePosition.fullscreen };
+        const position = previous?.position ?? {
+          scrollTop: 0,
+          fullscreen: sourcePosition.fullscreen,
+          stacked: sourcePosition.fullscreen,
+          follow: sourcePosition.follow,
+        };
         this.showReference(item, position, !previous, content);
         return this.referenceRendered(item.id, current);
       }, { stacked: !previous && sourcePosition.fullscreen });
@@ -823,7 +828,15 @@ export class App {
     } finally {
       if (current()) {
         this.referenceNavigating.set(false);
-        afterNextRender(() => { if (current()) this.itemPanel()?.focusReference(); }, { injector: this.injector });
+        afterNextRender(() => {
+          if (!current()) return;
+          const panel = this.itemPanel();
+          // The return animation can change the scroll range as the panel resizes.
+          if (previous && panel?.item()?.id === target.id) {
+            panel.restoreScrollPosition(previous.position.scrollTop);
+          }
+          panel?.focusReference();
+        }, { injector: this.injector });
       }
     }
   }
@@ -868,6 +881,8 @@ export class App {
       this.error.set(message(e));
     }
   }
+  readonly setContextStory = (itemId: string, contextItemId: string, linked: boolean): Promise<void> =>
+    this.store.setContextStory(itemId, contextItemId, linked);
   readonly persistCard = async (draft: ItemDraft): Promise<void> => {
     const item = this.openPanelItem();
     if (!item || this.openPanelRemoved()) throw new Error('This story is no longer available.');

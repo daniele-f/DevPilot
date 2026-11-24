@@ -92,6 +92,101 @@ async function setup(t, databasePath = ':memory:') {
   return { request, project, item, wait, restart };
 }
 
+test('context links are unique, same-project, shared, and leave story workflow independent', async t => {
+  const { request, project, item } = await setup(t);
+  const firstDraft = await item('first');
+  const second = await item('second');
+  const backgroundDraft = await item('background');
+  const updateStory = async (story, fields) =>
+    (await request(`/projects/${project.id}/items/${story.id}`, 'PATCH', fields)).body;
+  const first = await updateStory(firstDraft, { status: 'in_progress', next_actor: 'codex' });
+  const background = await updateStory(backgroundDraft, { status: 'testing', next_actor: 'user' });
+  const otherProject = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  const otherStory = (await request(`/projects/${otherProject.id}/items`, 'POST', {
+    title: 'Elsewhere', description: '', type: 'feature', priority: 'medium', status: 'todo',
+  })).body;
+  const link = (source, target, method = 'PUT') => request(`/items/${source.id}/context-stories/${target.id}`, method);
+  const stories = async () => (await request(`/projects/${project.id}/items`)).body;
+
+  assert.equal((await link(first, background)).status, 200);
+  assert.equal((await link(first, background)).status, 200);
+  assert.equal((await link(second, background)).status, 200);
+  assert.equal((await link(first, first)).status, 400);
+  assert.equal((await link(first, otherStory)).status, 404);
+  assert.equal((await link(otherStory, first)).status, 404);
+  let items = await stories();
+  assert.deepEqual(items.find(story => story.id === first.id).context_story_ids, [background.id]);
+  assert.deepEqual(items.find(story => story.id === second.id).context_story_ids, [background.id]);
+  for (const original of [first, second, background]) {
+    const current = items.find(story => story.id === original.id);
+    assert.equal(current.status, original.status);
+    assert.equal(current.next_actor, original.next_actor);
+    assert.equal(current.updated_at, original.updated_at);
+  }
+
+  assert.equal((await link(first, background, 'DELETE')).status, 200);
+  assert.deepEqual((await stories()).find(story => story.id === first.id).context_story_ids, []);
+  await request(`/items/${background.id}/archive`, 'PATCH', { archived: true });
+  assert.deepEqual((await stories()).find(story => story.id === second.id).context_story_ids, [background.id]);
+  await request(`/items/${background.id}`, 'DELETE');
+  assert.deepEqual((await stories()).find(story => story.id === second.id).context_story_ids, []);
+});
+
+test('story creation saves context links atomically and deduplicates selections', async t => {
+  const { request, project, item } = await setup(t);
+  const first = await item('first');
+  const second = await item('second');
+  const otherProject = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  const draft = { title: 'New story', description: '', type: 'task', priority: 'medium', status: 'todo' };
+  const other = (await request(`/projects/${otherProject.id}/items`, 'POST', draft)).body;
+  const path = `/projects/${project.id}/items`;
+  const create = context_story_ids => request(path, 'POST', { ...draft, context_story_ids });
+  for (const [ids, status] of [[first.id, 400], [[42], 400], [[first.id, 'missing'], 404], [[first.id, other.id], 404]]) {
+    assert.equal((await create(ids)).status, status);
+    assert.deepEqual((await request(path)).body.map(story => story.id).sort(), [first.id, second.id].sort());
+  }
+  const created = await create([first.id, second.id, first.id]);
+  assert.equal(created.status, 200);
+  assert.deepEqual(created.body.context_story_ids, [first.id, second.id].sort());
+  assert.deepEqual((await request(path)).body.find(story => story.id === created.body.id).context_story_ids,
+    created.body.context_story_ids);
+});
+
+test('each Codex turn receives fresh direct context story fields, including after removal', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const background = await item('background');
+  const nested = await item('nested');
+  const active = (await request(`/projects/${project.id}/items`, 'POST', {
+    title: 'Run story', description: 'MODE:linkedcontext', type: 'feature', priority: 'medium', status: 'todo',
+    context_story_ids: [background.id],
+  })).body;
+  const activeLink = `/items/${active.id}/context-stories/${background.id}`;
+  await request(`/items/${background.id}/context-stories/${nested.id}`, 'PUT');
+  await request(`/items/${background.id}/notes`, 'POST', { body: 'Private background note' });
+  const start = async message => {
+    assert.equal((await request(`/items/${active.id}/codex`, 'POST', { message })).status, 200);
+    const run = await wait(active.id, r => ['review', 'failed'].includes(r?.status));
+    assert.equal(run.status, 'review', run.summary);
+    return JSON.parse(run.summary);
+  };
+  assert.deepEqual(await start('Read the linked context.'), [{
+    card_number: background.card_number, title: 'Run story', status: 'todo', description: 'MODE:background',
+    acceptance_criteria: [{ text: 'Acceptance example', completed: false }],
+  }]);
+
+  await request(`/projects/${project.id}/items/${background.id}`, 'PATCH', {
+    title: 'Updated background', status: 'testing', description: 'Latest details',
+    acceptance_criteria: [{ text: 'Updated check', completed: false }],
+  });
+  assert.deepEqual(await start('resume-check'), [{
+    card_number: background.card_number, title: 'Updated background', status: 'testing', description: 'Latest details',
+    acceptance_criteria: [{ text: 'Updated check', completed: false }],
+  }]);
+  await request(activeLink, 'DELETE');
+  assert.deepEqual(await start('resume-check'), []);
+});
+
 test('automatic text settings validate, persist across restarts and isolate projects', async t => {
   const storage = await mkdtemp(join(tmpdir(), 'dp-text-settings-'));
   const { request, project, restart } = await setup(t, join(storage, 'settings.sqlite'));
@@ -401,6 +496,60 @@ test('Ready for Review can explicitly return to a read-only Brainstorm and retai
   assert.deepEqual((await request(`${base}/brainstorms/${first.id}`)).body, log);
   await request(path, 'PATCH', { status: 'done' });
   assert.equal((await request(`${base}/codex`, 'POST', { mode: 'brainstorm' })).status, 400);
+});
+
+test('stopping a brainstorm restores the prior lane and preserves the rejected discussion', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const story = await item('brainstorm');
+  const base = `/items/${story.id}`;
+  const items = `/projects/${project.id}/items`;
+  await request(`${items}/${story.id}`, 'PATCH', { status: 'testing' });
+  const started = await request(`${base}/codex`, 'POST', { mode: 'brainstorm', message: 'Discuss a change I might reject.' });
+  assert.equal(started.status, 200);
+  await wait(story.id, r => r?.status === 'needs_input');
+  const threadPath = `${base}/brainstorms/${started.body.brainstorm_thread_id}`;
+  const before = (await request(threadPath)).body;
+  const stopped = await request(`${base}/codex`, 'POST', { action: 'stop_brainstorm' });
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+  assert.equal(stopped.body.id, started.body.id);
+  assert.equal(stopped.body.status, 'interrupted');
+  assert.equal(stopped.body.attention, null);
+  assert.deepEqual(stopped.body.pending, []);
+  assert.equal(stopped.body.brainstorm_finished, 1);
+  const saved = (await request(items)).body.find(i => i.id === story.id);
+  assert.equal(saved.status, 'testing');
+  assert.equal(saved.next_actor, 'user');
+  assert.equal(saved.description, story.description);
+  assert.deepEqual(saved.acceptance_criteria, story.acceptance_criteria);
+  const thread = (await request(threadPath)).body;
+  assert.ok(thread.closed_at);
+  assert.ok(thread.dismissed_at);
+  assert.deepEqual(thread.messages, before.messages);
+  assert.equal((await request(`${base}/codex`, 'POST', { action: 'stop_brainstorm' })).status, 409);
+  assert.equal((await request(`${base}/codex`, 'POST', { mode: 'brainstorm' })).status, 200);
+  await wait(story.id, r => r?.status === 'needs_input');
+  assert.equal((await request(`${base}/brainstorms`)).body.length, 2);
+  await request(`${items}/${story.id}`, 'PATCH', { description: 'MODE:dismissedbrainstorm' });
+  assert.equal((await request(`${base}/codex`, 'POST', { mode: 'implementation' })).status, 200);
+  const result = await wait(story.id, r => ['review', 'failed'].includes(r?.status));
+  assert.equal(result.status, 'review', result.summary);
+});
+
+test('stopping an active brainstorm clears its turn and returns a new Brainstorm story to Ideas', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const story = await item('question');
+  const base = `/items/${story.id}`;
+  const items = `/projects/${project.id}/items`;
+  await request(`${items}/${story.id}`, 'PATCH', { status: 'ideas' });
+  assert.equal((await request(`${base}/codex`, 'POST', { mode: 'brainstorm' })).status, 200);
+  await wait(story.id, r => r?.status === 'waiting');
+  const stopped = await request(`${base}/codex`, 'POST', { action: 'stop_brainstorm' });
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+  assert.equal(stopped.body.status, 'interrupted');
+  assert.deepEqual(stopped.body.pending, []);
+  assert.equal((await request(items)).body.find(i => i.id === story.id).status, 'ideas');
 });
 
 test('explicit implementation bypasses Ideas and Brainstorm; invalid mode is rejected', async t => {

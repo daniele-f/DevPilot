@@ -11,6 +11,8 @@ import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode }
 import { CodexStatusPill } from './codex-status-pill';
 import { CollapseToggle } from './collapse-toggle';
 import { ConfirmationDialog } from './confirmation-dialog';
+import { ContextStoryModePicker, type ContextStoryMode } from './context-story-mode-picker';
+import { ContextStorySearch } from './context-story-search';
 import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
 import { NoteContent } from './note-content';
@@ -34,7 +36,8 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, CodexStatusPill, CollapseToggle, ConfirmationDialog, ErrorNotice,
+    ActivityTooltip, BoardCardContent, CodexStatusPill, CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
+    ContextStorySearch, ErrorNotice,
     Icon, NoteContent, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, TimelineFilter, WorkflowSummary,
   ],
@@ -47,6 +50,7 @@ export class UiShowcase {
   readonly sectionLinkBase: string;
   readonly lastAction = signal('');
   readonly confirmationOpen = signal(false);
+  readonly contextStoryMode = signal<ContextStoryMode | null>(null);
   readonly sampleSidebarCollapsed = signal(false);
   readonly view = signal<StoryDisplayMode>('board');
   readonly query = signal('');

@@ -87,6 +87,10 @@ export class LocalAuth implements AccountAuth {
 
 export class LocalRepository implements Repository {
   constructor(private readonly api: LocalApi) {}
+  setContextStory(itemId: string, contextItemId: string, linked: boolean): Promise<Item> {
+    return this.api.call(`/items/${encodeURIComponent(itemId)}/context-stories/${encodeURIComponent(contextItemId)}`,
+      linked ? 'PUT' : 'DELETE');
+  }
   storyViews(projectId: string): Promise<StoryView[]> {
     return this.api.call(`/projects/${encodeURIComponent(projectId)}/story-views`);
   }
@@ -143,7 +147,10 @@ export class LocalRepository implements Repository {
     return this.api.call(
       `/projects/${encodeURIComponent(projectId)}/items${id ? "/" + encodeURIComponent(id) : ""}`,
       id ? "PATCH" : "POST",
-      validateItem(draft),
+      {
+        ...validateItem(draft),
+        ...(!id && draft.context_story_ids?.length ? { context_story_ids: draft.context_story_ids } : {}),
+      },
     );
   }
   archiveItem(id: string, archived: boolean): Promise<Item> {

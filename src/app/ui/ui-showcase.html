@@ -80,6 +80,13 @@
         <dd class="sample"><label>Story title <input type="text" value="Improve board navigation" /></label></dd>
       </div>
       <div class="example">
+        <dt>Context story search</dt>
+        <dd>Use in Context stories to find a story by title or number.</dd>
+        <dd class="sample">
+          <dp-context-story-search inputId="showcase-context-story-search" />
+        </dd>
+      </div>
+      <div class="example">
         <dt>Text area</dt>
         <dd>Use for longer, plain-text input such as a short explanation or feedback.</dd>
         <dd class="sample"><label>Feedback <textarea rows="3" placeholder="Describe what happened"></textarea></label></dd>
@@ -167,6 +174,13 @@
   <section aria-labelledby="showcase-stories">
     <h2 id="showcase-stories">Story workflow</h2>
     <dl class="examples">
+      <div class="example">
+        <dt>Context stories toggle</dt>
+        <dd>Switch between searching for a story and viewing suggested stories. Select Done to close the picker.</dd>
+        <dd class="sample">
+          <dp-context-story-mode-picker [mode]="contextStoryMode()" (modeChange)="contextStoryMode.set($event)" />
+        </dd>
+      </div>
       <div class="example">
         <dt>Story card</dt>
         <dd>Use on the board to summarize a story's type, title, description, and priority.</dd>

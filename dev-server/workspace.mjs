@@ -47,6 +47,14 @@ export function draft(value) {
   };
 }
 
+const itemContextIds = `(select json_group_array(context_item_id order by context_item_id)
+  from context_stories where item_id=i.id) as context_story_ids`;
+const parseItem = row => ({
+  ...row,
+  acceptance_criteria: JSON.parse(row.acceptance_criteria),
+  ...(row.context_story_ids === undefined ? {} : { context_story_ids: JSON.parse(row.context_story_ids) }),
+});
+
 /** Shared persistence operations for browser requests and project-scoped MCP tools. */
 export class Workspace {
   changes = new EventEmitter();
@@ -116,7 +124,7 @@ export class Workspace {
       )
       .get(id, userId);
     if (!value) fail(404, "Item not found.");
-    return { ...value, acceptance_criteria: JSON.parse(value.acceptance_criteria) };
+    return parseItem(value);
   }
   projects(userId) {
     return this.db
@@ -144,17 +152,58 @@ export class Workspace {
     this.db.prepare("delete from projects where id=?").run(id);
     return null;
   }
-  items(userId, projectId) {
+  items(userId, projectId, includeContext = false) {
     this.project(projectId, userId);
     return this.db
       .prepare(
-        "select * from items where project_id=? order by lane_position,created_at,rowid",
+        `select i.*${includeContext ? `, ${itemContextIds}` : ''} from items i
+          where i.project_id=? order by i.lane_position,i.created_at,i.rowid`,
       )
       .all(projectId)
-      .map(value => ({ ...value, acceptance_criteria: JSON.parse(value.acceptance_criteria) }));
+      .map(parseItem);
+  }
+  withContextStoryIds(item) {
+    const context_story_ids = this.db.prepare('select context_item_id from context_stories where item_id=? order by context_item_id')
+      .all(item.id).map(row => row.context_item_id);
+    return { ...item, context_story_ids };
+  }
+  setContextStory(userId, itemId, contextItemId, linked) {
+    return this.asActor('user', () => {
+      const item = this.item(itemId, userId);
+      this.writeContextStory(userId, item, contextItemId, linked);
+      return this.withContextStoryIds(item);
+    }, userId);
+  }
+  writeContextStory(userId, item, contextItemId, linked) {
+    const context = this.item(contextItemId, userId);
+    if (item.id === context.id) fail(400, 'A story cannot link to itself.');
+    if (item.project_id !== context.project_id) fail(404, 'Context story not found in this project.');
+    if (linked) {
+      this.db.prepare(`insert into context_stories(project_id,item_id,context_item_id) values(?,?,?)
+        on conflict(item_id,context_item_id) do nothing`).run(item.project_id, item.id, contextItemId);
+    } else {
+      this.db.prepare('delete from context_stories where item_id=? and context_item_id=?').run(item.id, contextItemId);
+    }
+  }
+  contextStories(userId, itemId) {
+    this.item(itemId, userId);
+    return this.db.prepare(`select i.card_number,i.title,i.status,i.description,i.acceptance_criteria
+      from context_stories c join items i on i.id=c.context_item_id
+      where c.item_id=? order by i.card_number`).all(itemId)
+      .map(row => ({ ...row, acceptance_criteria: JSON.parse(row.acceptance_criteria) }));
   }
   saveItem(userId, projectId, value, id) {
-    return this.asActor("user", () => this.writeItem(userId, projectId, value, id), userId);
+    return this.asActor("user", () => {
+      const item = this.writeItem(userId, projectId, value, id);
+      if (!id && Object.hasOwn(value, 'context_story_ids')) {
+        const ids = value.context_story_ids;
+        if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !id.trim()))
+          fail(400, 'Context story IDs must be a list of story IDs.');
+        for (const contextItemId of new Set(ids))
+          this.writeContextStory(userId, item, contextItemId, true);
+      }
+      return item;
+    }, userId);
   }
   writeItem(userId, projectId, value, id) {
     this.project(projectId, userId);
