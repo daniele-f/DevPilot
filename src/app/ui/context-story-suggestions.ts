@@ -16,16 +16,20 @@ function keywords(text: string): Set<string> {
 }
 
 export function suggestContextStories<T extends { card_number?: number; title: string; description: string }>(
-  title: string, description: string, candidates: readonly T[],
+  title: string, description: string, candidates: readonly T[], currentNumber?: number,
 ): { story: T; label: ContextStoryMatchLabel; reason: string }[] {
   const numbers = new Set(candidates.flatMap(story => story.card_number ? [story.card_number] : []));
   const references = new Set(referenceParts(`${title}\n${description}`, numbers).map(part => part.number));
+  const currentNumberSet = currentNumber === undefined ? null : new Set([currentNumber]);
   const titleWords = keywords(title);
   const sourceWords = new Set([...titleWords, ...keywords(description)]);
 
   const ranked = candidates.flatMap(story => {
     if (story.card_number && references.has(story.card_number)) {
       return [{ story, reason: `The current title or description mentions #${story.card_number}.`, score: Infinity }];
+    }
+    if (currentNumberSet && referenceParts(`${story.title}\n${story.description}`, currentNumberSet).some(part => part.number !== undefined)) {
+      return [{ story, reason: `The suggested story’s title or description mentions #${currentNumber}.`, score: Infinity }];
     }
 
     const candidateTitle = keywords(story.title);

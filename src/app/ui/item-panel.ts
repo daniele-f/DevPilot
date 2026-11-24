@@ -315,6 +315,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         </form>
         @if (!removed() && repo.setContextStory && setContextStory()) {
           <dp-context-stories [projectId]="item()?.project_id ?? projectId()" [itemId]="item()?.id ?? null"
+            [currentNumber]="item()?.card_number ?? undefined"
             [title]="draft.title" [description]="draft.description" [linkedStoryIds]="item() ? item()?.context_story_ids ?? [] : draftContextStoryIds()"
             [initialView]="initialContextStoriesView" [busy]="busy()" [update]="updateContextStory" />
         }

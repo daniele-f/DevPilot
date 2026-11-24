@@ -119,6 +119,7 @@ export class ContextStories {
   readonly projectId = input.required<string>();
   readonly itemId = input<string | null>(null);
   readonly title = input.required<string>();
+  readonly currentNumber = input<number>();
   readonly description = input.required<string>();
   readonly linkedStoryIds = input.required<readonly string[]>();
   readonly initialView = input<ContextStoriesView>();
@@ -143,7 +144,7 @@ export class ContextStories {
     this.references.items().filter(story => story.project_id === this.projectId() && story.id !== this.itemId()));
   private readonly linkableStories = computed(() => this.projectStories().filter(story => !this.linkedIds().has(story.id)));
   readonly suggestions = computed(() => this.pickerMode() === 'suggestions'
-    ? suggestContextStories(this.title(), this.description(), this.linkableStories())
+    ? suggestContextStories(this.title(), this.description(), this.linkableStories(), this.currentNumber())
     : null);
   readonly linkedStories = computed(() => this.projectStories().filter(story => this.linkedIds().has(story.id)));
   readonly unavailableDraftLinks = computed(() => {
