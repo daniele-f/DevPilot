@@ -1,4 +1,4 @@
-import { BrandLoader } from './brand-loader';
+import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
 import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
@@ -16,7 +16,7 @@ import { CodexMessageField } from './codex-message-field';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [BrandLoader, CardText, MarkdownLabel, ErrorNotice, DatePipe, NoteContent, CodexMessageField],
+  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, DatePipe, NoteContent, CodexMessageField],
   template: `
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -93,6 +93,7 @@ import { CodexMessageField } from './codex-message-field';
             }
           </div>
         }
+        <dp-brand-loading-status label="Connecting Codex to this story" [context]="item().id" [phase]="codexLoadingPhase()" />
         @if (active()) { <p class="codex-current-activity"><dp-card-text [compact]="true" [text]="activityLabel()" /></p> }
         @if (loaded() && !configured()) { <p class="muted">Set up local Codex using the project’s <strong>Connect AI</strong> button before starting work.</p> }
         @if (error()) { <dp-error-notice context="Codex action failed." [error]="error()" /> }
@@ -102,12 +103,7 @@ import { CodexMessageField } from './codex-message-field';
         @if (run()?.worktree; as workspace) {
           <section class="codex-request" aria-label="Card worktree and preview">
             <h4>Card workspace</h4>
-            @if (preparingForTesting() && working()) {
-              <div class="preparation-loading">
-                <dp-brand-loader label="Preparing this card for testing and starting its preview" />
-                <p>Preparing for testing...</p>
-              </div>
-            }
+            <dp-brand-loading-status [label]="workspaceLoadingLabel()" [context]="item().id" [phase]="workspaceLoadingPhase()" />
             @if (item().forked_from_number && workspace.status !== 'merged') {
               <fieldset [disabled]="working() || active()">
                 <legend>Merge destination</legend>
@@ -119,7 +115,6 @@ import { CodexMessageField } from './codex-message-field';
             @if (workspace.status !== 'merged') {
             <div class="codex-actions">
               @if (previewStarting()) {
-                <span role="status">Starting preview<span class="preview-start-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>
                 <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
               } @else if (run()?.preview?.status === 'running') {
                 <a class="text-button" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
@@ -285,22 +280,10 @@ import { CodexMessageField } from './codex-message-field';
     }
   `,
   styles: `
-    .preparation-loading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .rewrite-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
     .rewrite-comparison > div { min-width: 0; }
     .rewrite-comparison pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; max-height: 24rem; overflow: auto; }
     .done-story-warning a { color: inherit; text-decoration: underline; }
-    .preview-start-dots > span {
-      display: inline-block;
-      animation: preview-start-dot 1.2s ease-in-out infinite;
-      animation-duration: 1.2s !important;
-    }
-    .preview-start-dots > span:nth-child(2) { animation-delay: 0.2s; }
-    .preview-start-dots > span:nth-child(3) { animation-delay: 0.4s; }
-    @keyframes preview-start-dot {
-      0%, 60%, 100% { opacity: 0.25; }
-      30% { opacity: 1; }
-    }
   `,
 })
 export class CodexRunPanel implements OnChanges {
@@ -366,9 +349,35 @@ export class CodexRunPanel implements OnChanges {
     return [{ label: 'Yes', value: 'Yes' }, { label: 'No', value: 'No' }];
   });
   readonly working = signal(false);
-  readonly preparingForTesting = signal(false);
+  private readonly launchPending = signal(false);
+  private readonly workspaceRequestPending = signal(false);
+  private readonly workspaceWait = signal<'prepare' | 'start-preview' | 'merge' | 'resolve_conflicts' | null>(null);
   readonly previewStartPending = signal(false);
   readonly previewStarting = computed(() => this.previewStartPending() || this.run()?.preview?.status === 'starting');
+  readonly workspaceLoadingLabel = computed(() => {
+    const wait = this.workspaceWait();
+    if (wait === 'prepare') return this.run()?.preview?.status === 'starting' ? 'Starting the testing preview' : 'Preparing for testing';
+    if (wait === 'merge') return 'Merging approved changes';
+    if (wait === 'resolve_conflicts' || this.run()?.conflict_recovery_pending) return 'Recovering conflicts and preparing for testing';
+    return 'Starting preview';
+  });
+  readonly workspaceLoadingPhase = computed<LoadingPhase>(() => {
+    const run = this.run();
+    const wait = this.workspaceWait();
+    if (this.error()) return 'idle';
+    if (run?.conflict_recovery_pending || this.workspaceRequestPending()) return 'pending';
+    if (wait === 'merge') return run?.worktree?.status === 'merged' ? 'success' : 'idle';
+    if (this.previewStarting()) return 'pending';
+    return run?.preview?.status === 'running' && (wait !== 'resolve_conflicts' || (run.status === 'review' && run.worktree?.status === 'prepared'))
+      ? 'success' : 'idle';
+  });
+  readonly codexLoadingPhase = computed<LoadingPhase>(() => {
+    if ((this.workspaceWait() === 'resolve_conflicts' && this.workspaceRequestPending())
+      || this.run()?.conflict_recovery_pending || this.error()) return 'idle';
+    const status = this.run()?.status;
+    if (this.launchPending() || status === 'starting') return 'pending';
+    return this.run()?.id && status !== 'failed' && status !== 'interrupted' ? 'success' : 'idle';
+  });
   readonly loaded = signal(false);
   readonly configured = signal(false);
   readonly error = signal('');
@@ -413,7 +422,9 @@ export class CodexRunPanel implements OnChanges {
     this.generation++;
     this.rewriteProposal.set(null); this.rewriteNotice.set(''); this.rewriteAvailable.set(true);
     this.previewStartPending.set(false);
-    this.preparingForTesting.set(false);
+    this.launchPending.set(false);
+    this.workspaceRequestPending.set(false);
+    this.workspaceWait.set(null);
     this.closeThread(); this.threads.set([]);
     this.run.set(null); this.permissions.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.error.set('');
     void this.load(this.generation);
@@ -475,6 +486,11 @@ export class CodexRunPanel implements OnChanges {
     // Explicit messages belong to another composer (for example, the notes field).
     const clearDraft = message === undefined
       ? this.drafts.clearOnSuccess(this.item(), body, this.followupPurpose()) : () => {};
+    const generation = this.generation;
+    const recoveringConflicts = action === 'resolve_conflicts';
+    this.workspaceWait.set(recoveringConflicts ? 'resolve_conflicts' : null);
+    this.launchPending.set(!recoveringConflicts);
+    if (recoveringConflicts) this.workspaceRequestPending.set(true);
     let started = false;
     await this.act(async item => {
       const preparedBody = typeof message === 'function' ? await message() : body;
@@ -487,6 +503,10 @@ export class CodexRunPanel implements OnChanges {
       this.run.set(run); started = true;
       if (run.brainstorm_thread_id) void this.openThread(run.brainstorm_thread_id);
     });
+    if (generation === this.generation && !this.destroyed) {
+      this.launchPending.set(false);
+      this.workspaceRequestPending.set(false);
+    }
     return started;
   }
   stopBrainstorm(): void {
@@ -518,7 +538,9 @@ export class CodexRunPanel implements OnChanges {
   async workspaceAction(action: CardWorkspaceAction): Promise<void> {
     if (!this.client?.workspaceAction || this.working() || (action === 'start-preview' && this.previewStarting())) return;
     const generation = this.generation;
-    if (action === 'prepare') this.preparingForTesting.set(true);
+    const wait = action === 'prepare' || action === 'start-preview' || action === 'merge' ? action : null;
+    this.workspaceWait.set(wait);
+    this.workspaceRequestPending.set(wait !== null);
     if (action === 'start-preview' || action === 'prepare') this.previewStartPending.set(true);
     const workspace = this.run()?.worktree;
     const approval = action === 'merge' && workspace?.review_head && workspace.review_base
@@ -526,8 +548,10 @@ export class CodexRunPanel implements OnChanges {
     try {
       await this.act(item => this.client!.workspaceAction!(item.id, action, approval), run => this.run.set(run));
     } finally {
-      if (generation === this.generation && !this.destroyed && action === 'prepare') this.preparingForTesting.set(false);
-      if (generation === this.generation && !this.destroyed && (action === 'start-preview' || action === 'prepare')) this.previewStartPending.set(false);
+      if (generation === this.generation && !this.destroyed) {
+        this.workspaceRequestPending.set(false);
+        if (action === 'start-preview' || action === 'prepare') this.previewStartPending.set(false);
+      }
     }
   }
   async selectDestination(destination: 'source' | 'project', event: Event): Promise<void> {

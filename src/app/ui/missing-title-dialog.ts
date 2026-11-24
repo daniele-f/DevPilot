@@ -6,10 +6,11 @@ import { validateCardTitle } from '../core/models';
 import { message } from '../core/store';
 import { RewriteHighlight } from './rewrite-highlight';
 import { Icon } from './icon';
+import { BrandLoadingStatus } from './brand-loading-status';
 
 @Component({
   selector: 'dp-missing-title-dialog',
-  imports: [A11yModule, RewriteHighlight, Icon],
+  imports: [BrandLoadingStatus, A11yModule, RewriteHighlight, Icon],
   styles: `
     :host { position: fixed; inset: 0; z-index: 70; }
     .project-modal { position: relative; box-sizing: border-box; width: 760px; max-width: 100%; }
@@ -24,12 +25,6 @@ import { Icon } from './icon';
     .suggestion-row { display: grid; grid-template-columns: minmax(0, 1fr); }
     .suggestion-row > p { margin: 0; }
     .suggested-text { box-sizing: border-box; min-height: 56px; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--input); font: inherit; line-height: 1.6; }
-    .generating-dots { display: inline-flex; margin-left: 2px; }
-    .generating-dots span { animation: generating-dot 1.2s ease-in-out infinite; }
-    .generating-dots span:nth-child(2) { animation-delay: .2s; }
-    .generating-dots span:nth-child(3) { animation-delay: .4s; }
-    @keyframes generating-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
-    @media (prefers-reduced-motion: reduce) { .generating-dots span { animation: none; } }
   `,
   template: `
     <div class="modal-backdrop" (keydown)="onKeydown($event)"
@@ -70,11 +65,8 @@ import { Icon } from './icon';
           <p class="muted"><a [href]="preview.mainUrl">Open main workspace</a></p>
         }
         <footer>
-          <p class="generation-status" role="status" aria-live="polite">
-            @if (working()) {
-              Generating suggestions<span class="generating-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
-            }
-          </p>
+          <dp-brand-loading-status class="generation-status" label="Generating title and description suggestions"
+            [phase]="working() ? 'pending' : suggestion() ? 'success' : 'idle'" />
           <button type="button" class="secondary" aria-keyshortcuts="Escape" (click)="cancel()">Cancel</button>
           @if (suggestion()) {
             <button type="button" class="secondary title-only" [attr.aria-disabled]="working()" (click)="useTitle(false)">{{ creating() ? 'Create with title only' : 'Continue with title only' }}</button>

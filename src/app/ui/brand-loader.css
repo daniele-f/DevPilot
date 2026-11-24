@@ -1,12 +1,32 @@
-:host { display: inline-block; vertical-align: middle; }
-.loader { display: flex; align-items: center; justify-content: center; width: 172px; height: 132px; overflow: hidden; perspective: 240px; }
-.orbit-scene { --orbit-green: #b2ec8c; --orbit-ink: #182413; --depth: .65; --tilt: -10deg; --arrow-tip: 92.6772727% 50%; display: block; position: relative; width: 172px; height: 104px; isolation: isolate; }
-.orbit-box { position: absolute; width: 48px; height: 48px; left: calc(50% - 24px); top: calc(50% - 24px); background: var(--orbit-green); border-radius: 12px; transform: rotate(var(--tilt)); z-index: 1; }
-.orbit-arrow { position: absolute; width: 34px; height: 34px; left: 0; top: 0; overflow: visible; fill: var(--orbit-ink); offset-path: var(--orbit-path); offset-anchor: 50% 50%; offset-rotate: auto; offset-distance: 0%; }
+:host {
+  --loader-width: 172px;
+  --loader-height: 132px;
+  display: inline-block;
+  position: relative;
+  vertical-align: middle;
+  width: calc(var(--loader-width) * var(--loader-scale));
+  height: calc(var(--loader-height) * var(--loader-scale));
+}
+.loader {
+  display: flex;
+  position: absolute;
+  inset: 0 auto auto 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--loader-width);
+  height: var(--loader-height);
+  overflow: hidden;
+  perspective: 240px;
+  scale: var(--loader-scale);
+  transform-origin: top left;
+}
+.orbit-scene { --depth: .65; --tilt: -10deg; --arrow-tip: 92.6772727% 50%; display: block; position: relative; width: var(--loader-width); height: 104px; isolation: isolate; }
+.orbit-box { position: absolute; width: 48px; height: 48px; left: calc(50% - 24px); top: calc(50% - 24px); background: var(--accent); border-radius: 12px; transform: rotate(var(--tilt)); z-index: 1; }
+.orbit-arrow { position: absolute; width: 34px; height: 34px; left: 0; top: 0; overflow: visible; fill: var(--accent-ink); offset-path: var(--orbit-path); offset-anchor: 50% 50%; offset-rotate: auto; offset-distance: 0%; }
 .orbit-arrow { offset-distance: calc(var(--dp-orbit-progress) * 100%); transform: scale(calc(1 + (var(--depth) - 1) * var(--perspective-enabled, 1) * min(var(--dp-orbit-progress) * 2, (1 - var(--dp-orbit-progress)) * 2))); }
 .orbit-back { opacity: calc(clamp(0, (var(--dp-orbit-progress) - .25) * 100000, 1) - clamp(0, (var(--dp-orbit-progress) - .75) * 100000, 1)); }
 .orbit-front { opacity: calc(1 - clamp(0, (var(--dp-orbit-progress) - .25) * 100000, 1) + clamp(0, (var(--dp-orbit-progress) - .75) * 100000, 1)); }
-.orbit-outline { stroke: var(--orbit-green); stroke-width: 1.1; stroke-linejoin: round; }
+.orbit-outline { stroke: var(--accent); stroke-width: 1.1; stroke-linejoin: round; }
 @property --dp-orbit-progress { syntax: '<number>'; inherits: true; initial-value: 0; }
 .orbit-scene { animation-name: orbit-progress; }
 .paused .orbit-scene { animation-play-state: paused; }
@@ -35,17 +55,23 @@
 .orbit-box { rotate: var(--box-angle, 0deg); }
 .box-docked .orbit-box { rotate: 0deg; }
 @media (prefers-reduced-motion: no-preference) {
-  /* Keep the SVG tip (20.389, 11 in the 22-unit viewBox) on the guide through flips and scaling. */
-  .icon-start .orbit-arrow { offset-anchor: var(--arrow-tip); transform-origin: var(--arrow-tip); }
+  /* Keep the SVG tip (20.389, 11 in the 22-unit viewBox) on the motion path through flips and scaling. */
+  .orbit-arrow { offset-anchor: var(--arrow-tip); transform-origin: var(--arrow-tip); }
   .orbit-scene { animation-duration: var(--orbit-duration); animation-timing-function: var(--orbit-easing, linear); animation-iteration-count: infinite; }
   .element-tilt { animation-duration: var(--tilt-duration); animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
 }
 @keyframes orbit-progress { from { --dp-orbit-progress: 0; } to { --dp-orbit-progress: 1; } }
 @keyframes element-tilt { 0%, 100% { rotate: calc(-1 * var(--tilt-limit)); } 50% { rotate: var(--tilt-limit); } }
 
-.orbit-path-guide { position: absolute; inset: 0; overflow: visible; fill: none; stroke: #ef4444; stroke-width: 1; pointer-events: none; }
-.orbit-path-guide .orbit-path-rear { stroke: #3b82f6; stroke-linecap: butt; }
-.arrow-docked .orbit-path-guide { display: none; }
+.arrow-tilt { animation: none; rotate: -10deg; }
 
-.orbit-path-guide { translate: var(--arrow-x, 0px) var(--arrow-y, 0px); }
-.icon-start .arrow-tilt { animation: none; rotate: -10deg; }
+.orbit-path-guide {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: #ef4444;
+  pointer-events: none;
+  translate: var(--arrow-x, 0px) var(--arrow-y, 0px);
+}
+.orbit-path-rear { stroke: #3b82f6; }
+.arrow-docked .orbit-path-guide { display: none; }

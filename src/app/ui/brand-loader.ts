@@ -1,24 +1,27 @@
 import { Component, computed, DestroyRef, ElementRef, inject, input, output, signal } from '@angular/core';
-import { centeredLevelOrbitPath, orbitPath } from './loading-orbit';
+import { orbitPathData } from './loading-orbit';
 import { BRAND_LOADER_PRESET, BrandLoaderSettings } from './brand-loader-preset';
+
+export type BrandLoaderSize = 'standard' | 'compact';
 
 @Component({
   selector: 'dp-brand-loader',
   templateUrl: './brand-loader.html',
   styleUrl: './brand-loader.css',
+  host: { '[style.--loader-scale]': 'scale()' },
 })
 export class BrandLoader {
   readonly label = input('Loading');
-  readonly iconStart = input(true);
+  readonly showPath = input(false);
+  readonly size = input<BrandLoaderSize>('standard');
+  protected readonly scale = computed(() => this.size() === 'compact' ? 0.5 : 1);
   readonly settled = output<void>();
   readonly paused = signal(false);
   readonly finishing = signal(false);
   readonly ended = signal(false);
   readonly preset = input<BrandLoaderSettings>(BRAND_LOADER_PRESET, { alias: 'settings' });
-  readonly path = computed(() => this.iconStart()
-    ? orbitPath([48, 48, -8, 0], 86, -1.55)
-    : centeredLevelOrbitPath([48, 48, -8, 0], this.preset().depth));
-  readonly pathData = computed(() => this.path().slice(6, -2));
+  protected readonly pathData = orbitPathData([48, 48, -8, 0], 86, -1.55);
+  protected readonly path = `path("${this.pathData}")`;
   private readonly timing = {
     arrowTravel: { value: () => this.preset().crossingMs },
     arrowEnds: { value: () => this.preset().outerEndMs },
@@ -83,8 +86,11 @@ export class BrandLoader {
       parts.forEach((part, index) => {
         const after = part.firstElementChild!.getBoundingClientRect();
         const old = before[index];
+        // DOM bounds use viewport pixels. Convert back to the scene's units.
+        const x = (old.bounds.left + old.bounds.width / 2 - after.left - after.width / 2) / this.scale();
+        const y = (old.bounds.top + old.bounds.height / 2 - after.top - after.height / 2) / this.scale();
         const animation = part.animate([
-          { translate: (old.bounds.x + old.bounds.width / 2 - after.x - after.width / 2) + 'px ' + (old.bounds.y + old.bounds.height / 2 - after.y - after.height / 2) + 'px', rotate: old.rotate },
+          { translate: `${x}px ${y}px`, rotate: old.rotate },
           { translate: '0px 0px', rotate: '-10deg' },
         ], { duration, easing: 'ease-out' });
         animation.startTime = start;

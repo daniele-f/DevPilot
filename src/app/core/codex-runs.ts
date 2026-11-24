@@ -50,6 +50,7 @@ export interface CodexRun {
   summary: string;
   pending: CodexRequest[];
   attention?: CodexAttention | null;
+  conflict_recovery_pending?: boolean;
   recovery_available?: boolean;
   recovery_status?: 'starting' | 'recovered' | 'failed' | null;
 }

@@ -1,3 +1,9 @@
+@if (auth) {
+  <dp-brand-loading-status class="session-loading" label="Restoring your session"
+    [phase]="!auth.ready() ? 'pending' : auth.user() ? 'success' : 'idle'" />
+  <dp-brand-loading-status class="signin-loading" label="Signing in to DevPilot"
+    [phase]="signInPhase() === 'pending' && auth.user() ? 'success' : signInPhase()" />
+}
 @if (!auth) {
 <main class="setup">
   <div class="brand"><span class="brand-mark"><svg viewBox="0 0 22 22" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span>DevPilot</div>
@@ -12,12 +18,9 @@
   <p>See the repository README for the complete setup.</p>
 </main>
 } @else if (!auth.ready()) {
-<main class="loading-screen" role="status">
-  <span class="brand-mark"><svg viewBox="0 0 22 22" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span>
-  <p>Opening your workspace…</p>
-</main>
+<main class="loading-screen" aria-busy="true"></main>
 } @else if (!auth.user() || auth.recovery()) {
-<dp-auth />
+<dp-auth (signInPhase)="signInPhase.set($event)" />
 } @else {
 <dp-preview-status [workspace]="previewWorkspace" />
 <dp-preview-checklist [sidePanelOpen]="previewChecklistSidePanelOpen()" />
@@ -176,10 +179,7 @@
         <dp-error-notice error="Settings could not load. Reload the page and try again." />
       }
       }
-      @if(loadingGalleryOpen() && !settingsOpen()) {
-        <dp-loading-gallery (closed)="closeLoadingGallery()" />
-      }
-      <div class="project-view" [hidden]="settingsOpen() || loadingGalleryOpen()">
+      <div class="project-view" [hidden]="settingsOpen()">
       @if(store.project();as project){
       <div class="page-heading">
         <div>
@@ -187,7 +187,6 @@
           <h1><dp-card-text [text]="project.name" /><span class="project-badge">PROJECT</span></h1>
         </div>
         <div class="heading-actions">
-          <button id="loading-gallery-trigger" class="secondary" type="button" (click)="openLoadingGallery()">Loading animations</button>
           @if(auth.local){<button
             class="secondary"
             (click)="connectionProject.set(project)"
@@ -237,7 +236,6 @@
         </button>
       </div>
       @if(store.loading()){
-      <p class="sr-only" role="status">Loading your stories…</p>
       <div class="stories-loading" aria-busy="true">
         @if(view()==='board' && !archived()){
         <div class="board" [style.grid-template-columns]="boardColumns()" aria-hidden="true">
@@ -572,7 +570,7 @@
 @if (activityOpen()) {
   <dp-activity-drawer animate.enter="activity-enter" animate.leave="activity-leave"
     [groups]="activityGroups()" [projects]="store.projects()" [count]="attentionCount()"
-    [busy]="attentionOpening() || store.busy()" [approving]="activityApproval()"
+    [busy]="attentionOpening() || store.busy()" [approving]="activityApproval()" [mergePhase]="activityMergePhase()"
     [error]="activityError() || codexSyncError()" [canApprove]="activityCanApprove"
     (close)="activityOpen.set(false)" (openStory)="openCodexAttention($event)" (approve)="approveActivity($event)" />
 }

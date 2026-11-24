@@ -282,6 +282,25 @@
         <dd class="sample"><p class="notice">Sample changes saved.</p></dd>
       </div>
       <div class="example">
+        <dt>Brand loader (Icon start)</dt>
+        <dd>Use while an action is pending. Give the loader a label that describes the action.</dd>
+        <dd class="sample">
+          <dp-brand-loader #loadingExample label="Example: Loading project" [showPath]="showLoaderPath()" />
+          <div class="loader-demo-actions">
+            <button type="button" class="secondary" [disabled]="loadingExample.finishing()" (click)="loadingExample.togglePlayback()">
+              {{ loadingExample.ended() ? 'Restart animation' : loadingExample.paused() ? 'Resume animation' : 'Pause animation' }}
+            </button>
+            <button type="button" class="secondary" [disabled]="loadingExample.finishing() || loadingExample.ended()" (click)="loadingExample.endAnimation()">
+              Stop animation
+            </button>
+            <label class="loader-path-option">
+              <input #pathOption type="checkbox" [checked]="showLoaderPath()" (change)="showLoaderPath.set(pathOption.checked)" />
+              Show arrow path
+            </label>
+          </div>
+        </dd>
+      </div>
+      <div class="example">
         <dt>Loading skeleton</dt>
         <dd>Use while fetching stories to reserve space and show the approximate shape of the content.</dd>
         <dd class="sample">

@@ -1,3 +1,4 @@
+import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { NoteContent } from './note-content';
 import { ErrorNotice } from './error-notice';
@@ -17,7 +18,7 @@ export interface ActivityGroup {
 
 @Component({
   selector: 'dp-activity-drawer',
-  imports: [CardText, MarkdownLabel, NoteContent, ErrorNotice, A11yModule, Icon],
+  imports: [BrandLoadingStatus, CardText, MarkdownLabel, NoteContent, ErrorNotice, A11yModule, Icon],
   templateUrl: './activity-drawer.html',
   styleUrls: ['./activity-drawer.css', './story-open.css'],
   host: { '(keydown.escape)': 'escape($event)' },
@@ -31,6 +32,7 @@ export class ActivityDrawer {
   readonly count = input(0);
   readonly busy = input(false);
   readonly approving = input('');
+  readonly mergePhase = input<LoadingPhase>('idle');
   readonly error = input('');
   readonly canApprove = input.required<(run: CodexOverview) => boolean>();
   readonly close = output<void>();

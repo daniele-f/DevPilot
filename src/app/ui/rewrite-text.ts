@@ -6,6 +6,7 @@ import { CODEX_RUNS } from '../core/codex-runs';
 import { PREVIEW_CONTEXT } from '../core/preview-context';
 import { message } from '../core/store';
 import { Icon } from './icon';
+import { BrandLoadingStatus } from './brand-loading-status';
 import { RewriteHighlight } from './rewrite-highlight';
 
 let nextBubbleId = 0;
@@ -17,7 +18,7 @@ function generationId(): string {
 
 @Component({
   selector: 'dp-rewrite-text',
-  imports: [A11yModule, OverlayModule, Icon, NgTemplateOutlet, RewriteHighlight],
+  imports: [BrandLoadingStatus, A11yModule, OverlayModule, Icon, NgTemplateOutlet, RewriteHighlight],
   host: { '(window:resize)': 'refreshPlacement()' },
   template: `
     <div class="rewrite-field"><ng-content />
@@ -47,10 +48,10 @@ function generationId(): string {
           cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown)="$event.stopPropagation()"
           (keydown.escape)="onOverlayKeydown($event)">
           <strong>Rewrite with AI</strong>
+          <dp-brand-loading-status size="compact" [label]="'Rewriting ' + label()" [context]="context()"
+            [phase]="working() ? 'pending' : suggestion() && !stale() ? 'success' : 'idle'" />
           <div class="rewrite-body" aria-live="polite" [attr.aria-busy]="working()">
-            @if (working()) {
-              <div class="rewrite-loading" role="status"><span class="rewrite-spinner" aria-hidden="true"></span>Rewriting your text...</div>
-            } @else if (error()) {
+            @if (error()) {
               <p class="error" role="alert">{{error()}}</p>
               @if (previewContext(); as preview) { <a [href]="preview.mainUrl">Open main workspace</a> }
             } @else if (suggestion(); as preview) {
@@ -82,10 +83,6 @@ function generationId(): string {
     .rewrite-body p + p { margin-top: 10px; }
     .rewrite-content { white-space: pre-wrap; user-select: text; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--input); }
     .rewrite-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex-shrink: 0; }
-    .rewrite-loading { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
-    .rewrite-spinner { width: 18px; height: 18px; flex-shrink: 0; border: 2px solid var(--border); border-top-color: var(--ai-author); border-radius: 50%; animation: rewrite-spin 800ms linear infinite; }
-    @keyframes rewrite-spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .rewrite-spinner { animation: none; } }
   `],
 })
 export class RewriteText {

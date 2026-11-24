@@ -1422,14 +1422,17 @@ test('superseded recovery failure cannot hand a newer active run back to the use
   const run = { id: 'old', userId: 'owner', itemId: story.id, projectId: project.id, cwd: card.path,
     mode: 'implementation', validSummary: true, resolvingConflicts: true, done: false, resolveFinished() {}, rpc: { close: () => Promise.resolve() } };
   runs.live.set('old', run);
+  assert.equal(runs.state('owner', story.id).conflict_recovery_pending, true);
   runs.releaseFinished = async () => {
     insert('new', 'running');
     runs.live.set('new', { itemId: story.id, done: false });
     runs.handoff('owner', story.id, 'codex', 'in_progress');
   };
   runs.finish(run, 'review', 'Checked compatible resolution.');
+  assert.equal(runs.state('owner', story.id).conflict_recovery_pending, true);
   for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
   assert.equal(workspace.item(story.id, 'owner').next_actor, 'codex');
   assert.equal(runs.state('owner', story.id).id, 'new');
+  assert.equal(runs.state('owner', story.id).conflict_recovery_pending, false);
   assert.equal(db.prepare('select status from codex_runs where id=?').get('old').status, 'review');
 });

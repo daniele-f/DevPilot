@@ -104,6 +104,7 @@ function possibleAnswers(options) {
 
 export class CodexRuns {
   live = new Map();
+  conflictPreparations = new Set();
   worktrees = new CardWorktrees();
   closing = false;
   constructor(db, workspace, command, previewOptions = {}) {
@@ -137,6 +138,7 @@ export class CodexRuns {
     if (!row && card) return { id: '', status: 'review', cwd: card.path, thread_id: null, summary: '', pending: [], attention: null,
       worktree: { ...card, conflicted }, preview: this.previews.state(itemId) };
     return row ? { ...row, worktree: card ? { ...card, conflicted } : null, preview: this.previews.state(itemId), pending: JSON.parse(row.pending), attention: row.status === 'needs_input' ? attention(JSON.parse(row.attention), row.mode) : null,
+      conflict_recovery_pending: Boolean(this.live.get(row.id)?.resolvingConflicts && ['starting', 'running'].includes(row.status)) || this.conflictPreparations.has(row.id),
       recovery_available: row.status === 'failed' && /already has an active writer/i.test(row.summary) } : null;
   }
   async preview(userId, itemId, action) {
@@ -767,6 +769,8 @@ Preserve compatible behavior from both branches and all unfinished edits. Do not
       requestedAttention = null;
     }
     run.done = true;
+    const prepareRecovered = run.resolvingConflicts && status === 'review' && run.validSummary && !this.closing;
+    if (prepareRecovered) this.conflictPreparations.add(run.id);
     try {
       if (['needs_input', 'review'].includes(status)) this.confirmRecovery(run);
       const normalizedAttention = status === 'needs_input' ? attention(requestedAttention, run.mode) : null;
@@ -790,7 +794,7 @@ Preserve compatible behavior from both branches and all unfinished edits. Do not
     // Keep the folder lock until the process actually exits.
     void closed.then(async () => {
       this.live.delete(run.id);
-      if (!run.resolvingConflicts || status !== 'review' || !run.validSummary || this.closing) return;
+      if (!prepareRecovered || this.closing) return;
       try {
         if (this.state(run.userId, run.itemId)?.id !== run.id) return;
         const item = this.workspace.item(run.itemId, run.userId);
@@ -807,7 +811,7 @@ Preserve compatible behavior from both branches and all unfinished edits. Do not
         this.note(run.userId, run.itemId, `Conflict recovery needs your input. ${error.message}`);
         this.handoff(run.userId, run.itemId, 'user');
       }
-    }).catch(() => this.live.delete(run.id));
+    }).catch(() => this.live.delete(run.id)).finally(() => this.conflictPreparations.delete(run.id));
   }
   reply(userId, itemId, value) {
     const state = this.state(userId, itemId);

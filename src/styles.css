@@ -768,8 +768,6 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .heading-actions > .primary {
     margin-left: 12px;
   }
-  .page-heading:has(#loading-gallery-trigger) { flex-wrap: wrap; }
-  .heading-actions:has(#loading-gallery-trigger) { flex-wrap: wrap; max-width: 100%; }
   .danger-hover:hover {
     color: var(--error);
   }
@@ -1348,6 +1346,15 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
       transform: rotate(360deg);
     }
   }
+  .session-loading, .signin-loading {
+    position: fixed;
+    z-index: 30;
+    inset-inline-start: 50%;
+    width: min(260px, 100%);
+    translate: -50% 0;
+  }
+  .session-loading { inset-block-start: 40%; }
+  .signin-loading { inset-block-end: 24px; }
   .loading-screen {
     min-height: 100dvh;
     display: flex;
@@ -1355,9 +1362,6 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     justify-content: center;
     flex-direction: column;
     gap: 24px;
-  }
-  .loading-screen p {
-    font-size: 15px;
   }
   .sheet-backdrop {
     position: fixed;

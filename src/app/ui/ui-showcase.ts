@@ -8,6 +8,7 @@ import { TimelinePreferences } from '../core/timeline-preferences';
 import { ActivityTooltip } from './activity-tooltip';
 import { BoardCardContent } from './board-card-content';
 import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './board-controls';
+import { BrandLoader } from './brand-loader';
 import { CodexStatusPill } from './codex-status-pill';
 import { CollapseToggle } from './collapse-toggle';
 import { ConfirmationDialog } from './confirmation-dialog';
@@ -36,7 +37,7 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, CodexStatusPill, CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
+    ActivityTooltip, BoardCardContent, BrandLoader, CodexStatusPill, CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
     Icon, NoteContent, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, TimelineFilter, WorkflowSummary,
@@ -50,6 +51,7 @@ export class UiShowcase {
   readonly sectionLinkBase: string;
   readonly lastAction = signal('');
   readonly confirmationOpen = signal(false);
+  protected readonly showLoaderPath = signal(false);
   readonly contextStoryMode = signal<ContextStoryMode | null>(null);
   readonly sampleSidebarCollapsed = signal(false);
   readonly view = signal<StoryDisplayMode>('board');

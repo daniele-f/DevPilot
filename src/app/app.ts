@@ -1,3 +1,4 @@
+import { BrandLoadingStatus, LoadingPhase } from './ui/brand-loading-status';
 import { ErrorNotice } from './ui/error-notice';
 import { version as appVersion } from '../../package.json';
 import { ActivityDrawer } from './ui/activity-drawer';
@@ -26,7 +27,6 @@ import {
 import { WorkspaceStore, message } from "./core/store";
 import { startLiveBoard } from "./core/live-board";
 import { Icon } from "./ui/icon";
-import { LoadingGallery } from './ui/loading-gallery';
 import { AuthPanel } from "./ui/auth-panel";
 import { ItemPanel, type ItemPanelContent, type ItemPanelPosition } from "./ui/item-panel";
 import { ConnectionsPanel } from "./ui/connections-panel";
@@ -61,7 +61,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     DragDropModule,
     A11yModule,
     Icon,
-    LoadingGallery,
+    BrandLoadingStatus,
     AuthPanel,
     ItemPanel,
     ConnectionsPanel,
@@ -165,6 +165,7 @@ export class App {
   readonly attentionCount = computed(() => new Set(this.activityGroups()
     .filter(group => group.key !== 'working')
     .flatMap(group => group.entries.map(run => run.item.id))).size);
+  readonly activityMergePhase = signal<LoadingPhase>('idle');
   readonly activityCanApprove = (run: CodexOverview): boolean => this.canApproveActivity(run);
   canApproveActivity(run: CodexOverview): boolean {
     return !!this.codex?.workspaceAction && run.worktree?.status === 'prepared' && run.worktree.merge_mode === 'managed'
@@ -173,12 +174,16 @@ export class App {
   async approveActivity(run: CodexOverview): Promise<void> {
     if (this.activityApproval() || !this.canApproveActivity(run)) return;
     this.activityApproval.set(run.item.id); this.activityError.set('');
+    this.activityMergePhase.set('pending');
     try {
-      await this.codex!.workspaceAction!(run.item.id, 'merge', { approved: true, head: run.worktree!.review_head!, base: run.worktree!.review_base! });
+      const result = await this.codex!.workspaceAction!(run.item.id, 'merge', { approved: true, head: run.worktree!.review_head!, base: run.worktree!.review_base! });
+      this.activityMergePhase.set(result.worktree?.status === 'merged' ? 'success' : 'idle');
       this.codexRuns.set(await this.codex!.overview!());
       await this.store.refreshItems(true);
-    } catch (error) { this.activityError.set(message(error)); }
-    finally { this.activityApproval.set(''); }
+    } catch (error) {
+      if (this.activityMergePhase() === 'pending') this.activityMergePhase.set('idle');
+      this.activityError.set(message(error));
+    } finally { this.activityApproval.set(''); }
   }
   readonly attentionRequest = signal(0);
   readonly attentionOpening = signal(false);
@@ -204,6 +209,7 @@ export class App {
   readonly auth = inject(AUTH);
   private readonly repo = inject(REPOSITORY);
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
+  readonly signInPhase = signal<LoadingPhase>('idle');
   readonly store = new WorkspaceStore(this.repo);
   readonly storyViews = signal<{ userId: string; projectId: string; events: StoryView[] } | null>(null);
   readonly reopening = signal(false);
@@ -261,15 +267,6 @@ export class App {
   readonly appVersion = appVersion;
   readonly accountMenuOpen = signal(false);
   readonly settingsOpen = signal(false);
-  readonly loadingGalleryOpen = signal(false);
-  openLoadingGallery(): void {
-    this.loadingGalleryOpen.set(true);
-    afterNextRender(() => document.getElementById('loading-gallery-back')?.focus(), { injector: this.injector });
-  }
-  closeLoadingGallery(): void {
-    this.loadingGalleryOpen.set(false);
-    afterNextRender(() => document.getElementById('loading-gallery-trigger')?.focus({ preventScroll: true }), { injector: this.injector });
-  }
   readonly settingsSection = signal<SettingsSection>('appearance');
   readonly settingsInitialSection = signal<SettingsSection>('appearance');
   private readonly panelsReadyFor = signal<string | null>(null);
@@ -334,7 +331,6 @@ export class App {
   }
 
   openSettings(section: SettingsSection = 'appearance', projectId?: string | null): void {
-    this.loadingGalleryOpen.set(false);
     this.closeAccountMenu(false);
     if (projectId !== undefined || !this.settingsOpen()) this.settingsProjectId.set(projectId ?? this.store.projectId());
     const location = new URL(window.location.href);
@@ -532,7 +528,6 @@ export class App {
       this.view.set('board');
       this.archived.set(false);
       this.settingsOpen.set(false);
-      this.loadingGalleryOpen.set(false);
       this.clearReferenceNavigation();
       this.panel.set(null);
       this.projectForm.set(null);
@@ -602,7 +597,6 @@ export class App {
 
   async selectProject(id: string, fromReference = false): Promise<void> {
     if (!this.store.projects().some(project => project.id === id)) return;
-    this.loadingGalleryOpen.set(false);
     if (!fromReference) this.clearReferenceNavigation();
     this.settingsOpen.set(false);
     this.connectionProject.set(null);
@@ -701,7 +695,6 @@ export class App {
       if (this.panel()) return;
     }
     this.settingsOpen.set(false);
-    this.loadingGalleryOpen.set(false);
     this.clearReferenceNavigation();
     this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.panelLane = this.panelOpener?.closest('.board-column')?.querySelector('.lane-toggle')?.getAttribute('aria-controls') ?? null;
@@ -752,7 +745,6 @@ export class App {
   }
   private showReference(item: Item, position: ItemPanelPosition | null, entering: boolean, content: ItemPanelContent | null = null): void {
     this.settingsOpen.set(false);
-    this.loadingGalleryOpen.set(false);
     this.activityOpen.set(false);
     this.panelError.set('');
     this.referenceEntry.set(entering);
@@ -965,6 +957,7 @@ export class App {
   async signOut(): Promise<void> {
     try {
       await this.auth.signOut();
+      this.signInPhase.set('idle');
     } catch (e) {
       this.error.set(message(e));
     }
