@@ -65,12 +65,13 @@ import { storyTimeline, activityAuthor, activityAction, previewActivityUrl } fro
 import { CodexRunPanel } from './codex-run-panel';
 import { CODEX_RUNS } from '../core/codex-runs';
 import { ForkStoryDialog } from './fork-story-dialog';
-import { ContextStories } from './context-stories';
+import { ContextStories, type ContextStoriesView } from './context-stories';
 export interface ItemPanelPosition {
   scrollTop: number;
   fullscreen: boolean;
   stacked?: boolean;
   follow: 'top' | 'bottom' | null;
+  contextStories?: ContextStoriesView;
 }
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
@@ -309,8 +310,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         </form>
         @if (!removed() && repo.setContextStory && setContextStory()) {
           <dp-context-stories [projectId]="item()?.project_id ?? projectId()" [itemId]="item()?.id ?? null"
-            [linkedStoryIds]="item() ? item()?.context_story_ids ?? [] : draftContextStoryIds()"
-            [busy]="busy()" [update]="updateContextStory" />
+            [title]="draft.title" [description]="draft.description" [linkedStoryIds]="item() ? item()?.context_story_ids ?? [] : draftContextStoryIds()"
+            [initialView]="initialContextStoriesView" [busy]="busy()" [update]="updateContextStory" />
         }
         @if (item(); as current) {
           @if (codexPanel()?.client) {
@@ -638,6 +639,8 @@ export class ItemPanel implements OnInit, OnChanges {
   private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
   private focusedAttention = '';
   readonly codexPanel = viewChild(CodexRunPanel);
+  private readonly contextStories = viewChild(ContextStories);
+  protected initialContextStoriesView?: ContextStoriesView;
   readonly noteImages = viewChild(NoteAttachments);
   readonly noteImagePreviews = signal<ImagePreview[]>([]);
   readonly noteImageReading = signal(false);
@@ -1007,8 +1010,7 @@ export class ItemPanel implements OnInit, OnChanges {
     // Run after textarea fitting and other render writes have changed content height.
     afterEveryRender({ read: () => {
       if (this.restoringPosition) {
-        const root = this.scrollArea()?.nativeElement;
-        if (root) root.scrollTop = this.initialPosition()?.scrollTop ?? 0;
+        this.restoreScrollPosition(this.initialPosition()?.scrollTop ?? 0);
         if (!this.notesLoading()) this.restoringPosition = false;
       }
       this.followScrollEdge();
@@ -1052,9 +1054,19 @@ export class ItemPanel implements OnInit, OnChanges {
     });
   }
   visitPosition(): ItemPanelPosition {
-    return { scrollTop: this.scrollArea()?.nativeElement.scrollTop ?? 0, fullscreen: this.fullscreen(), stacked: !!this.initialPosition()?.stacked, follow: this.autoScroll() };
+    return {
+      scrollTop: this.scrollArea()?.nativeElement.scrollTop ?? 0,
+      fullscreen: this.fullscreen(),
+      stacked: !!this.initialPosition()?.stacked,
+      follow: this.autoScroll(),
+      contextStories: this.contextStories()?.visitView(),
+    };
   }
   referenceSheet(): HTMLElement | null { return this.element.nativeElement.querySelector('.item-sheet'); }
+  restoreScrollPosition(scrollTop: number): void {
+    const root = this.scrollArea()?.nativeElement;
+    if (root) root.scrollTop = scrollTop;
+  }
   focusReference(): void {
     this.element.nativeElement.querySelector<HTMLElement>('.card-reference-back, #edit-item-title, #item-title')?.focus({ preventScroll: true });
   }
@@ -1294,6 +1306,7 @@ export class ItemPanel implements OnInit, OnChanges {
   ngOnInit(): void {
     const position = this.initialPosition();
     if (position) {
+      this.initialContextStoriesView = position.contextStories;
       this.fullscreen.set(position.fullscreen);
       this.autoScroll.set(position.follow);
       this.restoringPosition = true;
