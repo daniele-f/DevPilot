@@ -403,6 +403,60 @@ test('Ready for Review can explicitly return to a read-only Brainstorm and retai
   assert.equal((await request(`${base}/codex`, 'POST', { mode: 'brainstorm' })).status, 400);
 });
 
+test('stopping a brainstorm restores the prior lane and preserves the rejected discussion', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const story = await item('brainstorm');
+  const base = `/items/${story.id}`;
+  const items = `/projects/${project.id}/items`;
+  await request(`${items}/${story.id}`, 'PATCH', { status: 'testing' });
+  const started = await request(`${base}/codex`, 'POST', { mode: 'brainstorm', message: 'Discuss a change I might reject.' });
+  assert.equal(started.status, 200);
+  await wait(story.id, r => r?.status === 'needs_input');
+  const threadPath = `${base}/brainstorms/${started.body.brainstorm_thread_id}`;
+  const before = (await request(threadPath)).body;
+  const stopped = await request(`${base}/codex`, 'POST', { action: 'stop_brainstorm' });
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+  assert.equal(stopped.body.id, started.body.id);
+  assert.equal(stopped.body.status, 'interrupted');
+  assert.equal(stopped.body.attention, null);
+  assert.deepEqual(stopped.body.pending, []);
+  assert.equal(stopped.body.brainstorm_finished, 1);
+  const saved = (await request(items)).body.find(i => i.id === story.id);
+  assert.equal(saved.status, 'testing');
+  assert.equal(saved.next_actor, 'user');
+  assert.equal(saved.description, story.description);
+  assert.deepEqual(saved.acceptance_criteria, story.acceptance_criteria);
+  const thread = (await request(threadPath)).body;
+  assert.ok(thread.closed_at);
+  assert.ok(thread.dismissed_at);
+  assert.deepEqual(thread.messages, before.messages);
+  assert.equal((await request(`${base}/codex`, 'POST', { action: 'stop_brainstorm' })).status, 409);
+  assert.equal((await request(`${base}/codex`, 'POST', { mode: 'brainstorm' })).status, 200);
+  await wait(story.id, r => r?.status === 'needs_input');
+  assert.equal((await request(`${base}/brainstorms`)).body.length, 2);
+  await request(`${items}/${story.id}`, 'PATCH', { description: 'MODE:dismissedbrainstorm' });
+  assert.equal((await request(`${base}/codex`, 'POST', { mode: 'implementation' })).status, 200);
+  const result = await wait(story.id, r => ['review', 'failed'].includes(r?.status));
+  assert.equal(result.status, 'review', result.summary);
+});
+
+test('stopping an active brainstorm clears its turn and returns a new Brainstorm story to Ideas', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const story = await item('question');
+  const base = `/items/${story.id}`;
+  const items = `/projects/${project.id}/items`;
+  await request(`${items}/${story.id}`, 'PATCH', { status: 'ideas' });
+  assert.equal((await request(`${base}/codex`, 'POST', { mode: 'brainstorm' })).status, 200);
+  await wait(story.id, r => r?.status === 'waiting');
+  const stopped = await request(`${base}/codex`, 'POST', { action: 'stop_brainstorm' });
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+  assert.equal(stopped.body.status, 'interrupted');
+  assert.deepEqual(stopped.body.pending, []);
+  assert.equal((await request(items)).body.find(i => i.id === story.id).status, 'ideas');
+});
+
 test('explicit implementation bypasses Ideas and Brainstorm; invalid mode is rejected', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });

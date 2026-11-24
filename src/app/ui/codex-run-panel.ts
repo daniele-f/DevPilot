@@ -19,7 +19,7 @@ import { CodexMessageField } from './codex-message-field';
   template: `
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
-        <header><h3 id="codex-work-heading">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
+        <header><h3 #workHeading id="codex-work-heading" tabindex="-1">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
         @if (rewriteProposal(); as proposal) {
           <section #rewriteReview class="codex-request" aria-label="Proposed card text changes" tabindex="-1">
             <h4>Proposed card text changes</h4>
@@ -76,13 +76,21 @@ import { CodexMessageField } from './codex-message-field';
                 </article>
               }
             </div>
-            @if (!discussion.closed_at && discussion.id === run()?.brainstorm_thread_id && !run()?.brainstorm_finished) {
-              <button type="button" class="secondary" (click)="start('', undefined, 'finish_brainstorm')" [disabled]="!canStart()">Finish brainstorming</button>
+            @if (!discussion.closed_at && discussion.id === run()?.brainstorm_thread_id && !run()?.brainstorm_finished && item().status === 'brainstorm' && !item().archived_at) {
+              <div class="codex-actions">
+                <button type="button" class="secondary" (click)="stopBrainstorm()" [disabled]="working()">Stop brainstorming</button>
+                <button type="button" class="secondary" (click)="start('', undefined, 'finish_brainstorm')" [disabled]="!canStart()">Finish brainstorming</button>
+              </div>
             }
           </section>
         }
         @if (thread()?.id !== run()?.brainstorm_thread_id && run()?.brainstorm_thread_id && !run()?.brainstorm_finished) {
-          <button type="button" class="text-button" (click)="openThread(run()!.brainstorm_thread_id!, true)">Open brainstorm thread ›</button>
+          <div class="codex-actions">
+            <button type="button" class="text-button" (click)="openThread(run()!.brainstorm_thread_id!, true)">Open brainstorm thread ›</button>
+            @if (item().status === 'brainstorm' && !item().archived_at) {
+              <button type="button" class="secondary" (click)="stopBrainstorm()" [disabled]="working()">Stop brainstorming</button>
+            }
+          </div>
         }
         @if (active()) { <p class="codex-current-activity"><dp-card-text [compact]="true" [text]="activityLabel()" /></p> }
         @if (loaded() && !configured()) { <p class="muted">Set up local Codex using the project’s <strong>Connect AI</strong> button before starting work.</p> }
@@ -310,6 +318,7 @@ export class CodexRunPanel implements OnChanges {
   readonly threads = signal<BrainstormThread[]>([]);
   readonly thread = signal<BrainstormThread | null>(null);
   private readonly chat = viewChild<ElementRef<HTMLElement>>('brainstormChat');
+  private readonly workHeading = viewChild<ElementRef<HTMLElement>>('workHeading');
   private readonly injector = inject(Injector);
   private selectedThread: string | null = null;
   private threadRequest = 0;
@@ -373,6 +382,7 @@ export class CodexRunPanel implements OnChanges {
   readonly statusLabel = computed(() => {
     const run = this.run();
     if (run && !run.id) return 'Not started';
+    if (run?.status === 'interrupted' && run.brainstorm_finished) return 'Brainstorm stopped';
     return run ? { starting: 'Codex starting…', running: 'Codex working', waiting: 'Waiting for you', review: 'Ready for Review', needs_input: 'Waiting for you', failed: 'Codex failed', interrupted: 'Codex stopped' }[run.status] : '';
   });
   readonly drafts = inject(NoteDrafts);
@@ -468,6 +478,14 @@ export class CodexRunPanel implements OnChanges {
       if (run.brainstorm_thread_id) void this.openThread(run.brainstorm_thread_id);
     });
     return started;
+  }
+  stopBrainstorm(): void {
+    if (!this.client || this.working() || this.item().archived_at || this.item().status !== 'brainstorm') return;
+    void this.act(item => this.client!.start(item.id, '', undefined, 'stop_brainstorm'), run => {
+      this.run.set(run);
+      this.closeThread();
+      afterNextRender(() => this.workHeading()?.nativeElement.focus(), { injector: this.injector });
+    });
   }
   continueAttention(kind: 'proposal' | 'action_required'): void {
     if (this.run()?.status !== 'needs_input' || this.run()?.attention?.kind !== kind) return;
