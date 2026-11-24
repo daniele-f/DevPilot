@@ -21,7 +21,7 @@ import { ErrorNotice } from './error-notice';
         <div class="sub-options">
           <label><input type="checkbox" [checked]="additionsOnly()" [disabled]="!loaded() || saving() || !enabled()"
             (change)="save($event, 'description_additions_only')" aria-describedby="description-additions-help" /> Only allow additions to the description</label>
-          <p id="description-additions-help">Preserves the existing description, title, and type exactly. Codex can only append new description text.</p>
+          <p id="description-additions-help">Codex keeps the title and existing description intact and can append new description text. Story type and status can still change.</p>
           <label><input type="checkbox" [checked]="approval()" [disabled]="!loaded() || saving() || !enabled()"
             (change)="save($event, 'require_approval')" aria-describedby="rewrite-approval-help" /> Apply changes only after approval</label>
           <p id="rewrite-approval-help">Review the before/after comparison on each card, then approve or reject the proposal. Manual AI buttons are unaffected.</p>

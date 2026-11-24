@@ -122,6 +122,11 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           @if (panel.run(); as run) { @if (run.id) {
             <dp-codex-status-pill [status]="run.status" />
           } }
+          @if (panel.rewriteProposal(); as proposal) {
+            <button type="button" class="secondary" (click)="stopAutoScroll(); panel.focusRewriteProposal()">
+              {{proposal.stale ? 'Review outdated changes' : 'Changes need approval'}}
+            </button>
+          }
         }</div>
         <div #headerTitle class="card-header-title" [class.card-header-title-visible]="headerTitleVisible()" aria-hidden="true">
           <div><span><dp-card-text [text]="draft.title" /></span></div>

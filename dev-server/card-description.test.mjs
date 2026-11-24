@@ -19,16 +19,19 @@ async function setup(t, automaticRewriting = true) {
   return { workspace, runs, run, project, saved: () => workspace.item(item.id, 'owner') };
 }
 
-test('rewrite sub-options default off and append-only preserves exact text and metadata', async t => {
+test('rewrite sub-options default off and append-only permits type changes while protecting text', async t => {
   const { runs, run, project, saved } = await setup(t);
   assert.equal(runs.textSettings('owner', project.id).description_additions_only, false);
   runs.textSettings('owner', project.id, { automatic_rewriting: true, description_additions_only: true });
   runs.applyCardUpdate(run, { title: 'Changed', description: 'Replacement', type: 'feature' });
   assert.equal(saved().description, 'Keep CSV export.');
+  assert.equal(saved().type, 'task');
   runs.applyCardUpdate(run, { title: 'Changed', description: 'Keep CSV export.\n\nMore scope.', type: 'feature' });
   assert.equal(saved().title, 'Description');
-  assert.equal(saved().type, 'task');
+  assert.equal(saved().type, 'feature');
   assert.equal(saved().description, 'Keep CSV export.\n\nMore scope.');
+  runs.applyCardUpdate(run, { title: 'Description', description: saved().description, type: 'bug' });
+  assert.equal(saved().type, 'bug');
 });
 
 test('append-only retains leading/trailing whitespace and no-op descriptions exactly', async t => {
@@ -50,7 +53,9 @@ test('proposals survive manager recreation, preserve unrelated changes, and enfo
   const restored = new CodexRuns(workspace.db, workspace);
   const proposal = restored.cardRewrite('owner', run.itemId);
   assert.equal(proposal.after.title, 'Description');
-  assert.equal(proposal.after.type, 'task');
+  assert.equal(proposal.before.type, 'task');
+  assert.equal(proposal.after.type, 'feature');
+  assert.equal(saved().type, 'task');
   assert.throws(() => restored.cardRewrite('stranger', run.itemId), /not found/i);
   assert.throws(() => restored.cardRewrite('stranger', run.itemId, { id: proposal.id, decision: 'approve' }), /not found/i);
   runs.textSettings('owner', project.id, { automatic_rewriting: false });
@@ -59,8 +64,11 @@ test('proposals survive manager recreation, preserve unrelated changes, and enfo
   workspace.saveItem('owner', project.id, { status: 'done' }, run.itemId);
   assert.throws(() => restored.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'approve' }), /reopen/i);
   workspace.saveItem('owner', project.id, { status: 'testing', priority: 'high' }, run.itemId);
+  assert.equal(restored.cardRewrite('owner', run.itemId).stale, false);
   restored.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'approve' });
   assert.equal(saved().priority, 'high');
+  assert.equal(saved().status, 'testing');
+  assert.equal(saved().type, 'feature');
   assert.equal(saved().description, 'Keep CSV export. More.');
   assert.equal(workspace.activity('owner', run.itemId).findLast(e => e.field === 'description').actor, 'codex');
 });

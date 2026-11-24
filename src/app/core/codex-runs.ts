@@ -30,7 +30,7 @@ export interface CodexAttention {
   answer_type?: 'yes_no' | 'multiple_choice' | 'free_text' | null;
   options: { label: string; value: string }[];
 }
-export type CodexAttentionAction = 'approve_proposal' | 'retry' | 'recover_session' | 'finish_brainstorm' | 'resolve_conflicts';
+export type CodexAttentionAction = 'approve_proposal' | 'retry' | 'recover_session' | 'finish_brainstorm' | 'stop_brainstorm' | 'resolve_conflicts';
 export interface BrainstormThread {
   id: string;
   note_id: string | null;

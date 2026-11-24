@@ -136,6 +136,10 @@ for await (const line of createInterface({ input: process.stdin })) {
         process.exit(29);
       }
       finish();
+    } else if (mode === 'dismissedbrainstorm') {
+      const context = JSON.parse(text.split('Story context (JSON):\n')[1].split('\n\n')[0]);
+      if (context.brainstorm_threads?.length !== 1 || text.includes('Discuss a change I might reject.')) process.exit(36);
+      finish();
     } else if (mode === 'implementation') {
       if (brainstorming || resumed) process.exit(24);
       finish();
