@@ -7,7 +7,6 @@ import { suggestContextStories } from './context-story-suggestions';
 import { ErrorNotice } from './error-notice';
 import { ContextStoryModePicker, type ContextStoryMode } from './context-story-mode-picker';
 import { ContextStorySearch } from './context-story-search';
-import { ContextStoryMatch } from './context-story-match';
 
 export interface ContextStoriesView {
   mode: ContextStoryMode;
@@ -17,10 +16,10 @@ export interface ContextStoriesView {
 
 @Component({
   selector: 'dp-context-stories',
-  imports: [ContextStoryMatch, ContextStoryModePicker, ContextStorySearch, ErrorNotice, MarkdownLabel, NgTemplateOutlet],
+  imports: [ContextStoryModePicker, ContextStorySearch, ErrorNotice, MarkdownLabel, NgTemplateOutlet],
   template: `
     <section aria-labelledby="context-stories-heading">
-      <h3 id="context-stories-heading">Context stories</h3>
+      <h3 id="context-stories-heading">Context stories <span class="muted">({{ linkedCount() }} linked)</span></h3>
       @if (!itemId()) {
         <p class="muted">Selected stories will be linked when you create this story.</p>
       }
@@ -50,13 +49,15 @@ export interface ContextStoriesView {
         @let title = story.title | markdownLabel;
         @if (story.card_number; as number) {
           <a class="dp-card-reference" [href]="referenceHref(number)"
-            [attr.aria-label]="'Open #' + number + ' ' + title">#{{ number }}</a>&ngsp;
+            [attr.aria-label]="'Open #' + number + ' ' + title">#{{ number }}</a>
         } @else {
           <button type="button" class="text-button" [attr.aria-label]="'Open ' + title"
-            (click)="references.requested.next(story)">Open</button>&ngsp;
+            (click)="references.requested.next(story)">Open</button>
         }
-        {{ title }}
-        @if (story.archived_at) { <span class="muted"> (Archived)</span> }
+        <span class="story-title-text">
+          {{ title }}
+          @if (story.archived_at) { <span class="muted"> (Archived)</span> }
+        </span>
       </ng-template>
       <div id="context-story-search-panel" [hidden]="!searchOpen()">
         <dp-context-story-search #search inputId="context-story-search" [(query)]="query" />
@@ -82,20 +83,18 @@ export interface ContextStoriesView {
         @if (results.length) {
           <h4>Suggested stories</h4>
           <ul aria-label="Suggested stories">
-            @for (suggestion of results; track suggestion.story.id) {
+            @for (story of results; track story.id) {
               <li>
                 <div class="story-title">
-                  <ng-container [ngTemplateOutlet]="storyLabel" [ngTemplateOutletContext]="{ $implicit: suggestion.story }" />
+                  <ng-container [ngTemplateOutlet]="storyLabel" [ngTemplateOutletContext]="{ $implicit: story }" />
                 </div>
-                <dp-context-story-match [label]="suggestion.label" [reason]="suggestion.reason"
-                  [reasonId]="'context-story-match-' + suggestion.story.id" />
-                <button type="button" class="secondary" [attr.aria-label]="'Link suggested story #' + suggestion.story.card_number"
-                  [disabled]="busy()" (click)="changeLink(suggestion.story.id, true, modePicker.suggestionsButton().nativeElement, suggestion.story.card_number)">Link</button>
+                <button type="button" class="secondary" [attr.aria-label]="'Link suggested story #' + story.card_number"
+                  [disabled]="busy()" (click)="changeLink(story.id, true, modePicker.suggestionsButton().nativeElement, story.card_number)">Link</button>
               </li>
             }
           </ul>
         } @else {
-          <p class="muted suggestion-empty">No related stories found to link.</p>
+          <p class="muted suggestion-empty">No suggested stories available to link.</p>
         }
       }
       @if (error()) { <dp-error-notice context="Could not update context stories." [error]="error()" /> }
@@ -111,8 +110,9 @@ export interface ContextStoriesView {
     ul { display: grid; gap: 4px; list-style: none; margin: 8px 0; padding: 0; }
     .matches { max-height: 15rem; overflow-y: auto; }
     li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px; }
-    .story-title { min-width: 0; overflow-wrap: anywhere; text-align: left; }
-    dp-context-story-match { margin-inline-start: auto; }
+    .story-title { display: flex; align-items: baseline; gap: 4px; min-width: 0; text-align: start; }
+    .story-title > :is(a, button) { flex: none; white-space: nowrap; }
+    .story-title-text { min-width: 0; overflow-wrap: anywhere; }
   `,
 })
 export class ContextStories {
@@ -140,6 +140,7 @@ export class ContextStories {
   readonly error = signal('');
   readonly announcement = signal('');
   private readonly linkedIds = computed(() => new Set(this.linkedStoryIds()));
+  readonly linkedCount = computed(() => this.linkedIds().size);
   private readonly projectStories = computed(() =>
     this.references.items().filter(story => story.project_id === this.projectId() && story.id !== this.itemId()));
   private readonly linkableStories = computed(() => this.projectStories().filter(story => !this.linkedIds().has(story.id)));
@@ -187,7 +188,9 @@ export class ContextStories {
       return;
     }
     const count = this.suggestions()?.length ?? 0;
-    this.announcement.set(count ? `Found ${count} related ${count === 1 ? 'story' : 'stories'}.` : 'No related stories found to link.');
+    this.announcement.set(count
+      ? `Found ${count} suggested ${count === 1 ? 'story' : 'stories'}.`
+      : 'No suggested stories available to link.');
   }
 
   async changeLink(storyId: string, linked: boolean, focusTarget: HTMLElement, cardNumber?: number): Promise<void> {
