@@ -1349,12 +1349,17 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .session-loading, .signin-loading {
     position: fixed;
     z-index: 30;
-    inset-inline-start: 50%;
     width: min(260px, 100%);
+  }
+  .session-loading {
+    inset-inline-start: 50%;
+    inset-block-start: 40%;
     translate: -50% 0;
   }
-  .session-loading { inset-block-start: 40%; }
-  .signin-loading { inset-block-end: 24px; }
+  .signin-loading {
+    inset: 50% auto auto 50%;
+    translate: -50% -50%;
+  }
   .loading-screen {
     min-height: 100dvh;
     display: flex;

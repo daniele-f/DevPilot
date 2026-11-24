@@ -13,6 +13,12 @@ export type LoadingPhase = 'idle' | 'pending' | 'success';
     :host(.session-loading) .loading-status, :host(.signin-loading) .loading-status {
       flex-direction: column; text-align: center;
     }
+    :host(.signin-loading) .loading-status { position: relative; }
+    :host(.signin-loading) .loading-label {
+      position: absolute;
+      inset-block-start: calc(100% + 8px);
+      inset-inline: 0;
+    }
     .loading-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); }
   `,
   template: `
@@ -20,7 +26,7 @@ export type LoadingPhase = 'idle' | 'pending' | 'success';
     @for (instance of instances(); track instance) {
       <div class="loading-status" aria-hidden="true">
         <dp-brand-loader #loader [size]="size()" />
-        <span [style.visibility]="phase() === 'pending' ? null : 'hidden'">{{ label() }}</span>
+        <span class="loading-label" [style.visibility]="phase() === 'pending' ? null : 'hidden'">{{ label() }}</span>
       </div>
     }
   `,
