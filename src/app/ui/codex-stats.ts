@@ -3,6 +3,13 @@ import { Component, ElementRef, effect, inject, input, signal, viewChild } from 
 import { CODEX_RUNS, type CodexUsage } from '../core/codex-runs';
 import { Icon } from './icon';
 
+const minuteMs = 60_000;
+const sampleStart = Math.floor(Date.now() / 1000);
+const sampleUsage: CodexUsage = {
+  fiveHour: { remainingPercent: 74, resetsAt: sampleStart + 2 * 3600 + 18 * 60 },
+  weekly: { remainingPercent: 42, resetsAt: sampleStart + 3 * 86400 + 4 * 3600 + 12 * 60 },
+};
+
 @Component({
   selector: 'dp-codex-stats',
   imports: [DatePipe, DecimalPipe, Icon, NgTemplateOutlet],
@@ -12,6 +19,7 @@ import { Icon } from './icon';
       (keydown.escape)="dismissWithEscape($event, disclosure, trigger)">
       <summary #trigger class="secondary"><dp-icon name="sparkles" /> Codex stats</summary>
       <section aria-label="Codex statistics">
+        @if (sample()) { <p class="sample-note muted">Sample data</p> }
         <dl>
           <div>
             <dt>5-hour usage</dt>
@@ -39,7 +47,10 @@ import { Icon } from './icon';
       @else if (window) {
         <strong>{{ window.remainingPercent }}% remaining</strong>
         <small class="muted">
-          @if (window.resetsAt) { Resets {{ window.resetsAt * 1000 | date:'MMM d, HH:mm' }} }
+          @if (window.resetsAt) {
+            {{ resetCountdown(window.resetsAt) }}
+            <span class="reset-date">{{ window.resetsAt * 1000 | date:'MMM d, HH:mm' }}</span>
+          }
           @else { Reset time unavailable }
         </small>
       } @else { <span class="muted">Unavailable</span> }
@@ -62,27 +73,52 @@ import { Icon } from './icon';
       border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
       box-shadow: var(--shadow-compact);
     }
+    .sample-note { margin: 8px 0 0; font-size: 12px; }
     dl { margin: 0; }
     dl > div { display: flex; gap: 8px; justify-content: space-between; padding: 10px 0; }
     dl > div + div { border-top: 1px solid var(--border); }
     dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
     dt, dd { font-size: 13px; }
     small { display: block; margin-top: 2px; }
+    .reset-date { display: block; }
   `,
 })
 export class CodexStats {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly disclosure = viewChild.required<ElementRef<HTMLDetailsElement>>('disclosure');
   private readonly client = inject(CODEX_RUNS, { optional: true });
-  readonly sample = input<{ usage: CodexUsage; cpu: number }>();
+  readonly sample = input(false);
   protected readonly open = signal(false);
+  private readonly now = signal(Date.now());
   private readonly liveUsage = signal<CodexUsage | null | undefined>(undefined);
   private readonly liveCpu = signal<number | null | undefined>(undefined);
 
-  protected usage() { return this.sample()?.usage ?? this.liveUsage(); }
-  protected cpu() { return this.sample()?.cpu ?? this.liveCpu(); }
+  protected usage() { return this.sample() ? sampleUsage : this.liveUsage(); }
+  protected cpu() { return this.sample() ? 2.4 : this.liveCpu(); }
+
+  protected resetCountdown(resetsAt: number): string {
+    const remainingMs = resetsAt * 1000 - this.now();
+    if (remainingMs <= 0) return 'Reset time reached';
+    if (remainingMs < minuteMs) return 'Resets in less than 1 min';
+    const totalMinutes = Math.floor(remainingMs / minuteMs);
+    const days = Math.floor(totalMinutes / (24 * 60));
+    const hours = Math.floor(totalMinutes / 60) % 24;
+    const minutes = totalMinutes % 60;
+    const parts = [];
+    if (days) parts.push(`${days}d`);
+    if (hours) parts.push(`${hours}h`);
+    if (minutes) parts.push(`${minutes}m`);
+    return `Resets in ${parts.join(' ')}`;
+  }
 
   constructor() {
+    effect(onCleanup => {
+      if (!this.open()) return;
+      const update = () => this.now.set(Date.now());
+      update();
+      const timer = setInterval(update, 1000);
+      onCleanup(() => clearInterval(timer));
+    });
     effect(onCleanup => {
       if (!this.open() || this.sample()) return;
       this.liveUsage.set(undefined);
