@@ -1376,6 +1376,10 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     z-index: 20;
     backdrop-filter: blur(2px);
   }
+  body:has(dp-item-panel) .topbar dp-preview-badge,
+  .card-transition-underlay dp-preview-badge {
+    visibility: hidden;
+  }
   .item-sheet {
     position: fixed;
     inset: 0 0 0 auto;
