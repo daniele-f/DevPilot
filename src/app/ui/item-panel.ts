@@ -139,7 +139,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           [attr.aria-pressed]="fullscreen()"
           (click)="toggleFullscreen()"
         >
-          <dp-icon [name]="fullscreen() ? 'minimise' : 'expand'" />
+          <dp-icon [name]="fullscreen() ? 'dock-right' : 'expand'" />
         </button>
         <button
           type="button"
