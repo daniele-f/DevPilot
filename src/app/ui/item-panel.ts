@@ -537,21 +537,22 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <button type="button" class="secondary" (click)="forkOpen.set(true)"
               [disabled]="codexBlocked() || codexPanel()?.active() || codexPanel()?.working()">Fork story</button>
           }
-          <button
-            type="button"
-            class="text-button muted"
-            (click)="archive()"
-            [disabled]="busy() || noteBusy() || fieldImagesPending()"
-          >
-            <dp-icon name="archive" />
-            {{ current.archived_at ? "Restore story" : "Archive story" }}
-          </button>
           @if (current.archived_at && !removed()) {
             <button type="button" class="text-button danger" style="padding: 0 15px;" (click)="requestDelete()"
               [disabled]="confirmationBusy()">
               Permanently delete story
             </button>
           }
+          <button
+            type="button"
+            class="text-button muted story-archive-action"
+            [class.danger-hover]="!current.archived_at"
+            (click)="archive()"
+            [disabled]="busy() || noteBusy() || fieldImagesPending()"
+          >
+            <dp-icon name="archive" />
+            {{ current.archived_at ? "Restore story" : "Archive story" }}
+          </button>
         } @else {
           <button
             type="button"
