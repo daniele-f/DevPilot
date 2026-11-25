@@ -245,7 +245,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     padding: 5px 0;
     font-size: 16px;
   }
-  .text-button:hover {
+  .text-button:not(:disabled):hover {
     color: var(--accent);
   }
   .muted {
@@ -351,6 +351,15 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .app-shell {
     display: flex;
     min-height: 100dvh;
+  }
+  .app-shell.preview-active::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    border: 2px solid var(--preview-border);
+    pointer-events: none;
+    /* Keep the preview frame above app panels and their backdrops. */
+    z-index: 71;
   }
   .sidebar {
     width: 240px;
@@ -678,21 +687,13 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .workspace-frame {
     position: relative;
   }
-  .workspace-frame.preview-active {
+  .preview-active .workspace-frame {
     --settings-sticky-top: 2px;
     height: calc(100dvh - 73px);
   }
-  .workspace-frame.preview-active > .workspace-scroll {
+  .preview-active .workspace-frame > .workspace-scroll {
     height: 100%;
     overflow: auto;
-  }
-  .workspace-frame.preview-active::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border: 2px solid var(--preview-border);
-    pointer-events: none;
-      z-index: 6;
   }
   .workspace-content {
     --settings-top-spacing: 37px;
@@ -768,7 +769,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .heading-actions > .primary {
     margin-left: 12px;
   }
-  .danger-hover:hover {
+  .danger-hover:not(:disabled):hover {
     color: var(--error);
   }
   .project-summary {
@@ -1382,6 +1383,10 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     z-index: 20;
     backdrop-filter: blur(2px);
   }
+  body:has(dp-item-panel) .topbar dp-preview-badge,
+  .card-transition-underlay dp-preview-badge {
+    visibility: hidden;
+  }
   .item-sheet {
     position: fixed;
     inset: 0 0 0 auto;
@@ -1607,6 +1612,12 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   }
   .sheet-footer .text-button {
     font-size: 14px;
+  }
+  .sheet-footer:has(.story-archive-action) {
+    flex-wrap: wrap;
+  }
+  .story-archive-action {
+    margin-inline-start: auto;
   }
   .sheet-footer .text-button.danger:hover {
     color: #fff;
@@ -2299,7 +2310,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
       height: 59px;
       padding: 0 16px;
     }
-    .workspace-frame.preview-active {
+    .preview-active .workspace-frame {
       height: calc(100dvh - 59px);
     }
     .breadcrumbs {

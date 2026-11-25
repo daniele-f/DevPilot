@@ -1,34 +1,46 @@
-import { Component, ElementRef, HostListener, inject, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, ElementRef, HostListener, inject, input, viewChild } from '@angular/core';
 import { PREVIEW_CONTEXT } from '../core/preview-context';
 import { CardText, MarkdownLabel } from './card-references';
 
 @Component({
   selector: 'dp-preview-badge',
-  imports: [CardText, MarkdownLabel],
+  imports: [CardText, MarkdownLabel, NgTemplateOutlet],
   template: `
     @if (context(); as preview) {
-      <details #disclosure>
-        <summary [attr.aria-label]="'Preview #' + preview.cardNumber + ': ' + (preview.cardTitle | markdownLabel) + ' details'" [attr.title]="'Preview #' + preview.cardNumber + ': ' + (preview.cardTitle | markdownLabel)">
-          <span class="preview-id">Preview #{{preview.cardNumber}}</span>
-          <span class="preview-title"><dp-card-text [text]="preview.cardTitle" [links]="false" /></span>
-        </summary>
-        <div class="preview-details">
-          <p><dp-card-text [text]="preview.cardTitle" /></p>
-          <a [href]="preview.mainUrl">Back to main <span aria-hidden="true">↗</span></a>
+      <ng-template #label>
+        <span class="preview-id">Preview #{{preview.cardNumber}}</span>
+        <span class="preview-title"><dp-card-text [text]="preview.cardTitle" [links]="false" /></span>
+      </ng-template>
+      @if (labelOnly()) {
+        <div class="preview-label preview-label-static" [attr.title]="preview.cardTitle | markdownLabel">
+          <ng-container [ngTemplateOutlet]="label" />
         </div>
-      </details>
+      } @else {
+        <details #disclosure>
+          <summary class="preview-label" [attr.aria-label]="'Preview #' + preview.cardNumber + ': ' + (preview.cardTitle | markdownLabel) + ' details'" [attr.title]="'Preview #' + preview.cardNumber + ': ' + (preview.cardTitle | markdownLabel)">
+            <ng-container [ngTemplateOutlet]="label" />
+          </summary>
+          <div class="preview-details">
+            <p><dp-card-text [text]="preview.cardTitle" /></p>
+            <a [href]="preview.mainUrl">Back to main <span aria-hidden="true">↗</span></a>
+          </div>
+        </details>
+      }
     }
   `,
   styles: `
-    :host { display: block; flex-shrink: 0; }
+    :host { display: block; flex-shrink: 0; max-width: 100%; }
     :host:empty { display: none; }
     details { position: relative; }
-    summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none;
+    .preview-label { display: flex; align-items: center; gap: 6px;
       padding: 5px 9px; border: 1px solid var(--preview-border); border-radius: 5px; background: #fbbf2420;
       color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; }
-    summary::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #d99a16; }
-    summary::before, .preview-id { flex-shrink: 0; }
+    .preview-label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #d99a16; }
+    .preview-label::before, .preview-id { flex-shrink: 0; }
     .preview-title { min-width: 0; max-width: min(32vw, 360px); overflow: hidden; text-overflow: ellipsis; }
+    .preview-label-static .preview-title { max-width: 360px; }
+    summary { cursor: pointer; list-style: none; }
     summary::-webkit-details-marker { display: none; }
     summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .preview-details { position: absolute; right: 0; top: calc(100% + 10px); z-index: 12;
@@ -40,6 +52,7 @@ import { CardText, MarkdownLabel } from './card-references';
   `,
 })
 export class PreviewBadge {
+  readonly labelOnly = input(false);
   readonly context = inject(PREVIEW_CONTEXT);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly disclosure = viewChild<ElementRef<HTMLDetailsElement>>('disclosure');
