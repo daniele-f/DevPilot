@@ -100,8 +100,6 @@ dd {
   color: var(--text);
 }
 
-.sample-header { justify-content: flex-end; }
-
 .sample label,
 .sample .item-card {
   max-width: 22rem;
