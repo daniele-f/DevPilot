@@ -114,7 +114,7 @@ export interface CodexClient {
 export const CODEX_RUNS = new InjectionToken<CodexClient>('Local Codex runs');
 export interface TextRewriteSettings {
   automatic_rewriting: boolean;
-  description_additions_only?: boolean;
+  restrict_title_rewrites?: boolean;
   require_approval?: boolean;
 }
 export interface CardRewrite {
