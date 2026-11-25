@@ -245,7 +245,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     padding: 5px 0;
     font-size: 16px;
   }
-  .text-button:hover {
+  .text-button:not(:disabled):hover {
     color: var(--accent);
   }
   .muted {
@@ -769,7 +769,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .heading-actions > .primary {
     margin-left: 12px;
   }
-  .danger-hover:hover {
+  .danger-hover:not(:disabled):hover {
     color: var(--error);
   }
   .project-summary {
@@ -1601,6 +1601,12 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   }
   .sheet-footer .text-button {
     font-size: 14px;
+  }
+  .sheet-footer:has(.story-archive-action) {
+    flex-wrap: wrap;
+  }
+  .story-archive-action {
+    margin-inline-start: auto;
   }
   .sheet-footer .text-button.danger:hover {
     color: #fff;
