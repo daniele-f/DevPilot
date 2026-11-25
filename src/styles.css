@@ -1099,6 +1099,13 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     opacity: 0.95;
     transform: rotate(2deg);
   }
+  html:has(> body > .item-card.cdk-drag-preview:not(.cdk-drag-animating)) {
+    /* The preview ignores pointer events, so the elements underneath set the cursor. */
+    &,
+    & * {
+      cursor: grabbing !important;
+    }
+  }
   .card-placeholder {
     height: 130px;
     background: var(--raised);
