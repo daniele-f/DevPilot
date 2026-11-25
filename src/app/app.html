@@ -224,7 +224,7 @@
         <button type="button" class="text-button" (click)="reopenLastStory()"
           [disabled]="!lastStory() || reopening() || store.busy() || store.loading()">Reopen last story</button>
         <div dpStoryViewSwitcher [view]="archived() ? 'archive' : view()" (viewSelected)="selectStoryView($event)"></div>
-        <label dpStorySearch [query]="search()" (queryChange)="search.set($event)"></label>
+        <div dpStorySearch [query]="search()" (queryChange)="search.set($event)"></div>
         <button
           class="icon-button"
           aria-label="Refresh stories"

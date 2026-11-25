@@ -135,8 +135,8 @@
         <dt>Story search</dt>
         <dd>Use to filter stories by title, description, or story number.</dd>
         <dd class="sample sample-stack">
-          <label dpStorySearch label="Search sample stories" placeholder="Search stories"
-            [query]="query()" (queryChange)="query.set($event)"></label>
+          <div dpStorySearch label="Search sample stories" placeholder="Search stories"
+            [query]="query()" (queryChange)="query.set($event)"></div>
           <div role="status">
             @for (story of sampleResults(); track story.id) {
               <p class="sample-result"><span class="item-code">#{{ story.card_number }}</span> {{ story.title }}</p>
