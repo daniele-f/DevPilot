@@ -10,6 +10,7 @@ import { BoardCardContent } from './board-card-content';
 import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './board-controls';
 import { BrandLoader } from './brand-loader';
 import { CodexStatusPill } from './codex-status-pill';
+import { CodexStats } from './codex-stats';
 import { CollapseToggle } from './collapse-toggle';
 import { ConfirmationDialog } from './confirmation-dialog';
 import { ContextStoryModePicker, type ContextStoryMode } from './context-story-mode-picker';
@@ -37,7 +38,7 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, BrandLoader, CodexStatusPill, CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
+    ActivityTooltip, BoardCardContent, BrandLoader, CodexStats, CodexStatusPill, CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
     Icon, NoteContent, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, TimelineFilter, WorkflowSummary,
@@ -54,6 +55,13 @@ export class UiShowcase {
   protected readonly showLoaderPath = signal(false);
   readonly contextStoryMode = signal<ContextStoryMode | null>(null);
   readonly sampleSidebarCollapsed = signal(false);
+  readonly sampleCodexStats = {
+    usage: {
+      fiveHour: { remainingPercent: 74, resetsAt: 1795644000 },
+      weekly: { remainingPercent: 42, resetsAt: 1795996800 },
+    },
+    cpu: 2.4,
+  };
   readonly view = signal<StoryDisplayMode>('board');
   readonly query = signal('');
   readonly laneOpen = signal(true);

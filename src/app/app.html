@@ -148,6 +148,7 @@
         ><i></i> {{auth.local ? 'Local development' : 'Private
         workspace'}}</span
       >
+      @if (auth.local && !previewContext()) { <dp-codex-stats /> }
     </header>
     <div class="workspace-frame" [class.preview-active]="previewContext() !== null">
     <div class="workspace-scroll">
