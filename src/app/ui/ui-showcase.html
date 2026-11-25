@@ -37,6 +37,11 @@
         <dd class="sample"><button type="button" class="text-button" (click)="lastAction.set('Sample list refreshed.')"><dp-icon name="refresh" /> Refresh</button></dd>
       </div>
       <div class="example">
+        <dt>Text with danger hover</dt>
+        <dd>Use for a muted action that turns red on hover, such as archiving a story.</dd>
+        <dd class="sample"><button type="button" class="text-button muted danger-hover" (click)="lastAction.set('Sample story archived.')"><dp-icon name="archive" /> Archive story</button></dd>
+      </div>
+      <div class="example">
         <dt>Icon</dt>
         <dd>Use for a familiar action in a compact space. Give the button an accessible name.</dd>
         <dd class="sample">

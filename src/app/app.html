@@ -24,7 +24,8 @@
 } @else {
 <dp-preview-status [workspace]="previewWorkspace" />
 <dp-preview-checklist [sidePanelOpen]="previewChecklistSidePanelOpen()" />
-<div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed() && !settingsOpen() && !accountMenuOpen()">
+<div class="app-shell" [class.preview-active]="previewContext() !== null"
+  [class.sidebar-collapsed]="sidebarCollapsed() && !settingsOpen() && !accountMenuOpen()">
   @if(mobileNav() && !settingsOpen()){<button
     class="nav-backdrop"
     aria-label="Close navigation"
@@ -150,7 +151,7 @@
       >
       @if (auth.local && !previewContext()) { <dp-codex-stats /> }
     </header>
-    <div class="workspace-frame" [class.preview-active]="previewContext() !== null">
+    <div class="workspace-frame">
     <div class="workspace-scroll">
     <div class="workspace-content">
       @if(error() && !projectForm()){
