@@ -92,6 +92,8 @@ export interface CardToolPermissions {
   effective_auto_approve: boolean;
 }
 export interface CodexClient {
+  models?(projectId: string): Promise<CodexModel[]>;
+  modelPreference?(scope: 'projects' | 'items', id: string, value?: string | null): Promise<{ model: string | null }>;
   forkOptions?(itemId: string): Promise<ForkOptions>;
   fork?(itemId: string, value: ForkRequest): Promise<Item>;
   cardRewrite?(itemId: string, value?: { id: string; decision: 'approve' | 'reject' }): Promise<CardRewrite | null>;
@@ -112,6 +114,10 @@ export interface CodexClient {
   stop(itemId: string): Promise<CodexRun>;
 }
 export const CODEX_RUNS = new InjectionToken<CodexClient>('Local Codex runs');
+export interface CodexModel {
+  id: string;
+  label: string;
+}
 export interface TextRewriteSettings {
   automatic_rewriting: boolean;
   description_additions_only?: boolean;
@@ -124,7 +130,24 @@ export interface CardRewrite {
   stale: boolean;
 }
 export class LocalCodexRuns implements CodexClient {
+  private readonly modelCatalogs = new Map<string, { expires: number; result: Promise<CodexModel[]> }>();
+
   constructor(private readonly api: LocalApi) {}
+  models(projectId: string): Promise<CodexModel[]> {
+    const cached = this.modelCatalogs.get(projectId);
+    if (cached && Date.now() < cached.expires) return cached.result;
+    const result = this.api.call<CodexModel[]>(`/projects/${encodeURIComponent(projectId)}/codex/models`)
+      .catch(error => {
+        if (this.modelCatalogs.get(projectId)?.result === result) this.modelCatalogs.delete(projectId);
+        throw error;
+      });
+    this.modelCatalogs.set(projectId, { expires: Date.now() + 60_000, result });
+    return result;
+  }
+  modelPreference(scope: 'projects' | 'items', id: string, value?: string | null): Promise<{ model: string | null }> {
+    return this.api.call(`/${scope}/${encodeURIComponent(id)}/codex/model`, value === undefined ? 'GET' : 'PUT',
+      value === undefined ? undefined : { model: value });
+  }
   forkOptions(itemId: string): Promise<ForkOptions> { return this.api.call(`/items/${encodeURIComponent(itemId)}/fork`); }
   fork(itemId: string, value: ForkRequest): Promise<Item> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/fork`, 'POST', value);

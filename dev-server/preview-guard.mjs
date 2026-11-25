@@ -8,6 +8,7 @@ export function previewWorkspaceMutation(method, path) {
 export function previewIntegrationRequest(path) {
   return path === '/mcp' || path.startsWith('/.well-known/')
     || ['/authorize', '/token', '/register', '/revoke', '/oauth/consent'].includes(path)
+    || /^\/api\/projects\/[^/]+\/codex\/models$/.test(path)
     || /^\/api\/(?:connections(?:\/|$)|projects\/[^/]+\/connections(?:\/|$))/.test(path);
 }
 

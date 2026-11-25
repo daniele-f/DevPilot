@@ -3,6 +3,7 @@ import { Project } from '../core/models';
 import { ConnectionsPanel } from './connections-panel';
 import { ProjectToolPermissions } from './project-tool-permissions';
 import { ProjectTextSettings } from './project-text-settings';
+import { CodexModelPicker } from './codex-model-picker';
 import { SettingsPreferences } from '../core/settings-preferences';
 import { FormsModule } from '@angular/forms';
 import { MarkdownLabel } from './card-references';
@@ -11,7 +12,7 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
 
 @Component({
   selector: 'dp-settings-page',
-  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, FormsModule, MarkdownLabel],
+  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, MarkdownLabel],
   template: `
     <div class="settings-options">
     <div id="settings-project-selector" class="settings-project-selector" [class.is-stuck]="projectSelectorStuck()">
@@ -35,12 +36,13 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
     </section>
     <section #ai id="settings-ai" class="settings-section" aria-labelledby="ai-title">
       <h2 id="ai-title">AI connections</h2>
-      <p class="muted">Manage connections and text editing for the project selected above.</p>
+      <p class="muted">Manage AI connections, model selection and text editing for the project selected above.</p>
       @if (!local()) {
         <p class="settings-notice">AI connection setup and access management are available in local development.</p>
       } @else if (project(); as selected) {
         <section class="settings-subsection" aria-labelledby="ai-general-title">
           <h3 id="ai-general-title">General</h3>
+          <dp-codex-model-picker [projectId]="selected.id" />
           <dp-project-text-settings [projectId]="selected.id" />
         </section>
         <section class="settings-subsection" aria-labelledby="ai-initialization-title">
@@ -87,6 +89,7 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
     .settings-notice { padding: 16px; border-radius: 8px; background: var(--raised); }
     .settings-subsection { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); }
     .settings-subsection h3 { margin: 0 0 16px; font-size: 16px; font-weight: 500; }
+    dp-codex-model-picker:not(:empty) { margin-bottom: 20px; }
     .settings-project-selector h2 { margin: 0; padding-left: 8px; }
     .settings-subsection summary { cursor: pointer; }
     .settings-subsection summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }

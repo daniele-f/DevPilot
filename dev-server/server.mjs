@@ -301,6 +301,13 @@ export async function startLocalServer({
           try { result = await rewrites.rewrite(userId, match[1], await body(request), { signal: controller.signal }); }
           finally { response.off('close', disconnected); }
         }
+          else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/models$/)) && method === 'GET')
+            result = await codex.models(userId, match[1]);
+          else if ((match = path.match(/^\/api\/(projects|items)\/([^/]+)\/codex\/model$/))) {
+            if (!['GET', 'PUT'].includes(method)) fail(404, 'Route not found.');
+            const value = method === 'PUT' ? await body(request) : undefined;
+            result = match[1] === 'projects' ? codex.projectModel(userId, match[2], value) : codex.storyModel(userId, match[2], value);
+          }
           else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/text-settings$/))) {
             if (!['GET', 'PUT'].includes(method)) fail(404, 'Route not found.');
             result = codex.textSettings(userId, match[1], method === 'PUT' ? await body(request) : undefined);

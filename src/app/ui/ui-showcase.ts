@@ -10,6 +10,8 @@ import { BoardCardContent } from './board-card-content';
 import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './board-controls';
 import { BrandLoader } from './brand-loader';
 import { CodexStatusPill } from './codex-status-pill';
+import { CodexModelPicker } from './codex-model-picker';
+import { CODEX_RUNS, CodexClient } from '../core/codex-runs';
 import { CollapseToggle } from './collapse-toggle';
 import { ConfirmationDialog } from './confirmation-dialog';
 import { ContextStoryModePicker, type ContextStoryMode } from './context-story-mode-picker';
@@ -37,12 +39,24 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, BrandLoader, CodexStatusPill, CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
+    ActivityTooltip, BoardCardContent, BrandLoader, CodexModelPicker, CodexStatusPill, CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
     Icon, NoteContent, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, TimelineFilter, WorkflowSummary,
   ],
-  providers: [{ provide: TimelinePreferences, useFactory: createDemoTimelinePreferences }],
+  providers: [
+    { provide: TimelinePreferences, useFactory: createDemoTimelinePreferences },
+    { provide: CODEX_RUNS, useFactory: () => {
+      let selected: string | null = null;
+      return {
+        models: async () => [{ id: 'sample-model', label: 'Example Codex model' }],
+        modelPreference: async (_scope, _id, model) => {
+          if (model !== undefined) selected = model;
+          return { model: selected };
+        },
+      } satisfies Pick<CodexClient, 'models' | 'modelPreference'>;
+    } },
+  ],
   templateUrl: './ui-showcase.html',
   styleUrl: './ui-showcase.css',
 })
