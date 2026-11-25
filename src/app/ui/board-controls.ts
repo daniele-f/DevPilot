@@ -28,17 +28,13 @@ export class StoryViewSwitcher {
 }
 
 @Component({
-  selector: 'div[dpStorySearch]',
+  selector: 'label[dpStorySearch]',
   imports: [FormsModule, Icon],
   host: { class: 'search-box' },
   template: `
     <dp-icon name="search" />
-    <input #field type="search" [attr.aria-label]="label()" [placeholder]="placeholder()"
+    <input type="search" [attr.aria-label]="label()" [placeholder]="placeholder()"
       [ngModel]="query()" (ngModelChange)="queryChange.emit($event)" />
-    @if (query()) {
-      <button type="button" class="icon-button" aria-label="Clear search" title="Clear search"
-        (click)="clearSearch(field)"><dp-icon name="close" /></button>
-    }
   `,
 })
 export class StorySearch {
@@ -46,11 +42,6 @@ export class StorySearch {
   readonly placeholder = input('Search...');
   readonly query = input.required<string>();
   readonly queryChange = output<string>();
-
-  clearSearch(field: HTMLInputElement): void {
-    this.queryChange.emit('');
-    field.focus();
-  }
 }
 
 @Component({
