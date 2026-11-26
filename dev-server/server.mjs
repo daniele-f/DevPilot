@@ -296,7 +296,7 @@ export async function startLocalServer({
           result = { url: `http://127.0.0.1:${server.address().port}/mcp` };
         else if (path === '/api/codex/runs' && method === 'GET') result = codex.overview(userId);
         else if (path === '/api/codex/stats/usage' && method === 'GET') result = await codexUsage.read();
-        else if (path === '/api/codex/stats/cpu' && method === 'GET') result = { percent: await codexCpu.read() };
+        else if (path === '/api/codex/stats/cpu' && method === 'GET') result = await codexCpu.read();
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/rewrite\/cancel$/)) && method === 'POST')
           result = await rewrites.cancel(userId, match[1], await body(request));
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/rewrite$/)) && method === 'POST') {

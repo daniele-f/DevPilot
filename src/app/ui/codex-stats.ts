@@ -1,6 +1,6 @@
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { Component, effect, inject, input, signal } from '@angular/core';
-import { CODEX_RUNS, type CodexUsage } from '../core/codex-runs';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { CODEX_RUNS, type CodexHostStats, type CodexJobCounts, type CodexUsage } from '../core/codex-runs';
 
 const minuteMs = 60_000;
 const sampleStart = Math.floor(Date.now() / 1000);
@@ -8,6 +8,8 @@ const sampleUsage: CodexUsage = {
   fiveHour: { remainingPercent: 74, resetsAt: sampleStart + 2 * 3600 + 18 * 60 },
   weekly: { remainingPercent: 42, resetsAt: sampleStart + 3 * 86400 + 4 * 3600 + 12 * 60 },
 };
+const sampleHostStats: CodexHostStats = { percent: 2.4, memoryBytes: 1_200_000_000 };
+const sampleJobs: CodexJobCounts = { running: 2, awaitingApproval: 1, needsInput: 1 };
 
 @Component({
   selector: 'dp-codex-stats',
@@ -15,17 +17,45 @@ const sampleUsage: CodexUsage = {
   template: `
     <section [attr.aria-label]="sample() ? 'Codex statistics, sample readings' : 'Codex statistics'">
       <dl>
-        <ng-container [ngTemplateOutlet]="usageReading"
-          [ngTemplateOutletContext]="{ $implicit: usage()?.fiveHour, label: '5-hour limit' }" />
-        <ng-container [ngTemplateOutlet]="usageReading"
-          [ngTemplateOutletContext]="{ $implicit: usage()?.weekly, label: 'Weekly limit' }" />
-        <div class="cpu-reading">
+        @let limits = usage();
+        @if (limits === undefined) {
+          <div class="usage-reading">
+            <dt>Limit</dt>
+            <dd class="muted"><span role="status" aria-label="Limit loading">Loading</span></dd>
+          </div>
+        } @else {
+          @if (limits?.fiveHour; as fiveHour) {
+            <ng-container [ngTemplateOutlet]="usageReading"
+              [ngTemplateOutletContext]="{ $implicit: fiveHour, label: '5-hour limit' }" />
+          }
+          <ng-container [ngTemplateOutlet]="usageReading"
+            [ngTemplateOutletContext]="{ $implicit: limits?.weekly, label: 'Weekly limit' }" />
+        }
+        @let host = hostStats();
+        @let cpu = host?.percent;
+        @let memory = host?.memoryBytes;
+        <div class="stat-reading">
           <dt>Codex CPU</dt>
           <dd>
-            @if (cpu() === undefined) { <span class="muted">Loading…</span> }
-            @else if (cpu() === null) { <span class="muted">Unavailable</span> }
-            @else { <strong>{{ cpu() | number:'1.0-1' }}%</strong>&nbsp;<span class="muted">of host capacity</span> }
+            @if (host === undefined) { <span class="muted">Loading…</span> }
+            @else if (cpu == null) { <span class="muted">Unavailable</span> }
+            @else { <strong>{{ cpu | number:'1.0-1' }}%</strong>&nbsp;<span class="muted">of host capacity</span> }
           </dd>
+        </div>
+        <div class="stat-reading">
+          <dt title="Estimated RAM in use. Shared memory can be counted more than once.">Codex memory</dt>
+          <dd>
+            @if (host === undefined) { <span class="muted">Loading…</span> }
+            @else if (memory == null) { <span class="muted">Unavailable</span> }
+            @else if (memory >= 1_000_000_000) {
+              <strong>{{ memory / 1_000_000_000 | number:'1.0-1' }} GB</strong>
+            }
+            @else { <strong>{{ memory / 1_000_000 | number:'1.0-1' }} MB</strong> }
+          </dd>
+        </div>
+        <div class="stat-reading">
+          <dt>DevPilot jobs</dt>
+          <dd>{{ jobSummary() }}</dd>
         </div>
       </dl>
     </section>
@@ -33,8 +63,7 @@ const sampleUsage: CodexUsage = {
       <div class="usage-reading">
         <dt>{{ label }}</dt>
         <dd>
-          @if (usage() === undefined) { <span class="muted">Loading…</span> }
-          @else if (window) { <strong>{{ window.remainingPercent }}% left</strong> }
+          @if (window) { <strong>{{ window.remainingPercent }}% left</strong> }
           @else { <span class="muted">Unavailable</span> }
         </dd>
         @if (window) {
@@ -59,24 +88,36 @@ const sampleUsage: CodexUsage = {
     :host { display: block; flex: none; }
     section { padding-inline: 12px; }
     dl { margin: 0; }
-    .usage-reading, .cpu-reading { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 10px 0; }
+    .usage-reading, .stat-reading { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 10px 0; }
     dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
     dt, dd { font-size: 12px; }
     .usage-detail { grid-column: 1 / -1; }
     .usage-reading .progress-track { margin-block: 6px 4px; }
     .reset-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 6px; font-size: 11px; text-align: start; }
-    .cpu-reading { gap: 6px; border-block-start: 1px solid var(--border); }
+    .stat-reading { gap: 6px; border-block-start: 1px solid var(--border); }
+    .stat-reading:last-child { grid-template-columns: auto minmax(0, 1fr); }
   `,
 })
 export class CodexStats {
   private readonly client = inject(CODEX_RUNS, { optional: true });
   readonly sample = input(false);
+  readonly jobCounts = input<CodexJobCounts | null | undefined>();
   private readonly now = signal(Date.now());
   private readonly liveUsage = signal<CodexUsage | null | undefined>(undefined);
-  private readonly liveCpu = signal<number | null | undefined>(undefined);
+  private readonly liveHostStats = signal<CodexHostStats | null | undefined>(undefined);
 
   protected usage() { return this.sample() ? sampleUsage : this.liveUsage(); }
-  protected cpu() { return this.sample() ? 2.4 : this.liveCpu(); }
+  protected hostStats() { return this.sample() ? sampleHostStats : this.liveHostStats(); }
+  protected readonly jobSummary = computed(() => {
+    const counts = this.sample() ? sampleJobs : this.jobCounts();
+    if (counts === undefined) return 'Loading…';
+    if (counts === null) return 'Unavailable';
+    const parts = [];
+    if (counts.running) parts.push(`${counts.running} running`);
+    if (counts.awaitingApproval) parts.push(`${counts.awaitingApproval} awaiting approval`);
+    if (counts.needsInput) parts.push(`${counts.needsInput} waiting for input`);
+    return parts.join(' · ') || 'No active jobs';
+  });
 
   protected resetCountdown(resetsAt: number): string {
     const remainingMs = resetsAt * 1000 - this.now();
@@ -103,13 +144,13 @@ export class CodexStats {
     effect(onCleanup => {
       if (this.sample()) return;
       this.liveUsage.set(undefined);
-      this.liveCpu.set(undefined);
+      this.liveHostStats.set(undefined);
       const controller = new AbortController();
       const stopUsage = this.poll<CodexUsage>(controller.signal, 30_000, async () =>
         (await this.client?.statsUsage?.(controller.signal)) ?? null, this.liveUsage.set);
-      const stopCpu = this.poll<number>(controller.signal, 3000, async () =>
-        (await this.client?.statsCpu?.(controller.signal))?.percent ?? null, this.liveCpu.set);
-      onCleanup(() => { controller.abort(); stopUsage(); stopCpu(); });
+      const stopHostStats = this.poll<CodexHostStats>(controller.signal, 3000, async () =>
+        (await this.client?.statsCpu?.(controller.signal)) ?? null, this.liveHostStats.set);
+      onCleanup(() => { controller.abort(); stopUsage(); stopHostStats(); });
     });
   }
 
