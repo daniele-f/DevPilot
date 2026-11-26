@@ -331,7 +331,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <hr class="story-section-separator" />
           }
           <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (statusRequested)="openStatusSelector()" (toolPermissionsSettings)="requestClose('tool-permissions')" />
-          <section class="notes">
+          <section class="notes" #notesSection>
             <div class="notes-heading">
             <h3>
               <dp-icon name="note" /> Notes & activities
@@ -862,6 +862,7 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly headerTitleVisible = signal(false);
   readonly scrollArea = viewChild<ElementRef<HTMLElement>>('scrollArea');
   readonly scrollContent = viewChild<ElementRef<HTMLElement>>('scrollContent');
+  private readonly notesSection = viewChild<ElementRef<HTMLElement>>('notesSection');
   readonly canScroll = signal(false);
   readonly autoScroll = inject(CardScrollState).direction;
   private scrollAnimation: number | null = null;
@@ -889,6 +890,7 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly previewActivityUrl = previewActivityUrl;
   private activityRequest = 0;
   readonly notesLoading = signal(false);
+  private notesLoadedWhileFollowingBottom = false;
   readonly notesError = signal("");
   readonly validationError = signal("");
   readonly noteBusy = signal(false);
@@ -1024,6 +1026,17 @@ export class ItemPanel implements OnInit, OnChanges {
     });
     // Run after textarea fitting and other render writes have changed content height.
     afterEveryRender({ read: () => {
+      if (this.notesLoadedWhileFollowingBottom) {
+        this.notesLoadedWhileFollowingBottom = false;
+        if (this.autoScroll() === 'bottom') {
+          this.stopAutoScroll();
+          const root = this.scrollArea()?.nativeElement;
+          const notes = this.notesSection()?.nativeElement;
+          if (root && notes) {
+            root.scrollTop += notes.getBoundingClientRect().top - root.getBoundingClientRect().top - root.clientTop;
+          }
+        }
+      }
       if (this.restoringPosition) {
         this.restoreScrollPosition(this.initialPosition()?.scrollTop ?? 0);
         if (!this.notesLoading()) this.restoringPosition = false;
@@ -1123,6 +1136,8 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   stopAutoScroll(): void {
     this.cancelScrollAnimation();
+    this.restoringPosition = false;
+    this.notesLoadedWhileFollowingBottom = false;
     this.autoScroll.set(null);
   }
   toggleTimelineOrder(): void {
@@ -1726,6 +1741,7 @@ export class ItemPanel implements OnInit, OnChanges {
       if (this.destroyed || request !== this.noteRequest) return;
       if (mutation !== this.noteMutation) { this.pendingNotesRefresh = true; return; }
       for (const event of this.bufferedNoteEvents) notes = applyNoteEvent(notes, event, item.id);
+      if (this.notesLoading() && this.autoScroll() === 'bottom') this.notesLoadedWhileFollowingBottom = true;
       this.acceptNotes(notes);
     } catch (e) {
       if (!this.destroyed && request === this.noteRequest && mutation === this.noteMutation) this.notesError.set(message(e));

@@ -26,9 +26,15 @@ test('rewrite HTTP API requires access and leaves card data, notes and run state
     const path = `/projects/${project.id}/codex/rewrite`;
     assert.equal((await request(path, 'POST', { field: 'title', text: 'Draft' })).status, 409);
     assert.equal((await request(`/projects/${project.id}/codex`, 'PUT', { cwd: process.cwd() })).status, 200);
+    assert.equal((await request(`/projects/${project.id}/codex/text-settings`, 'PUT', {
+      automatic_rewriting: true, restrict_title_rewrites: true,
+    })).status, 200);
     for (const field of ['title', 'description', 'criterion', 'note']) {
       assert.deepEqual(await request(path, 'POST', { field, text: 'Draft' }), { status: 200, body: { text: 'Draft rewritten' } });
     }
+    assert.deepEqual(await request(path, 'POST', { field: 'description', text: 'Draft', generate_title: true }), {
+      status: 200, body: { text: 'Draft rewritten', title: 'Generated story title' },
+    });
     assert.equal((await request(path, 'POST', { field: 'password', text: 'x' })).status, 400);
     assert.equal((await request('/projects/not-owned/codex/rewrite', 'POST', { field: 'title', text: 'Draft' })).status, 404);
     assert.deepEqual((await request(`/projects/${project.id}/items`)).body, [item]);

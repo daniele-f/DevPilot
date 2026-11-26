@@ -36,6 +36,7 @@ import { PreviewBadge } from './ui/preview-badge';
 import { PreviewStatus } from './ui/preview-status';
 import { PreviewChecklist } from './ui/preview-checklist';
 import { CodexStatusPill } from './ui/codex-status-pill';
+import { CodexStats } from './ui/codex-stats';
 import { PREVIEW_CONTEXT } from './core/preview-context';
 import { DETAILS_SEPARATOR, errorInfo } from './core/error-info';
 import { Title } from '@angular/platform-browser';
@@ -71,6 +72,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     PreviewStatus,
     PreviewChecklist,
     CodexStatusPill,
+    CodexStats,
     CollapseToggle,
     ProjectSummary,
     StoryCardSkeleton,

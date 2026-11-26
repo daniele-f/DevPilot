@@ -19,12 +19,17 @@ import { ErrorNotice } from './error-notice';
           </div>
         </div>
         <div class="sub-options">
-          <label><input type="checkbox" [checked]="additionsOnly()" [disabled]="!loaded() || saving() || !enabled()"
-            (change)="save($event, 'description_additions_only')" aria-describedby="description-additions-help" /> Only allow additions to the description</label>
-          <p id="description-additions-help">Codex keeps the title and existing description intact and can append new description text. Story type and status can still change.</p>
           <label><input type="checkbox" [checked]="approval()" [disabled]="!loaded() || saving() || !enabled()"
             (change)="save($event, 'require_approval')" aria-describedby="rewrite-approval-help" /> Apply changes only after approval</label>
           <p id="rewrite-approval-help">Review the before/after comparison on each card, then approve or reject the proposal. Manual AI buttons are unaffected.</p>
+        </div>
+        <div class="text-setting-row">
+          <input id="restrict-title-rewrites" type="checkbox" [checked]="restrictTitles()" [disabled]="!loaded() || saving()"
+            (change)="save($event, 'restrict_title_rewrites')" aria-describedby="restrict-title-rewrites-help" />
+          <div class="text-setting-copy">
+            <label for="restrict-title-rewrites">Protect existing card titles from AI edits</label>
+            <p id="restrict-title-rewrites-help">AI can suggest a title when you create a card or use Rewrite with AI. Codex keeps the saved title during runs and connected tool edits.</p>
+          </div>
         </div>
         @if (saving()) { <p role="status">Saving text editing settings...</p> }
         @if (saved()) { <p role="status">Text editing settings saved.</p> }
@@ -52,7 +57,7 @@ export class ProjectTextSettings implements OnChanges {
   readonly projectId = input.required<string>();
   readonly client = inject(CODEX_RUNS, { optional: true });
   readonly enabled = signal(false);
-  readonly additionsOnly = signal(false);
+  readonly restrictTitles = signal(false);
   readonly approval = signal(false);
   readonly loaded = signal(false);
   readonly saving = signal(false);
@@ -64,7 +69,7 @@ export class ProjectTextSettings implements OnChanges {
 
   ngOnChanges(): void {
     const version = ++this.version;
-    this.loaded.set(false); this.enabled.set(false); this.additionsOnly.set(false); this.approval.set(false); this.saving.set(false); this.saved.set(false); this.error.set('');
+    this.loaded.set(false); this.enabled.set(false); this.restrictTitles.set(false); this.approval.set(false); this.saving.set(false); this.saved.set(false); this.error.set('');
     void this.load(version);
   }
 
@@ -74,25 +79,25 @@ export class ProjectTextSettings implements OnChanges {
       const state = await this.client.textSettings(this.projectId());
       if (version !== this.version) return;
       this.enabled.set(state.automatic_rewriting); this.loaded.set(true);
-      this.additionsOnly.set(state.description_additions_only ?? false); this.approval.set(state.require_approval ?? false);
+      this.restrictTitles.set(state.restrict_title_rewrites ?? false); this.approval.set(state.require_approval ?? false);
     } catch (error) { if (version === this.version) this.error.set(message(error)); }
   }
 
-  async save(event: Event, key: 'automatic_rewriting' | 'description_additions_only' | 'require_approval' = 'automatic_rewriting'): Promise<void> {
+  async save(event: Event, key: 'automatic_rewriting' | 'restrict_title_rewrites' | 'require_approval' = 'automatic_rewriting'): Promise<void> {
     const control = event.target as HTMLInputElement;
     const enabled = control.checked;
-    const settings = { automatic_rewriting: this.enabled(), description_additions_only: this.additionsOnly(), require_approval: this.approval() };
+    const settings = { automatic_rewriting: this.enabled(), restrict_title_rewrites: this.restrictTitles(), require_approval: this.approval() };
     control.checked = settings[key];
     settings[key] = enabled;
     if (!this.client?.textSettings || !this.loaded() || this.saving()) return;
-    if (key !== 'automatic_rewriting' && !this.enabled()) return;
+    if (key === 'require_approval' && !this.enabled()) return;
     const version = this.version;
     this.saving.set(true); this.saved.set(false); this.error.set('');
     try {
       const state = await this.client.textSettings(this.projectId(), settings.automatic_rewriting, settings);
       if (version !== this.version) return;
       this.enabled.set(state.automatic_rewriting); this.saved.set(true);
-      this.additionsOnly.set(state.description_additions_only ?? false); this.approval.set(state.require_approval ?? false);
+      this.restrictTitles.set(state.restrict_title_rewrites ?? false); this.approval.set(state.require_approval ?? false);
     } catch (error) { if (version === this.version) this.error.set(message(error)); }
     finally { if (version === this.version) this.saving.set(false); }
   }

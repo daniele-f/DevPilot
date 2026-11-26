@@ -35,6 +35,17 @@ for await (const line of createInterface({ input: process.stdin })) {
       { model: 'fixture-hidden', displayName: 'Hidden model', hidden: true },
     ];
     send({ id: message.id, result: { data, nextCursor: message.params.cursor ? null : 'second-page' } });
+  } else if (message.method === 'account/rateLimits/read' && initialized) {
+    send({ id: message.id, result: {
+      rateLimits: { limitId: 'codex', primary: { windowDurationMins: 60, usedPercent: 5 } },
+      rateLimitsByLimitId: {
+        codex: {
+          limitId: 'codex',
+          primary: { windowDurationMins: 10080, usedPercent: 100, resetsAt: null },
+          secondary: { windowDurationMins: 300, usedPercent: 25, resetsAt: 1795644000 },
+        },
+      },
+    } });
   } else if (message.method === 'thread/start' || message.method === 'thread/resume') {
     threadModel = message.params.model;
     if (message.method === 'thread/resume' && message.params.threadId === 'locked-thread') {
