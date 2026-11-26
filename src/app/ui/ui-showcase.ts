@@ -10,6 +10,7 @@ import { BoardCardContent } from './board-card-content';
 import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './board-controls';
 import { BrandLoader } from './brand-loader';
 import { CodexStatusPill } from './codex-status-pill';
+import { CodexStats } from './codex-stats';
 import { CollapseToggle } from './collapse-toggle';
 import { ConfirmationDialog } from './confirmation-dialog';
 import { ContextStoryModePicker, type ContextStoryMode } from './context-story-mode-picker';
@@ -38,7 +39,7 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, BrandLoader, CodexStatusPill, CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
+    ActivityTooltip, BoardCardContent, BrandLoader, CodexStats, CodexStatusPill, CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
     Icon, NoteContent, NoteMenu, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, TimelineFilter, WorkflowSummary,

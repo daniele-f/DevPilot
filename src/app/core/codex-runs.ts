@@ -91,7 +91,19 @@ export interface CardToolPermissions {
   project_auto_approve: boolean;
   effective_auto_approve: boolean;
 }
+export interface CodexUsageWindow {
+  remainingPercent: number;
+  resetsAt: number | null;
+}
+
+export interface CodexUsage {
+  fiveHour: CodexUsageWindow | null;
+  weekly: CodexUsageWindow | null;
+}
+
 export interface CodexClient {
+  statsUsage?(signal: AbortSignal): Promise<CodexUsage | null>;
+  statsCpu?(signal: AbortSignal): Promise<{ percent: number | null }>;
   forkOptions?(itemId: string): Promise<ForkOptions>;
   fork?(itemId: string, value: ForkRequest): Promise<Item>;
   cardRewrite?(itemId: string, value?: { id: string; decision: 'approve' | 'reject' }): Promise<CardRewrite | null>;
@@ -114,7 +126,7 @@ export interface CodexClient {
 export const CODEX_RUNS = new InjectionToken<CodexClient>('Local Codex runs');
 export interface TextRewriteSettings {
   automatic_rewriting: boolean;
-  description_additions_only?: boolean;
+  restrict_title_rewrites?: boolean;
   require_approval?: boolean;
 }
 export interface CardRewrite {
@@ -125,6 +137,12 @@ export interface CardRewrite {
 }
 export class LocalCodexRuns implements CodexClient {
   constructor(private readonly api: LocalApi) {}
+  statsUsage(signal: AbortSignal): Promise<CodexUsage | null> {
+    return this.api.call('/codex/stats/usage', 'GET', undefined, signal);
+  }
+  statsCpu(signal: AbortSignal): Promise<{ percent: number | null }> {
+    return this.api.call('/codex/stats/cpu', 'GET', undefined, signal);
+  }
   forkOptions(itemId: string): Promise<ForkOptions> { return this.api.call(`/items/${encodeURIComponent(itemId)}/fork`); }
   fork(itemId: string, value: ForkRequest): Promise<Item> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/fork`, 'POST', value);

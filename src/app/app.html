@@ -24,7 +24,8 @@
 } @else {
 <dp-preview-status [workspace]="previewWorkspace" />
 <dp-preview-checklist [sidePanelOpen]="previewChecklistSidePanelOpen()" />
-<div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed() && !settingsOpen() && !accountMenuOpen()">
+<div class="app-shell" [class.preview-active]="previewContext() !== null"
+  [class.sidebar-collapsed]="sidebarCollapsed() && !settingsOpen() && !accountMenuOpen()">
   @if(mobileNav() && !settingsOpen()){<button
     class="nav-backdrop"
     aria-label="Close navigation"
@@ -112,11 +113,14 @@
     </section>
     <div class="account-menu-anchor">
       @if(accountMenuOpen()) {
-      <div id="account-menu" class="account-menu" role="menu" aria-label="Account" (keydown)="accountMenuKeydown($event)">
+      <div class="account-menu" [class.has-codex-stats]="auth.local">
+        @if (auth.local) { <dp-codex-stats [sample]="previewContext() !== null" /> }
+        <div id="account-menu" role="menu" aria-label="Account" (keydown)="accountMenuKeydown($event)">
         <button type="button" role="menuitem" aria-disabled="true" tabindex="-1"><dp-icon name="user" />View profile <small>Coming soon</small></button>
         <button type="button" role="menuitem" tabindex="-1" (click)="openSettings()"><dp-icon name="settings" />Settings</button>
         <button type="button" role="menuitem" tabindex="-1" (click)="openAccountShortcuts()"><dp-icon name="keyboard" />Keyboard shortcuts</button>
         <button type="button" role="menuitem" tabindex="-1" [disabled]="store.busy()" (click)="closeAccountMenu(false); signOut()"><dp-icon name="logout" />Log out <small>v{{appVersion}}</small></button>
+        </div>
       </div>
       }
       <button id="account-trigger" type="button" class="account account-trigger" aria-label="Account menu" aria-haspopup="menu" [attr.aria-expanded]="accountMenuOpen()" aria-controls="account-menu" (click)="toggleAccountMenu()" (keydown.arrowdown)="$event.preventDefault(); toggleAccountMenu(true)" (keydown.arrowup)="$event.preventDefault(); toggleAccountMenu(true, true)">
@@ -149,7 +153,7 @@
         workspace'}}</span
       >
     </header>
-    <div class="workspace-frame" [class.preview-active]="previewContext() !== null">
+    <div class="workspace-frame">
     <div class="workspace-scroll">
     <div class="workspace-content">
       @if(error() && !projectForm()){

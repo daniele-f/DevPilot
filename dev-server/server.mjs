@@ -11,6 +11,8 @@ import { workspaceIdentity } from "./workspace-identity.mjs";
 import { LocalOAuth } from "./oauth.mjs";
 import { LocalSessions, REMEMBERED_SESSION_SECONDS } from "./sessions.mjs";
 import { CodexRuns } from "./codex-runs.mjs";
+import { CodexCpu } from './codex-cpu.mjs';
+import { CodexUsage } from './codex-stats.mjs';
 import { TextRewrites } from './text-rewrites.mjs';
 import { previewWorkspaceMutation, previewIntegrationRequest } from './preview-guard.mjs';
 import { previewChecklist } from './preview-checklist.mjs';
@@ -90,6 +92,8 @@ export async function startLocalServer({
   const sessions = new LocalSessions(authDb, { readOnly: !!sessionDatabasePath });
   const workspace = new Workspace(db);
   const codex = new CodexRuns(db, workspace, codexCommand, { browserOrigin });
+  const codexCpu = new CodexCpu();
+  const codexUsage = new CodexUsage(codexCommand);
   const rewrites = new TextRewrites(codex, codexCommand);
   const streams = new Set();
   const revisionQuery = db.prepare("select project_id,user_id,revision from card_revisions");
@@ -291,6 +295,8 @@ export async function startLocalServer({
         else if (path === "/api/connections/server" && method === "GET")
           result = { url: `http://127.0.0.1:${server.address().port}/mcp` };
         else if (path === '/api/codex/runs' && method === 'GET') result = codex.overview(userId);
+        else if (path === '/api/codex/stats/usage' && method === 'GET') result = await codexUsage.read();
+        else if (path === '/api/codex/stats/cpu' && method === 'GET') result = { percent: await codexCpu.read() };
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/rewrite\/cancel$/)) && method === 'POST')
           result = await rewrites.cancel(userId, match[1], await body(request));
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/rewrite$/)) && method === 'POST') {
@@ -486,6 +492,7 @@ export async function startLocalServer({
       closed = true;
       clearInterval(changeTimer);
       await rewrites.close();
+      await codexUsage.close();
       await codex.close();
       for (const stream of streams) stream.end();
       await new Promise((resolve, reject) =>

@@ -23,6 +23,17 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (message.method === 'initialized') initialized = true;
   else if (message.method === 'account/read') {
     send({ id: message.id, result: { account: { type: 'chatgpt' }, requiresOpenaiAuth: true } });
+  } else if (message.method === 'account/rateLimits/read' && initialized) {
+    send({ id: message.id, result: {
+      rateLimits: { limitId: 'codex', primary: { windowDurationMins: 60, usedPercent: 5 } },
+      rateLimitsByLimitId: {
+        codex: {
+          limitId: 'codex',
+          primary: { windowDurationMins: 10080, usedPercent: 100, resetsAt: null },
+          secondary: { windowDurationMins: 300, usedPercent: 25, resetsAt: 1795644000 },
+        },
+      },
+    } });
   } else if (message.method === 'thread/start' || message.method === 'thread/resume') {
     if (message.method === 'thread/resume' && message.params.threadId === 'locked-thread') {
       send({ id: message.id, error: { code: -1, message: 'thread locked-thread already has an active writer' } });
