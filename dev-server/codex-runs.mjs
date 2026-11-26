@@ -297,11 +297,14 @@ export class CodexRuns {
     return this.db.prepare(`select i.id,p.name as project_name from items i join projects p on p.id=i.project_id
       where p.owner_id=? and i.archived_at is null order by i.created_at,i.id`).all(userId).map(row => {
       const item = this.workspace.item(row.id, userId), run = this.state(userId, row.id);
-      return { item, project_name: row.project_name, status: run?.id ? run.status : null,
+      const brainstormFinished = Boolean(run?.brainstorm_finished);
+      return { item, project_name: row.project_name, status: run?.id && !brainstormFinished ? run.status : null,
+        brainstorm_finished: brainstormFinished,
         approval: run?.pending.some(request => request.kind === 'approval') ?? false,
         preview: this.previews.state(row.id), worktree: run?.worktree ?? null };
     }).filter(entry => ['starting','running','waiting','needs_input'].includes(entry.status)
-      || (entry.item.next_actor === 'user' && entry.item.status !== 'done') || entry.item.status === 'testing' || ['starting', 'running'].includes(entry.preview.status));
+      || (entry.item.next_actor === 'user' && entry.item.status !== 'done' && (!entry.brainstorm_finished || entry.item.next_action))
+      || entry.item.status === 'testing' || ['starting', 'running'].includes(entry.preview.status));
   }
 
   config(userId, projectId) {

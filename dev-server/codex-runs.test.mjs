@@ -17,7 +17,7 @@ git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.in
 await writeFile(join(cwd, 'baseline.txt'), 'baseline'); git('add', '.'); git('commit', '-m', 'baseline');
 after(() => rm(cwd, { recursive: true, force: true }));
 const command = [process.execPath, fileURLToPath(new URL('./fixtures/codex-app-server.mjs', import.meta.url))];
-test('run overview spans owned projects, isolates accounts and excludes archived or superseded attention', async () => {
+test('run overview spans owned projects and excludes archived, superseded or finished brainstorm attention', async () => {
   const db = new DatabaseSync(':memory:');
   try {
     for (const name of (await readdir(new URL('./migrations/', import.meta.url))).filter(name => name.endsWith('.sql')).sort())
@@ -51,6 +51,20 @@ test('run overview spans owned projects, isolates accounts and excludes archived
     assert.equal(entries.find(entry => entry.item.id === preview.id).preview.url, 'http://127.0.0.1:4321');
     assert.equal(entries.find(entry => entry.item.id === review.id).status, null);
     assert.equal(entries.find(entry => entry.item.id === active.id).project_name, 'Project');
+    const finished = add('owner', 'needs_input');
+    db.prepare("update codex_runs set mode='brainstorm', brainstorm_finished=1 where id=?").run(finished.id);
+    const updateFinished = fields => workspace.saveItem('owner', finished.project_id, fields, finished.id);
+    updateFinished({ status: 'todo', next_actor: 'user' });
+    assert.ok(!runs.overview('owner').some(entry => entry.item.id === finished.id), 'approved To Do handoff does not require input');
+    updateFinished({ next_action: 'Confirm the deployment date' });
+    assert.equal(runs.overview('owner').find(entry => entry.item.id === finished.id).item.next_action, 'Confirm the deployment date');
+    updateFinished({ status: 'done', next_actor: null });
+    assert.ok(!runs.overview('owner').some(entry => entry.item.id === finished.id), 'completed story has no stale attention');
+    runs.previews.entries.set(finished.id, { status: 'running', url: '' });
+    const finishedPreview = runs.overview('owner').find(entry => entry.item.id === finished.id);
+    assert.equal(finishedPreview.preview.status, 'running');
+    assert.equal(finishedPreview.status, null);
+    assert.equal(finishedPreview.brainstorm_finished, true);
     for (const status of ['starting', 'stopping', 'stopped', 'failed', 'running']) {
       runs.previews.entries.set(preview.id, { status, url: '' });
       assert.equal(runs.overview('owner').some(entry => entry.item.id === preview.id),
@@ -485,6 +499,8 @@ test('approving a brainstorm queues To Do until a separate implementation start 
   await request(`${base}/codex`, 'POST', { message: 'Please clarify the proposal.' });
   const proposal = await wait(story.id, r => r?.status === 'needs_input');
   assert.equal((await saved()).status, 'brainstorm');
+  const overviewEntry = async () => (await request('/codex/runs')).body.find(entry => entry.item.id === story.id);
+  assert.equal((await overviewEntry()).status, 'needs_input');
   const started = await request(`${base}/codex`, 'POST', { action: 'approve_proposal', message: 'Use compact spacing.' });
   assert.equal(started.status, 200);
   assert.equal((await saved()).status, 'todo');
@@ -493,6 +509,7 @@ test('approving a brainstorm queues To Do until a separate implementation start 
   assert.equal(started.body.worktree, null);
   assert.equal(started.body.attention, null);
   assert.ok(started.body.brainstorm_finished);
+  assert.equal(await overviewEntry(), undefined);
   const discussion = (await request(`${base}/brainstorms/${proposal.brainstorm_thread_id}`)).body;
   assert.ok(discussion.closed_at);
   assert.ok(discussion.messages.some(n => n.author === 'user' && n.body === 'I approve the proposal.\n\nUse compact spacing.'));

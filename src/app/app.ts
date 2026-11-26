@@ -171,7 +171,8 @@ export class App {
   readonly activityApproval = signal('');
   readonly activityError = signal('');
   readonly activityGroups = computed<ActivityGroup[]>(() => [
-    { key: 'action', title: 'Needs your action', entries: this.codexRuns().filter(run => run.status === 'waiting' || run.status === 'needs_input' || (run.item.next_actor === 'user' && run.item.status !== 'testing' && run.item.status !== 'done')) },
+    { key: 'action', title: 'Needs your action', entries: this.codexRuns().filter(run => run.status === 'waiting' || run.status === 'needs_input'
+      || (run.item.next_actor === 'user' && run.item.status !== 'testing' && run.item.status !== 'done' && (!run.brainstorm_finished || run.item.next_action))) },
     { key: 'working', title: 'Working agents', entries: this.codexRuns().filter(run => run.status === 'starting' || run.status === 'running') },
     { key: 'preview', title: 'Running previews', entries: this.codexRuns().filter(run => run.preview?.status === 'running') },
     { key: 'review', title: 'Awaiting review', entries: this.codexRuns().filter(run => run.item.status === 'testing') },
