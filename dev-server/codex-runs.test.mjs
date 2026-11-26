@@ -118,7 +118,7 @@ test('Codex model preferences persist and apply on implementation and brainstorm
   assert.equal((await request(projectPath + '/model', 'PUT', { model: 42 })).status, 400);
   assert.equal((await request('/items/missing/codex/model', 'PUT', { model: 'fixture-project' })).status, 404);
   assert.equal((await request(projectPath, 'PUT', { cwd })).status, 200);
-  assert.deepEqual((await request(projectPath + '/models')).body, [
+  assert.deepEqual((await request(`/projects/${project.id}/codex-model-options`)).body, [
     { id: 'fixture-default', label: 'Default model' },
     { id: 'fixture-project', label: 'Project model' },
     { id: 'fixture-override', label: 'Override model' },

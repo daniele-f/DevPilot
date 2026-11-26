@@ -228,10 +228,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               </select></label
             >
           </div>
-          @if (item(); as story) {
-            <dp-codex-model-picker [projectId]="story.project_id" [itemId]="story.id"
-              [disabled]="rewriteBlocked() || !!story.archived_at || !!codexPanel()?.active()" />
-          }
           <div class="description-editor">
           <label class="description-label" for="item-description">Description <span class="muted">optional</span></label>
           <dp-markdown-field label="Description">
@@ -455,9 +451,11 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               }
               @if (noteImageDraftError()) { <p class="error" role="status">{{ noteImageDraftError() }}</p> }
               <label class="sr-only" for="note-body">Add a note</label>
-              <dp-markdown-field label="New note">
+              @let chooseModel = !!codexPanel()?.client?.modelPreference && !codexPanel()?.showFollowup()
+                && !current.archived_at && current.status !== 'done';
+              <dp-markdown-field label="New note" [class.codex-composer]="chooseModel">
               <dp-rewrite-text [projectId]="current.project_id" [context]="current.id" field="note" label="new note" [text]="noteBody"
-                [disabled]="rewriteBlocked() || noteBusy() || notesLoading()" (panelWheel)="onScrollWheel($event, true)" (accepted)="noteBody = $event"><div class="note-composer"><textarea dpTextareaFit
+                [composer]="chooseModel" [disabled]="rewriteBlocked() || noteBusy() || notesLoading()" (panelWheel)="onScrollWheel($event, true)" (accepted)="noteBody = $event"><div class="note-composer"><textarea dpTextareaFit
 
                 aria-describedby="note-shortcut"
                 id="note-body"
@@ -471,6 +469,10 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                 [(ngModel)]="noteBody"
                 [disabled]="noteBusy() || !!codexPanel()?.working()"
               ></textarea><span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span></div>
+              @if (chooseModel) {
+                <dp-codex-model-picker composer-control [compact]="true" [projectId]="current.project_id" [itemId]="current.id"
+                  [disabled]="rewriteBlocked() || noteBusy() || !!codexPanel()?.active()" />
+              }
               </dp-rewrite-text>
               </dp-markdown-field>
               @if (repo.addNoteWithImages) {
@@ -930,7 +932,9 @@ export class ItemPanel implements OnInit, OnChanges {
   private lastNoteDelivery = 0;
   private readonly modelPicker = viewChild(CodexModelPicker);
   codexBlocked(): boolean {
-    return this.fieldImagesPending() || this.busy() || this.saving() || this.modelPicker()?.saving() === true || this.noteBusy() || this.removed() || this.editingNote() !== null || this.initial !== JSON.stringify(this.draft);
+    return this.fieldImagesPending() || this.busy() || this.saving() || this.modelPicker()?.saving() === true
+      || this.codexPanel()?.modelSaving() === true || this.noteBusy() || this.removed()
+      || this.editingNote() !== null || this.initial !== JSON.stringify(this.draft);
   }
   constructor() {
     const destroyRef = inject(DestroyRef);

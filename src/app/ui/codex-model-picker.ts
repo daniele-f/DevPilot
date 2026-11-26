@@ -7,11 +7,12 @@ import { ErrorNotice } from './error-notice';
 
 @Component({
   selector: 'dp-codex-model-picker',
+  host: { '[class.compact]': 'compact()' },
   imports: [FormsModule, ErrorNotice],
   template: `
-    @if (client?.modelPreference && !preview()) {
+    @if (client?.modelPreference) {
       <label>
-        {{ itemId() ? 'AI model' : 'Default AI model' }}
+        <span [class.sr-only]="compact()">{{ itemId() ? 'AI model' : 'Default AI model' }}</span>
         <select #select [ngModel]="selected()" [ngModelOptions]="{standalone: true}"
           [disabled]="disabled() || !loaded() || saving()" (ngModelChange)="save($event, select)">
           <option value="">{{ itemId() ? 'Use project default' : 'Use Codex default' }}</option>
@@ -23,6 +24,9 @@ import { ErrorNotice } from './error-notice';
           }
         </select>
       </label>
+      @if (preview()) {
+        <small class="muted">The preview offers sample models and saves changes here only.</small>
+      }
       @if (loadingModels()) { <small class="muted" role="status">Loading models…</small> }
       @if (saving()) { <small class="muted" role="status">Saving model…</small> }
       @if (error()) { <dp-error-notice context="Couldn’t load or save the model preference." [error]="error()" /> }
@@ -35,12 +39,25 @@ import { ErrorNotice } from './error-notice';
   styles: [`
     :host { display: block; min-width: 0; }
     select { width: 100%; max-width: 360px; }
+    :host(.compact) label { display: flex; align-items: flex-end; margin: 0; font-size: .875rem; }
+    :host(.compact) select {
+      width: auto;
+      max-width: 100%;
+      min-height: 32px;
+      padding: 4px 8px;
+      border-color: transparent;
+      background: transparent;
+      font: inherit;
+    }
+    :host(.compact) select:hover:not(:disabled) { background: var(--hover); }
+    :host(.compact) small { text-align: end; }
     small { display: block; margin-top: 4px; }
   `],
 })
 export class CodexModelPicker implements OnChanges {
   readonly projectId = input.required<string>();
   readonly itemId = input<string>();
+  readonly compact = input(false);
   readonly disabled = input(false);
   protected readonly client = inject(CODEX_RUNS, { optional: true });
   protected readonly preview = inject(PREVIEW_CONTEXT);
@@ -63,7 +80,7 @@ export class CodexModelPicker implements OnChanges {
     this.loaded.set(false);
     this.saving.set(false);
     this.error.set('');
-    if (!this.client?.modelPreference || this.preview()) return;
+    if (!this.client?.modelPreference) return;
     void this.loadPreference(version);
     void this.loadModels();
   }

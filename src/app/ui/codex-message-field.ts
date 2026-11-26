@@ -1,4 +1,4 @@
-import { Component, inject, input, output } from '@angular/core';
+import { Component, inject, input, output, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CardImageField } from './card-image-field';
 import { REPOSITORY } from '../core/repository';
@@ -7,17 +7,18 @@ import { QuickAccept } from './quick-accept';
 import { RewriteText } from './rewrite-text';
 import { RichMarkdownEditor } from './rich-markdown-editor';
 import { TextareaFit } from './textarea-fit';
+import { CodexModelPicker } from './codex-model-picker';
 
 /** The notes editor's writing features, shared by every direct Codex message. */
 @Component({
   selector: 'dp-codex-message-field',
-  imports: [CardImageField, FormsModule, MarkdownField, QuickAccept, RewriteText, RichMarkdownEditor, TextareaFit],
+  imports: [CardImageField, CodexModelPicker, FormsModule, MarkdownField, QuickAccept, RewriteText, RichMarkdownEditor, TextareaFit],
   template: `
     <dp-card-image-field [projectId]="projectId()" [itemId]="itemId()" [context]="context()"
       [draftKey]="'codex:'+context()" [body]="text()" (bodyChange)="textChange.emit($event)" [disabled]="disabled()">
-    <dp-markdown-field [label]="label()">
+    <dp-markdown-field [label]="label()" [class.codex-composer]="chooseModel()">
       <dp-rewrite-text [projectId]="projectId()" [context]="context()" field="note"
-        [label]="label()" [text]="text()" [disabled]="disabled()" (accepted)="textChange.emit($event)">
+        [label]="label()" [text]="text()" [disabled]="disabled()" [composer]="chooseModel()" (accepted)="textChange.emit($event)">
         <span class="quick-accept-field">
           <textarea dpRichMarkdown [richMarkdownKey]="context()" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpQuickAccept
             (quickAccept)="confirm.emit()" dpTextareaFit [id]="fieldId()" [rows]="rows()" maxlength="10000"
@@ -26,6 +27,9 @@ import { TextareaFit } from './textarea-fit';
             [attr.aria-describedby]="fieldId() + '-shortcut'" aria-keyshortcuts="Control+Enter"></textarea>
           <span class="quick-accept-hint" [id]="fieldId() + '-shortcut'">Ctrl + Enter to confirm</span>
         </span>
+        @if (chooseModel()) {
+          <dp-codex-model-picker composer-control [compact]="true" [projectId]="projectId()" [itemId]="itemId()" [disabled]="disabled()" />
+        }
       </dp-rewrite-text>
     </dp-markdown-field>
     </dp-card-image-field>
@@ -47,6 +51,8 @@ export class CodexMessageField {
   readonly rows = input(2);
   readonly placeholder = input('');
   readonly disabled = input(false);
+  readonly chooseModel = input(false);
+  readonly modelPicker = viewChild(CodexModelPicker);
   readonly textChange = output<string>();
   readonly confirm = output<void>();
 }
