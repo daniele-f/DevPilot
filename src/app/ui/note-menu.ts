@@ -27,7 +27,7 @@ import { Icon } from './icon';
   `,
   styles: `
     :host { display: inline-flex; }
-    .note-menu-trigger.icon-button { width: 28px; height: 28px; color: var(--muted); }
+    .note-menu-trigger.icon-button { width: 28px; height: 28px; color: var(--text); }
     .note-menu-trigger[aria-expanded="true"] { background: var(--hover); }
     .note-menu {
       display: grid;

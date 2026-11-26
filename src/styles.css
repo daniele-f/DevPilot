@@ -1739,6 +1739,12 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     align-items: baseline;
     gap: 0.5rem;
   }
+  @media (hover: hover) {
+    .note:not(:hover) .note-menu-trigger:not(:focus-visible, [aria-expanded="true"]) {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
   .note-copy-status { font-size: 12px; }
   .note-confirmation { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
   .note-composer { position: relative; width: 100%; }
