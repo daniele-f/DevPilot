@@ -59,7 +59,7 @@
               @for (question of request.params.questions || []; track question.id) { <dp-note-content [body]="question.question" /> }
             </section>
           }
-          @if (run.summary; as summary) { <section><h4>{{run.status === 'needs_input' ? 'Your action is needed' : 'Latest from Codex'}}</h4><dp-note-content class="detail-message" [body]="summary" /></section> }
+          @if (run.summary; as summary) { <section><h4>{{run.status === 'needs_input' && !run.brainstorm_finished ? 'Your action is needed' : 'Latest from Codex'}}</h4><dp-note-content class="detail-message" [body]="summary" /></section> }
           @if (run.attention?.external_action; as action) { <section><h4>Next step</h4><dp-note-content [body]="action" /></section> }
           @if (!run.pending.length && !run.summary) { <p class="detail-muted">No additional Codex message yet.</p> }
         } @else if (!loading()) { <dp-note-content class="detail-message" [body]="entry.item.description || 'Open this story to see its discussion and next steps.'" /> }

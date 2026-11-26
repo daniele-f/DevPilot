@@ -204,8 +204,11 @@ export class LocalCodexRuns implements CodexClient {
           const batch = await Promise.all(candidates.slice(offset, offset + 6).map(async item => {
             try {
               const run = await this.state(item.id);
-              return (run && ['starting', 'running', 'waiting', 'needs_input'].includes(run.status)) || ['starting', 'running'].includes(run?.preview?.status ?? '') || item.status === 'testing' || (item.next_actor === 'user' && item.status !== 'done')
-                ? { item, project_name: project.name, status: run?.status ?? null, preview: run?.preview, worktree: run?.worktree, approval: run?.pending.some(request => request.kind === 'approval') ?? false } : null;
+              const brainstormFinished = Boolean(run?.brainstorm_finished);
+              const status = brainstormFinished ? null : run?.status ?? null;
+              const assignedAction = item.next_actor === 'user' && item.status !== 'done' && (!brainstormFinished || item.next_action);
+              return ['starting', 'running', 'waiting', 'needs_input'].includes(status ?? '') || ['starting', 'running'].includes(run?.preview?.status ?? '') || item.status === 'testing' || assignedAction
+                ? { item, project_name: project.name, status, brainstorm_finished: brainstormFinished, preview: run?.preview, worktree: run?.worktree, approval: run?.pending.some(request => request.kind === 'approval') ?? false } : null;
             } catch (error) {
               if (error instanceof LocalApiError && error.status === 404) return null;
               throw error;
@@ -227,6 +230,7 @@ export class LocalCodexRuns implements CodexClient {
 export interface CodexOverview {
   item: import('./models').Item;
   status: CodexRun['status'] | null;
+  brainstorm_finished?: boolean;
   project_name?: string;
   preview?: CodexRun['preview'];
   worktree?: CardWorktree | null;
