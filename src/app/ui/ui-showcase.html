@@ -37,6 +37,11 @@
         <dd class="sample"><button type="button" class="text-button" (click)="lastAction.set('Sample list refreshed.')"><dp-icon name="refresh" /> Refresh</button></dd>
       </div>
       <div class="example">
+        <dt>Text with danger hover</dt>
+        <dd>Use for a muted action that turns red on hover, such as archiving a story.</dd>
+        <dd class="sample"><button type="button" class="text-button muted danger-hover" (click)="lastAction.set('Sample story archived.')"><dp-icon name="archive" /> Archive story</button></dd>
+      </div>
+      <div class="example">
         <dt>Icon</dt>
         <dd>Use for a familiar action in a compact space. Give the button an accessible name.</dd>
         <dd class="sample">
@@ -111,6 +116,11 @@
   <section aria-labelledby="showcase-board">
     <h2 id="showcase-board">Board controls</h2>
     <dl class="examples">
+      <div class="example">
+        <dt>Codex stats</dt>
+        <dd>The profile menu shows usage limits, reset times, and host CPU.</dd>
+        <dd class="sample"><dp-codex-stats [sample]="true" /></dd>
+      </div>
       <div class="example">
         <dt>View switcher</dt>
         <dd>Use to switch between the status board, the story list, and the archive.</dd>

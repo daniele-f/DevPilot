@@ -207,15 +207,20 @@ export class Workspace {
   }
   writeItem(userId, projectId, value, id) {
     this.project(projectId, userId);
-    if (id && this.item(id, userId).project_id !== projectId)
+    const existing = id ? this.item(id, userId) : null;
+    if (existing && existing.project_id !== projectId)
       fail(404, "Item not found in project.");
-    const v = draft(id ? { ...this.item(id, userId), ...value } : value);
-    // Full-card updates also save unrelated fields. Keep legacy titles intact
-    // unless the submitted title actually changes (or this is a new card).
-    if (!id || v.title !== this.item(id, userId).title)
-      v.title = text(v.title.replace(/^./u, first => first.toUpperCase()), 200);
-    const previous = id ? this.item(id, userId).acceptance_criteria : [];
     const actor = this.activityTransaction ? this.db.prepare('select actor from activity_context where id=1').get()?.actor : 'user';
+    const fields = existing ? { ...existing, ...value } : value;
+    if (existing && actor === 'codex' && fields.title !== existing.title &&
+      this.db.prepare('select restrict_title_rewrites from codex_text_settings where project_id=?').get(projectId)?.restrict_title_rewrites === 1)
+      fields.title = existing.title;
+    const v = draft(fields);
+    // Preserve stored legacy titles verbatim on unrelated edits.
+    v.title = existing && (fields.title === existing.title || v.title === existing.title)
+      ? existing.title
+      : text(v.title.replace(/^./u, first => first.toUpperCase()), 200);
+    const previous = existing?.acceptance_criteria ?? [];
     v.acceptance_criteria = v.acceptance_criteria.map((entry, index) => {
       const old = previous.find(candidate => candidate.text === entry.text)
         ?? (previous[index] && !v.acceptance_criteria.some(candidate => candidate.text === previous[index].text) ? previous[index] : undefined);

@@ -245,7 +245,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     padding: 5px 0;
     font-size: 16px;
   }
-  .text-button:hover {
+  .text-button:not(:disabled):hover {
     color: var(--accent);
   }
   .muted {
@@ -351,6 +351,15 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .app-shell {
     display: flex;
     min-height: 100dvh;
+  }
+  .app-shell.preview-active::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    border: 2px solid var(--preview-border);
+    pointer-events: none;
+    /* Keep the preview frame above app panels and their backdrops. */
+    z-index: 71;
   }
   .sidebar {
     width: 240px;
@@ -534,10 +543,12 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .account-chevrons { display: grid; gap: 0; margin-left: auto; }
   .account-chevrons dp-icon { width: 14px; height: 12px; }
   .account-menu { position: absolute; bottom: calc(100% + 8px); left: 0; width: 100%; max-width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow-compact); z-index: 30; }
+  .account-menu.has-codex-stats { width: max(100%, min(15rem, calc(100vw - 2.5rem))); max-width: none; max-height: calc(100dvh - 5rem); overflow: auto; }
+  .account-menu > dp-codex-stats { border-block-end: 1px solid var(--border); margin-block-end: 4px; }
   .account-menu button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 12px 10px; border-radius: 7px; font-size: 13px; }
   .account-menu button:hover { background: var(--hover); }
   .account-menu button[aria-disabled="true"] { color: var(--dim); cursor: default; }
-  .account-menu small { margin-left: auto; color: var(--dim); font-size: 10px; }
+  .account-menu button small { margin-left: auto; color: var(--dim); font-size: 10px; }
   .account-menu button:last-child { border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; }
   .project-view[hidden] { display: none; }
   @media (min-width: 761px) {
@@ -678,21 +689,13 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .workspace-frame {
     position: relative;
   }
-  .workspace-frame.preview-active {
+  .preview-active .workspace-frame {
     --settings-sticky-top: 2px;
     height: calc(100dvh - 73px);
   }
-  .workspace-frame.preview-active > .workspace-scroll {
+  .preview-active .workspace-frame > .workspace-scroll {
     height: 100%;
     overflow: auto;
-  }
-  .workspace-frame.preview-active::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border: 2px solid var(--preview-border);
-    pointer-events: none;
-      z-index: 6;
   }
   .workspace-content {
     --settings-top-spacing: 37px;
@@ -768,7 +771,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .heading-actions > .primary {
     margin-left: 12px;
   }
-  .danger-hover:hover {
+  .danger-hover:not(:disabled):hover {
     color: var(--error);
   }
   .project-summary {
@@ -805,6 +808,10 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     display: block;
     height: 100%;
     background: var(--accent);
+  }
+  .progress-track.progress-track--usage {
+    width: 100%;
+    margin-inline-start: 0;
   }
   .progress-value {
     color: var(--dim);
@@ -1098,6 +1105,13 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     opacity: 0.95;
     transform: rotate(2deg);
   }
+  html:has(> body > .item-card.cdk-drag-preview:not(.cdk-drag-animating)) {
+    /* The preview ignores pointer events, so the elements underneath set the cursor. */
+    &,
+    & * {
+      cursor: grabbing !important;
+    }
+  }
   .card-placeholder {
     height: 130px;
     background: var(--raised);
@@ -1375,6 +1389,10 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     z-index: 20;
     backdrop-filter: blur(2px);
   }
+  body:has(dp-item-panel) .topbar dp-preview-badge,
+  .card-transition-underlay dp-preview-badge {
+    visibility: hidden;
+  }
   .item-sheet {
     position: fixed;
     inset: 0 0 0 auto;
@@ -1600,6 +1618,12 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   }
   .sheet-footer .text-button {
     font-size: 14px;
+  }
+  .sheet-footer:has(.story-archive-action) {
+    flex-wrap: wrap;
+  }
+  .story-archive-action {
+    margin-inline-start: auto;
   }
   .sheet-footer .text-button.danger:hover {
     color: #fff;
@@ -2292,7 +2316,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
       height: 59px;
       padding: 0 16px;
     }
-    .workspace-frame.preview-active {
+    .preview-active .workspace-frame {
       height: calc(100dvh - 59px);
     }
     .breadcrumbs {
