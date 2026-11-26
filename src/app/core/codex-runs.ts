@@ -106,12 +106,6 @@ export interface CodexHostStats {
   memoryBytes?: number | null;
 }
 
-export interface CodexJobCounts {
-  running: number;
-  awaitingApproval: number;
-  needsInput: number;
-}
-
 export interface CodexClient {
   models?(projectId: string): Promise<CodexModel[]>;
   modelPreference?(scope: 'projects' | 'items', id: string, value?: string | null): Promise<{ model: string | null }>;

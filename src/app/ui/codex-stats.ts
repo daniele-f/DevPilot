@@ -1,6 +1,6 @@
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { CODEX_RUNS, type CodexHostStats, type CodexJobCounts, type CodexUsage } from '../core/codex-runs';
+import { Component, effect, inject, input, signal } from '@angular/core';
+import { CODEX_RUNS, type CodexHostStats, type CodexUsage } from '../core/codex-runs';
 
 const minuteMs = 60_000;
 const sampleStart = Math.floor(Date.now() / 1000);
@@ -9,7 +9,6 @@ const sampleUsage: CodexUsage = {
   weekly: { remainingPercent: 42, resetsAt: sampleStart + 3 * 86400 + 4 * 3600 + 12 * 60 },
 };
 const sampleHostStats: CodexHostStats = { percent: 2.4, memoryBytes: 1_200_000_000 };
-const sampleJobs: CodexJobCounts = { running: 2, awaitingApproval: 1, needsInput: 1 };
 
 @Component({
   selector: 'dp-codex-stats',
@@ -53,10 +52,6 @@ const sampleJobs: CodexJobCounts = { running: 2, awaitingApproval: 1, needsInput
             @else { <strong>{{ memory / 1_000_000 | number:'1.0-1' }} MB</strong> }
           </dd>
         </div>
-        <div class="stat-reading">
-          <dt>DevPilot jobs</dt>
-          <dd>{{ jobSummary() }}</dd>
-        </div>
       </dl>
     </section>
     <ng-template #usageReading let-window let-label="label">
@@ -95,29 +90,17 @@ const sampleJobs: CodexJobCounts = { running: 2, awaitingApproval: 1, needsInput
     .usage-reading .progress-track { margin-block: 6px 4px; }
     .reset-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 6px; font-size: 11px; text-align: start; }
     .stat-reading { gap: 6px; border-block-start: 1px solid var(--border); }
-    .stat-reading:last-child { grid-template-columns: auto minmax(0, 1fr); }
   `,
 })
 export class CodexStats {
   private readonly client = inject(CODEX_RUNS, { optional: true });
   readonly sample = input(false);
-  readonly jobCounts = input<CodexJobCounts | null | undefined>();
   private readonly now = signal(Date.now());
   private readonly liveUsage = signal<CodexUsage | null | undefined>(undefined);
   private readonly liveHostStats = signal<CodexHostStats | null | undefined>(undefined);
 
   protected usage() { return this.sample() ? sampleUsage : this.liveUsage(); }
   protected hostStats() { return this.sample() ? sampleHostStats : this.liveHostStats(); }
-  protected readonly jobSummary = computed(() => {
-    const counts = this.sample() ? sampleJobs : this.jobCounts();
-    if (counts === undefined) return 'Loading…';
-    if (counts === null) return 'Unavailable';
-    const parts = [];
-    if (counts.running) parts.push(`${counts.running} running`);
-    if (counts.awaitingApproval) parts.push(`${counts.awaitingApproval} awaiting approval`);
-    if (counts.needsInput) parts.push(`${counts.needsInput} waiting for input`);
-    return parts.join(' · ') || 'No active jobs';
-  });
 
   protected resetCountdown(resetsAt: number): string {
     const remainingMs = resetsAt * 1000 - this.now();
