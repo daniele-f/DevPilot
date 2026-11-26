@@ -106,12 +106,6 @@ export interface CodexHostStats {
   memoryBytes?: number | null;
 }
 
-export interface CodexJobCounts {
-  running: number;
-  awaitingApproval: number;
-  needsInput: number;
-}
-
 export interface CodexClient {
   statsUsage?(signal: AbortSignal): Promise<CodexUsage | null>;
   statsCpu?(signal: AbortSignal): Promise<CodexHostStats>;
