@@ -668,7 +668,12 @@ describe("collapsible lanes", () => {
 
 describe("workspace session lifecycle", () => {
   it("remembers either scroll direction across cards without cancelling on board scrolling", async () => {
-    const { fixture, app } = await setup();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+    let finishNotes!: () => void;
+    const { fixture, app } = await setup({ notes: async id => {
+      if (id === 'another-card') await new Promise<void>(resolve => { finishNotes = resolve; });
+      return [];
+    } });
     const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
     for (const direction of ['bottom', 'top'] as const) {
       app.openItem(item);
@@ -697,14 +702,50 @@ describe("workspace session lifecycle", () => {
       const arrow = fixture.nativeElement.querySelector(
         `.card-scroll-controls [aria-label="Scroll to ${direction}"]`) as HTMLButtonElement;
       expect(arrow.getAttribute('aria-pressed')).toBe('true');
-      root.dispatchEvent(new Event('wheel', { bubbles: true }));
+      root.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: direction === 'bottom' ? -1 : 1 }));
       expect(panel().autoScroll()).toBeNull();
+      finishNotes();
       app.panel.set(null);
       await fixture.whenStable();
       app.openItem(item);
       await fixture.whenStable();
       expect(panel().autoScroll()).toBeNull();
     }
+  });
+  it.each([false, true])('keeps the notes in reach on load (manual scroll: %s)', async manualScroll => {
+    let finishNotes!: () => void;
+    const loading = new Promise<void>(resolve => { finishNotes = resolve; });
+    const { fixture, app } = await setup({ notes: async () => {
+      await loading;
+      return [{ id: 'n1', item_id: item.id, body: 'Loaded note', created_at: '2026-11-13', author: 'user' }];
+    } });
+    app.openItem(item);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    const root = panel.scrollArea()!.nativeElement;
+    const notesSection = root.querySelector<HTMLElement>('.notes')!;
+    Object.defineProperties(root, {
+      scrollHeight: { configurable: true, value: 1200 },
+      clientHeight: { configurable: true, value: 400 },
+    });
+    root.scrollTop = 800;
+    vi.spyOn(notesSection, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 740 - root.scrollTop));
+    root.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 1 }));
+    expect(panel.autoScroll()).toBe('bottom');
+    expect(panel.notesLoading()).toBe(true);
+    if (manualScroll) {
+      root.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -1 }));
+      root.scrollTop = 500;
+    }
+
+    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 2000 });
+    finishNotes();
+    await loading;
+    await fixture.whenStable();
+
+    expect(panel.notes()).toHaveLength(1);
+    expect(panel.autoScroll()).toBeNull();
+    expect(root.scrollTop).toBe(manualScroll ? 500 : 740);
   });
   it("activates the selected scroll arrow and hides controls without overflow", async () => {
     const { fixture, app } = await setup();
