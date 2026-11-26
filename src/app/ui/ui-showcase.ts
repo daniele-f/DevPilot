@@ -17,6 +17,7 @@ import { ContextStorySearch } from './context-story-search';
 import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
 import { NoteContent } from './note-content';
+import { NoteMenu } from './note-menu';
 import { StoryCardSkeleton } from './story-card-skeleton';
 import { StoryListEmpty } from './story-list-empty';
 import { StoryPriority, StoryTypeLabel } from './story-indicators';
@@ -39,7 +40,7 @@ function createDemoTimelinePreferences() {
   imports: [
     ActivityTooltip, BoardCardContent, BrandLoader, CodexStatusPill, CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
-    Icon, NoteContent, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
+    Icon, NoteContent, NoteMenu, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, TimelineFilter, WorkflowSummary,
   ],
   providers: [{ provide: TimelinePreferences, useFactory: createDemoTimelinePreferences }],

@@ -1710,28 +1710,12 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     border-radius: 0 8px 8px 0;
   }
   .note-meta {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: baseline;
-    flex-wrap: wrap;
     gap: 0.5rem;
   }
-  .note-hover-actions {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    opacity: 0;
-  }
-  .note:hover .note-hover-actions,
-  .note:focus-within .note-hover-actions,
-  .note-hover-actions.note-copy-feedback { opacity: 1; }
-  .note-copy-status { font-size: 12px; max-width: 240px; }
-  .note-copy.icon-button,
-  .note-edit.icon-button,
-  .note-remove.icon-button { width: 28px; height: 28px; color: var(--muted); }
-  .note-copy dp-icon,
-  .note-edit dp-icon,
-  .note-remove dp-icon { width: 14px; height: 14px; }
+  .note-copy-status { font-size: 12px; }
   .note-confirmation { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
   .note-composer { position: relative; width: 100%; }
   dp-markdown-field .description-toggle { display: none; }
@@ -1824,7 +1808,6 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     .quick-accept-hint,
     .note-shortcut { display: none; }
   }
-  @media (hover: none) { .note-hover-actions { opacity: 1; } }
   .note-actions {
     display: flex;
     align-items: center;

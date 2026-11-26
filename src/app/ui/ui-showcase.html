@@ -243,11 +243,14 @@
     <dl class="examples">
       <div class="example">
         <dt>Formatted note</dt>
-        <dd>Use Markdown to preserve emphasis, lists, and other structure in story notes.</dd>
+        <dd>Notes support Markdown. Open the note actions menu to copy, quote, edit, or remove a note you wrote.</dd>
         <dd class="sample">
           <article class="note"><div class="note-meta">
-            <span class="note-author note-author-codex">Codex</span>
+            <span class="note-author note-author-me">Me</span>
             <time datetime="2026-01-15T12:00:00Z">Jan 15, 2026</time>
+            <dp-note-menu [showEditActions]="true" (copy)="lastAction.set('Copy note text selected.')"
+              (reply)="lastAction.set('Reply with quote selected.')" (edit)="lastAction.set('Edit note selected.')"
+              (remove)="lastAction.set('Remove note selected.')" />
           </div><dp-note-content [body]="sampleNote" /></article>
         </dd>
       </div>
