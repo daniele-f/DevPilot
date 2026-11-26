@@ -101,9 +101,20 @@ export interface CodexUsage {
   weekly: CodexUsageWindow | null;
 }
 
+export interface CodexHostStats {
+  percent: number | null;
+  memoryBytes?: number | null;
+}
+
+export interface CodexJobCounts {
+  running: number;
+  awaitingApproval: number;
+  needsInput: number;
+}
+
 export interface CodexClient {
   statsUsage?(signal: AbortSignal): Promise<CodexUsage | null>;
-  statsCpu?(signal: AbortSignal): Promise<{ percent: number | null }>;
+  statsCpu?(signal: AbortSignal): Promise<CodexHostStats>;
   forkOptions?(itemId: string): Promise<ForkOptions>;
   fork?(itemId: string, value: ForkRequest): Promise<Item>;
   cardRewrite?(itemId: string, value?: { id: string; decision: 'approve' | 'reject' }): Promise<CardRewrite | null>;
@@ -140,7 +151,7 @@ export class LocalCodexRuns implements CodexClient {
   statsUsage(signal: AbortSignal): Promise<CodexUsage | null> {
     return this.api.call('/codex/stats/usage', 'GET', undefined, signal);
   }
-  statsCpu(signal: AbortSignal): Promise<{ percent: number | null }> {
+  statsCpu(signal: AbortSignal): Promise<CodexHostStats> {
     return this.api.call('/codex/stats/cpu', 'GET', undefined, signal);
   }
   forkOptions(itemId: string): Promise<ForkOptions> { return this.api.call(`/items/${encodeURIComponent(itemId)}/fork`); }

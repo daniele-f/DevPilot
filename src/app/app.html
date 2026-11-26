@@ -114,7 +114,7 @@
     <div class="account-menu-anchor">
       @if(accountMenuOpen()) {
       <div class="account-menu" [class.has-codex-stats]="auth.local">
-        @if (auth.local) { <dp-codex-stats [sample]="previewContext() !== null" /> }
+        @if (auth.local) { <dp-codex-stats [sample]="previewContext() !== null" [jobCounts]="codexJobCounts()" /> }
         <div id="account-menu" role="menu" aria-label="Account" (keydown)="accountMenuKeydown($event)">
         <button type="button" role="menuitem" aria-disabled="true" tabindex="-1"><dp-icon name="user" />View profile <small>Coming soon</small></button>
         <button type="button" role="menuitem" tabindex="-1" (click)="openSettings()"><dp-icon name="settings" />Settings</button>
