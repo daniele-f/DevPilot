@@ -49,14 +49,18 @@ dp-note-content .note-reply-quote-header,
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
   gap: .125rem .75rem;
   margin: 0 0 .25rem;
   color: var(--text);
   font-size: .75rem;
 }
+dp-note-content .note-reply-quote-header time { color: var(--dim); }
 dp-note-content .note-reply-quote-header > a { margin-inline-start: auto; }
 dp-note-content .note-reply-quote > p { font-size: inherit; }
+dp-note-content.note-quote-preview {
+  user-select: none;
+  pointer-events: none;
+}
 dp-note-content .note-markdown code { color: var(--note-secondary-text); font-family: ui-monospace, Consolas, monospace; font-size: .9em; background: var(--input); padding: .1em .3em; border-radius: 4px; white-space: pre-wrap; }
 dp-note-content .note-markdown pre { max-width: 100%; overflow-x: auto; padding: .8em; border: 1px solid var(--border); border-radius: 6px; background: var(--input); margin: .75em 0; }
 dp-note-content .note-markdown pre code { white-space: pre; padding: 0; background: transparent; overflow-wrap: normal; }

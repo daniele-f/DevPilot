@@ -265,7 +265,7 @@
     <dl class="examples">
       <div class="example">
         <dt>Formatted note</dt>
-        <dd>Notes support Markdown. Open the note actions menu to copy, quote, edit, or remove a note you wrote.</dd>
+        <dd>Notes support Markdown. The actions menu lets you copy, quote, edit, or remove a note you wrote. The composer displays the quote as a read-only block.</dd>
         <dd class="sample">
           <article class="note" id="story-note-showcase-original" tabindex="-1" #sampleQuoteSource><div class="note-meta">
             <span class="note-author note-author-me">Me</span>
@@ -278,6 +278,13 @@
           <article class="note">
             <dp-note-content [body]="sampleQuotedReply" (click)="jumpToSampleQuote($event, sampleQuoteSource)" />
           </article>
+          <div class="note-composer-with-quote">
+            <div class="note-composer-quote">
+              <dp-note-content [body]="sampleQuote" [quotePreview]="true" />
+            </div>
+            <label class="sr-only" for="showcase-note-reply">Reply</label>
+            <div class="note-composer"><textarea id="showcase-note-reply" rows="2" placeholder="Add a note…"></textarea></div>
+          </div>
         </dd>
       </div>
       <div class="example">

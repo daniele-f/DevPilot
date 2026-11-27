@@ -39,9 +39,9 @@ import { A11yModule } from "@angular/cdk/a11y";
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TextareaFit } from "./textarea-fit";
 import { CardScrollState } from './card-scroll-state';
-import { NoteContent } from "./note-content";
+import { NoteContent, jumpToNote } from "./note-content";
 import { NoteMenu } from './note-menu';
-import { createNoteQuote, noteAnchorId, noteQuoteFragment } from './note-markdown';
+import { brainstormStartedLabel, createNoteQuote, noteAnchorId, noteAuthorName, noteQuoteFragment } from './note-markdown';
 import { NoteAttachments, ImagePreview } from './note-attachments';
 import { CardImageField } from './card-image-field';
 import { CardImageUploads } from '../core/card-image-uploads';
@@ -419,9 +419,9 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                   }
                 } @else {
                   @if (threadId) {
-                    <p>Brainstorm thread started</p>
+                    <p>{{ brainstormStartedLabel }}</p>
                   } @else {
-                    <dp-note-content [body]="note.body" (click)="jumpToQuotedNote($event, note.id)" />
+                    <dp-note-content [body]="note.body" [quoteSources]="quoteSources()" (click)="jumpToQuotedNote($event, note.id)" />
                     @if (unavailableQuoteReply() === note.id) {
                       <p class="muted" role="status">The original note is unavailable.</p>
                     }
@@ -458,10 +458,17 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               <label class="sr-only" for="note-body">Add a note</label>
               @let chooseModel = !!codexPanel()?.client?.modelPreference && !codexPanel()?.showFollowup()
                 && !current.archived_at && current.status !== 'done';
-              <dp-markdown-field label="New note" [class.codex-composer]="chooseModel">
+              <dp-markdown-field label="New note" [class.codex-composer]="chooseModel" [class.note-composer-with-quote]="!!draftQuote()">
               <dp-rewrite-text [projectId]="current.project_id" [context]="current.id" field="note" label="new note" [text]="noteBody"
-                [composer]="chooseModel" [disabled]="rewriteBlocked() || noteBusy() || notesLoading()" (panelWheel)="onScrollWheel($event, true)" (accepted)="noteBody = $event"><div class="note-composer"><textarea dpTextareaFit
-
+                [composer]="chooseModel" [disabled]="rewriteBlocked() || noteBusy() || notesLoading()" (panelWheel)="onScrollWheel($event, true)" (accepted)="noteBody = $event">
+              <div class="note-composer">
+                @if (draftQuote(); as quote) {
+                  <div class="note-composer-quote">
+                    <dp-note-content [body]="quote" [quotePreview]="true" />
+                    <button type="button" class="text-button" [disabled]="replyDisabled()" (click)="removeDraftQuote()">Remove quote</button>
+                  </div>
+                }
+              <textarea dpTextareaFit
                 aria-describedby="note-shortcut"
                 id="note-body" #noteEditor
                 dpRichMarkdown [richMarkdownKey]="current.id" [richMarkdownImageAttachments]="!!repo.addNoteWithImages"
@@ -473,7 +480,9 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                 maxlength="10000"
                 [(ngModel)]="noteBody"
                 [disabled]="noteBusy() || !!codexPanel()?.working()"
-              ></textarea><span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span></div>
+              ></textarea>
+              <span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span>
+              </div>
               @if (chooseModel) {
                 <dp-codex-model-picker composer-control [compact]="true" [projectId]="current.project_id" [itemId]="current.id"
                   [disabled]="rewriteBlocked() || noteBusy() || !!codexPanel()?.active()" />
@@ -489,7 +498,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               <button
                 class="primary note-add"
                 [disabled]="
-                  noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || !noteImageDraftReady() || noteImageReading() || (!noteBody.trim() && !noteImagePreviews().length)
+                  noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || !noteImageDraftReady() || noteImageReading()
+                    || quoteTooLong() || (!noteBody.trim() && !draftQuote() && !noteImagePreviews().length)
                 "
               >
                 {{ noteBusy() ? "Adding…" : "Add note" }}
@@ -827,8 +837,10 @@ export class ItemPanel implements OnInit, OnChanges {
     const panel = this.codexPanel();
     const item = this.item();
     const imageDraftKey = this.noteImageStorageKey();
-    if (!panel || !item || this.codexBlocked() || this.noteImageReading() || !this.noteImageDraftReady()) return;
+    if (!panel || !item || this.codexBlocked() || this.noteImageReading() || !this.noteImageDraftReady() || this.quoteTooLong()) return;
+    const clearQuote = this.noteDrafts.clearOnSuccess(item, this.draftQuote(), 'note-quote');
     const prepareMessage = async (): Promise<string> => {
+      if (this.item()?.id !== item.id) throw new Error('The selected story changed. Retry from the original story.');
       if (this.noteImagePreviews().length) {
         if (!this.repo.uploadCardImages) throw new Error('Image uploads are unavailable.');
         const body = this.noteBody;
@@ -837,8 +849,8 @@ export class ItemPanel implements OnInit, OnChanges {
         try {
           const images = await this.repo.uploadCardImages(item.project_id, item.id, this.noteImagePreviews().map(image => image.upload));
           const value = [body.trimEnd(), ...images.map(image => `![${image.name.replace(/[\\\[\]\r\n]/g, ' ')}](${image.url})`)].filter(Boolean).join('\n\n');
-          if (value.length > 10000) throw new Error('The message and image references must fit within 10,000 characters. Shorten it and retry.');
           if (this.item()?.id !== item.id) throw new Error('The selected story changed. Retry from the original story.');
+          if (this.composeNote(value).length > 10000) throw new Error('The message and image references must fit within 10,000 characters. Shorten it and retry.');
           this.noteBody = value;
           if (imageDraftKey) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
           this.noteImagePreviews.set([]);
@@ -848,11 +860,12 @@ export class ItemPanel implements OnInit, OnChanges {
           throw error;
         } finally { this.noteBusy.set(false); }
       }
-      return this.noteBody;
+      return this.composeNote();
     };
     // Reserve the run before uploading; preparation and sending share one lock.
     if (await panel.start(prepareMessage, mode)) {
       this.noteDrafts.set(item, '');
+      clearQuote();
       if (this.item()?.id === item.id) void this.loadNotes(true);
     }
   }
@@ -881,10 +894,11 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly noteCopyStatus = signal<{ id: string; message: string } | null>(null);
   readonly unavailableQuoteReply = signal<string | null>(null);
   readonly noteAnchorId = noteAnchorId;
-  readonly quoteTooLong = signal(false);
+  readonly brainstormStartedLabel = brainstormStartedLabel;
   private noteCopyTimer: ReturnType<typeof setTimeout> | undefined;
   private copyTimer: ReturnType<typeof setTimeout> | undefined;
   readonly notes = signal<Note[]>([]);
+  readonly quoteSources = computed(() => new Map(this.notes().map(note => [note.id, note] as const)));
   readonly activity = signal<Activity[]>([]);
   readonly activityError = signal("");
   readonly activityRemoving = signal<string | null>(null);
@@ -926,7 +940,18 @@ export class ItemPanel implements OnInit, OnChanges {
   set noteBody(body: string) {
     const item = this.item();
     if (item) this.noteDrafts.set(item, body);
-    this.quoteTooLong.set(false);
+  }
+  draftQuote(): string {
+    const item = this.item();
+    return item ? this.noteDrafts.get(item, 'note-quote') : '';
+  }
+  quoteTooLong(): boolean {
+    return !!this.draftQuote() && this.composeNote().length > 10000;
+  }
+  private composeNote(body = this.noteBody): string {
+    const quote = this.draftQuote();
+    if (!quote) return body;
+    return body.trim() ? `${quote}\n\n${body}` : quote;
   }
   private initial = "";
   private initialized = false;
@@ -1322,18 +1347,24 @@ export class ItemPanel implements OnInit, OnChanges {
     return this.removed() || this.noteBusy() || this.busy() || !!this.codexPanel()?.working();
   }
   noteAuthor(note: Note): string {
-    return note.author === 'codex' ? 'Codex' : note.author === 'user' ? 'Me' : 'Unknown';
+    return noteAuthorName(note.author);
   }
   replyWithQuote(note: Note): void {
-    if (this.replyDisabled() || note.item_id !== this.item()?.id) return;
+    const item = this.item();
+    if (this.replyDisabled() || !item || note.item_id !== item.id) return;
     this.stopAutoScroll();
-    const quote = createNoteQuote(note.body, note.id, this.noteAuthor(note), this.element.nativeElement.ownerDocument);
-    // The editor reads &nbsp; as an empty paragraph where a new reply can begin.
-    const body = `${quote}\n\n${this.noteBody || '&nbsp;'}`;
-    if (body.length <= 10000) this.noteBody = body;
-    else this.quoteTooLong.set(true);
+    this.noteDrafts.set(item, createNoteQuote(note, this.element.nativeElement.ownerDocument), 'note-quote');
+    this.focusNoteComposer(item.id);
+  }
+  removeDraftQuote(): void {
+    const item = this.item();
+    if (!item || this.replyDisabled()) return;
+    this.noteDrafts.set(item, '', 'note-quote');
+    this.focusNoteComposer(item.id);
+  }
+  private focusNoteComposer(itemId: string): void {
     afterNextRender(() => queueMicrotask(() => {
-      if (this.item()?.id === note.item_id) this.noteEditor()?.focusEnd();
+      if (this.item()?.id === itemId) this.noteEditor()?.focusEnd();
     }), { injector: this.injector });
   }
   jumpToQuotedNote(event: MouseEvent, replyId: string): void {
@@ -1345,8 +1376,7 @@ export class ItemPanel implements OnInit, OnChanges {
     this.unavailableQuoteReply.set(target ? null : replyId);
     if (!target) return;
     this.stopAutoScroll();
-    target.scrollIntoView({ block: 'start' });
-    target.focus({ preventScroll: true });
+    jumpToNote(target);
   }
   private async copyText(value: string): Promise<boolean> {
     let copied = false;
@@ -1416,7 +1446,6 @@ export class ItemPanel implements OnInit, OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     const item = this.item();
     if (changes['item'] && changes['item'].previousValue?.id !== item?.id) {
-      this.quoteTooLong.set(false);
       this.unavailableQuoteReply.set(null);
       this.noteImagePreviews.set([]);
       this.noteImageReading.set(false);
@@ -1731,7 +1760,7 @@ export class ItemPanel implements OnInit, OnChanges {
       this.validationError.set("Save or cancel your note edit before saving, archiving or deleting this story.");
       return false;
     }
-    if (this.noteBody.trim() || this.noteImageReading() || this.noteImagePreviews().length) {
+    if (this.draftQuote() || this.noteBody.trim() || this.noteImageReading() || this.noteImagePreviews().length) {
       this.validationError.set(
         "Add your note or clear it before saving, archiving or deleting this story.",
       );
@@ -1803,6 +1832,7 @@ export class ItemPanel implements OnInit, OnChanges {
   async addNote(): Promise<void> {
     const item = this.item();
     const imageDraftKey = this.noteImageStorageKey();
+    const body = this.composeNote();
     if (
       !item || this.removed() ||
       this.noteBusy() || this.codexPanel()?.working() ||
@@ -1810,9 +1840,11 @@ export class ItemPanel implements OnInit, OnChanges {
       this.busy() ||
       !this.noteImageDraftReady() ||
       this.noteImageReading() ||
-      (!this.noteBody.trim() && !this.noteImagePreviews().length)
+      body.length > 10000 ||
+      (!body.trim() && !this.noteImagePreviews().length)
     )
       return;
+    const clearQuote = this.noteDrafts.clearOnSuccess(item, this.draftQuote(), 'note-quote');
     this.noteBusy.set(true);
     this.noteMutation++;
     const startedAt = this.noteEventSerial;
@@ -1820,14 +1852,14 @@ export class ItemPanel implements OnInit, OnChanges {
     try {
       const images = this.noteImagePreviews().map(image => image.upload);
       const note = images.length && this.repo.addNoteWithImages
-        ? await this.repo.addNoteWithImages(item.id, this.noteBody, images)
-        : await this.repo.addNote(item.id, this.noteBody);
+        ? await this.repo.addNoteWithImages(item.id, body, images)
+        : await this.repo.addNote(item.id, body);
       this.acknowledgeNote(note, startedAt);
       if (imageDraftKey) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
       // A late response must not clear another story's composer.
       this.noteDrafts.set(item, '');
+      clearQuote();
       if (this.item()?.id === item.id) {
-        this.quoteTooLong.set(false);
         this.noteImagePreviews.set([]);
         this.noteImages()?.clear();
       }

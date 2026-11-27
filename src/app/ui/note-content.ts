@@ -1,19 +1,36 @@
 import { Component, DestroyRef, ElementRef, ViewEncapsulation, afterEveryRender, computed, inject, input } from '@angular/core';
 import { CardReferences } from './card-references';
-import { renderNoteMarkdown } from './note-markdown';
+import { renderNoteMarkdown, type QuoteSource } from './note-markdown';
 import { formatImageSize } from './image-size';
+
+const noteHighlights = new WeakMap<HTMLElement, Animation>();
+
+export function jumpToNote(note: HTMLElement): void {
+  note.scrollIntoView({ block: 'center' });
+  note.focus({ preventScroll: true });
+  noteHighlights.get(note)?.cancel();
+  const border = { boxShadow: 'inset 0 0 0 2px #808080' };
+  noteHighlights.set(note, note.animate([border, border], 3000));
+}
 
 @Component({
   selector: 'dp-note-content',
   template: `<div class="note-markdown" [innerHTML]="html()"></div>`,
+  host: { '[class.note-quote-preview]': 'quotePreview()' },
   styleUrl: './note-content.css',
   // innerHTML nodes lack emulated style attributes; all CSS is host-prefixed.
   encapsulation: ViewEncapsulation.None,
 })
 export class NoteContent {
   readonly body = input.required<string>();
+  readonly quotePreview = input(false);
+  readonly quoteSources = input<ReadonlyMap<string, QuoteSource>>();
   private readonly references = inject(CardReferences);
-  readonly html = computed(() => this.references.linkHtml(renderNoteMarkdown(this.body()), { titleHints: true }));
+  readonly html = computed(() => {
+    const preview = this.quotePreview();
+    const html = renderNoteMarkdown(this.body(), { preview, sources: this.quoteSources() });
+    return preview ? html : this.references.linkHtml(html, { titleHints: true });
+  });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private renderedHtml?: string;
   private metadataRequest?: AbortController;

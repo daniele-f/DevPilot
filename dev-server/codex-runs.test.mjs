@@ -1269,7 +1269,7 @@ test('brainstorm threads keep chat separate, finish with a summary and start a n
   let notes = (await request(`${base}/notes`)).body;
   assert.equal(notes.length, 1);
   assert.equal(notes[0].brainstorm_thread_id, first.id);
-  assert.match(notes[0].body, /Brainstorm thread started/);
+  assert.equal(notes[0].body, 'Brainstorm thread started');
   await request(`${base}/codex`, 'POST', { message: 'Continue the same discussion' });
   await wait(story.id, r => r?.status === 'needs_input');
   assert.equal((await request(`${base}/brainstorms`)).body.length, 1);

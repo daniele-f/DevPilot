@@ -19,7 +19,7 @@ import { ContextStoryModePicker, type ContextStoryMode } from './context-story-m
 import { ContextStorySearch } from './context-story-search';
 import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
-import { NoteContent } from './note-content';
+import { NoteContent, jumpToNote } from './note-content';
 import { NoteMenu } from './note-menu';
 import { StoryCardSkeleton } from './story-card-skeleton';
 import { StoryListEmpty } from './story-list-empty';
@@ -79,12 +79,12 @@ export class UiShowcase {
   readonly todo = STATUSES[2];
   readonly timeline = inject(TimelinePreferences);
   readonly sampleNote = '**Keyboard review**\n\n- Use Tab to reach the lane controls.\n- Use Enter to open a story.';
-  readonly sampleQuotedReply = '> **Me** [Original note](#story-note-showcase-original)\n>\n> Keyboard review. Use Tab to reach the lane controls.\n\nI’ll check the board shortcuts next.';
+  readonly sampleQuote = '> **Me** [Original note](#story-note-showcase-original "user 2026-01-15T12:00:00Z")\n>\n> Keyboard review. Use Tab to reach the lane controls.';
+  readonly sampleQuotedReply = this.sampleQuote + '\n\nI’ll check the board shortcuts next.';
   jumpToSampleQuote(event: MouseEvent, source: HTMLElement): void {
     if (!(event.target instanceof Element) || !event.target.closest('a[href="#' + source.id + '"]')) return;
     event.preventDefault();
-    source.scrollIntoView({ block: 'nearest' });
-    source.focus({ preventScroll: true });
+    jumpToNote(source);
   }
   readonly sampleError = 'The sample story could not be saved. Check the title and try again.'
     + DETAILS_SEPARATOR + 'Example validation error: the title is required.';

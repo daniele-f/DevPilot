@@ -1748,22 +1748,31 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .note:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .note-confirmation { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
   .note-composer { position: relative; width: 100%; }
-  .codex-composer {
+  :is(.codex-composer, .note-composer-with-quote) {
     background: var(--input);
     border: 1px solid var(--border);
     border-radius: 12px;
   }
   .codex-composer > textarea,
-  .codex-composer :is(.note-composer > textarea, .quick-accept-field > textarea, .rich-markdown-input) {
+  :is(.codex-composer, .note-composer-with-quote) :is(.note-composer > textarea, .quick-accept-field > textarea, .rich-markdown-input) {
     background: transparent;
     border: 0;
     border-radius: 0;
   }
-  .codex-composer:has(:is(textarea, .rich-markdown-input):focus-visible) {
+  :is(.codex-composer, .note-composer-with-quote):has(:is(textarea, .rich-markdown-input):focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
   }
-  .codex-composer :is(textarea, .rich-markdown-input):focus-visible { outline: none; }
+  :is(.codex-composer, .note-composer-with-quote) :is(textarea, .rich-markdown-input):focus-visible { outline: none; }
+  .note-composer-quote {
+    display: grid;
+    gap: .25rem;
+    padding: .65rem .75rem 0;
+  }
+  .note-composer-quote > button {
+    justify-self: end;
+    font-size: .75rem;
+  }
   .codex-composer-actions {
     display: flex;
     align-items: start;
