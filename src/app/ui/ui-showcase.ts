@@ -64,6 +64,13 @@ export class UiShowcase {
   readonly todo = STATUSES[2];
   readonly timeline = inject(TimelinePreferences);
   readonly sampleNote = '**Keyboard review**\n\n- Use Tab to reach the lane controls.\n- Use Enter to open a story.';
+  readonly sampleQuotedReply = '> **Me** [Original note](#story-note-showcase-original)\n>\n> Keyboard review. Use Tab to reach the lane controls.\n\nI’ll check the board shortcuts next.';
+  jumpToSampleQuote(event: MouseEvent, source: HTMLElement): void {
+    if (!(event.target instanceof Element) || !event.target.closest('a[href="#' + source.id + '"]')) return;
+    event.preventDefault();
+    source.scrollIntoView({ block: 'nearest' });
+    source.focus({ preventScroll: true });
+  }
   readonly sampleError = 'The sample story could not be saved. Check the title and try again.'
     + DETAILS_SEPARATOR + 'Example validation error: the title is required.';
   readonly sampleStory: Item = {

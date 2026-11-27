@@ -40,6 +40,7 @@ import { TextareaFit } from "./textarea-fit";
 import { CardScrollState } from './card-scroll-state';
 import { NoteContent } from "./note-content";
 import { NoteMenu } from './note-menu';
+import { createNoteQuote, noteAnchorId, noteQuoteFragment } from './note-markdown';
 import { NoteAttachments, ImagePreview } from './note-attachments';
 import { CardImageField } from './card-image-field';
 import { CardImageUploads } from '../core/card-image-uploads';
@@ -384,17 +385,17 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               } @else {
               @let note = entry.note;
               @let threadId = note.brainstorm_thread_id || codexPanel()?.threadForNote(note.id);
-              <article class="note">
+              <article class="note" [id]="noteAnchorId(note.id)" tabindex="-1">
                 <div class="note-meta">
-                  <span class="note-author" [class.note-author-me]="note.author === 'user'" [class.note-author-codex]="note.author === 'codex'">{{ note.author === 'codex' ? 'Codex' : note.author === 'user' ? 'Me' : 'Unknown' }}</span>
+                  <span class="note-author" [class.note-author-me]="note.author === 'user'" [class.note-author-codex]="note.author === 'codex'">{{ noteAuthor(note) }}</span>
                   <time [attr.datetime]="note.created_at">{{ note.created_at | date: "MMM d, y · HH:mm" }}@if (note.edited_at) { - <span [attr.title]="'Edited on ' + (note.edited_at | date: 'MMM d, y · HH:mm')">Edited</span> }</time>
                   <dp-note-menu [showEditActions]="note.author === 'user' && editingNote() !== note.id"
                     [editDisabled]="noteBusy() || busy() || editingNote() !== null"
                     [replyDisabled]="replyDisabled()" [hasThread]="!!threadId"
+                    [copyStatus]="noteCopyStatus()?.id === note.id ? noteCopyStatus()?.message ?? '' : ''"
                     (copy)="copyNote(note)" (reply)="replyWithQuote(note)" (edit)="editNote(note)"
                     (remove)="removingNote.set(note.id)" (openThread)="threadId && codexPanel()?.openThread(threadId, true)" />
                 </div>
-                <span class="muted note-copy-status" role="status">{{ noteCopyStatus()?.id === note.id ? noteCopyStatus()?.message : '' }}</span>
                 @if (editingNote() === note.id) {
                   <form class="note-edit-form" dpQuickAccept (ngSubmit)="saveNote(note)">
                     <label class="sr-only" [for]="'edit-note-' + note.id">Edit your note</label>
@@ -419,7 +420,10 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                   @if (threadId) {
                     <p>Brainstorm thread started</p>
                   } @else {
-                    <dp-note-content [body]="note.body" />
+                    <dp-note-content [body]="note.body" (click)="jumpToQuotedNote($event, note.id)" />
+                    @if (unavailableQuoteReply() === note.id) {
+                      <p class="muted" role="status">The original note is unavailable.</p>
+                    }
                   }
 
                 }
@@ -868,6 +872,8 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly numberCopied = signal(false);
   readonly copyError = signal("");
   readonly noteCopyStatus = signal<{ id: string; message: string } | null>(null);
+  readonly unavailableQuoteReply = signal<string | null>(null);
+  readonly noteAnchorId = noteAnchorId;
   readonly quoteTooLong = signal(false);
   private noteCopyTimer: ReturnType<typeof setTimeout> | undefined;
   private copyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1305,10 +1311,13 @@ export class ItemPanel implements OnInit, OnChanges {
   replyDisabled(): boolean {
     return this.removed() || this.noteBusy() || this.busy() || !!this.codexPanel()?.working();
   }
+  noteAuthor(note: Note): string {
+    return note.author === 'codex' ? 'Codex' : note.author === 'user' ? 'Me' : 'Unknown';
+  }
   replyWithQuote(note: Note): void {
     if (this.replyDisabled() || note.item_id !== this.item()?.id) return;
     this.stopAutoScroll();
-    const quote = note.body.trimEnd().split(/\r\n?|\n/).map(line => line ? `> ${line}` : '>').join('\n');
+    const quote = createNoteQuote(note.body, note.id, this.noteAuthor(note), this.element.nativeElement.ownerDocument);
     // The editor reads &nbsp; as an empty paragraph where a new reply can begin.
     const body = `${quote}\n\n${this.noteBody || '&nbsp;'}`;
     if (body.length <= 10000) this.noteBody = body;
@@ -1316,6 +1325,18 @@ export class ItemPanel implements OnInit, OnChanges {
     afterNextRender(() => queueMicrotask(() => {
       if (this.item()?.id === note.item_id) this.noteEditor()?.focusEnd();
     }), { injector: this.injector });
+  }
+  jumpToQuotedNote(event: MouseEvent, replyId: string): void {
+    const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+    const anchor = noteQuoteFragment.exec(link?.getAttribute('href') ?? '')?.[1];
+    if (!anchor) return;
+    event.preventDefault();
+    const target = this.scrollArea()?.nativeElement.querySelector<HTMLElement>('#' + CSS.escape(anchor));
+    this.unavailableQuoteReply.set(target ? null : replyId);
+    if (!target) return;
+    this.stopAutoScroll();
+    target.scrollIntoView({ block: 'start' });
+    target.focus({ preventScroll: true });
   }
   private async copyText(value: string): Promise<boolean> {
     let copied = false;
@@ -1386,6 +1407,7 @@ export class ItemPanel implements OnInit, OnChanges {
     const item = this.item();
     if (changes['item'] && changes['item'].previousValue?.id !== item?.id) {
       this.quoteTooLong.set(false);
+      this.unavailableQuoteReply.set(null);
       this.noteImagePreviews.set([]);
       this.noteImageReading.set(false);
       this.draftContextStoryIds.set([]);

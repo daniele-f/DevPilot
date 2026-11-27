@@ -7,6 +7,7 @@ import { Icon } from './icon';
   selector: 'dp-note-menu',
   imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, Icon],
   template: `
+    <span class="muted note-copy-status" role="status">{{ copyStatus() }}</span>
     <button class="icon-button note-menu-trigger" type="button" aria-label="Note actions" title="Note actions"
       [cdkMenuTriggerFor]="menu" [cdkMenuPosition]="positions">
       <dp-icon name="more" />
@@ -26,9 +27,18 @@ import { Icon } from './icon';
     </ng-template>
   `,
   styles: `
-    :host { display: inline-flex; }
-    .note-menu-trigger.icon-button { width: 28px; height: 28px; color: var(--text); }
+    :host { display: inline-flex; align-items: center; align-self: center; gap: 6px; }
+    .note-copy-status {
+      min-inline-size: min(7em, 30vw);
+      max-inline-size: min(15rem, 30vw);
+      overflow-wrap: anywhere;
+      text-align: end;
+      font-size: 12px;
+    }
+    .note-menu-trigger.icon-button { width: 28px; height: 28px; color: #fff; }
     .note-menu-trigger[aria-expanded="true"] { background: var(--hover); }
+    :host-context([data-theme="light"]) .note-menu-trigger { background: var(--muted); }
+    :host-context([data-theme="light"]) .note-menu-trigger:is(:hover, [aria-expanded="true"]) { background: var(--text); }
     .note-menu {
       display: grid;
       padding: 5px;
@@ -51,6 +61,7 @@ import { Icon } from './icon';
   `,
 })
 export class NoteMenu {
+  readonly copyStatus = input('');
   readonly showEditActions = input(false);
   readonly editDisabled = input(false);
   readonly replyDisabled = input(false);

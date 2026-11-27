@@ -1745,7 +1745,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
       pointer-events: none;
     }
   }
-  .note-copy-status { font-size: 12px; }
+  .note:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .note-confirmation { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
   .note-composer { position: relative; width: 100%; }
   dp-markdown-field .description-toggle { display: none; }
