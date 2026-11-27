@@ -863,6 +863,24 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     padding: 8px 0;
     font-size: 14px;
   }
+  .search-box .search-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    color: inherit;
+    background: transparent;
+  }
+  .search-box .search-clear:hover,
+  .search-box .search-clear:focus-visible {
+    color: var(--text);
+    background: var(--hover);
+  }
   .search-box dp-icon {
     width: 14px;
     height: 14px;
