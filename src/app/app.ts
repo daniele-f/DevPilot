@@ -9,7 +9,7 @@ import { NoteDrafts } from './core/note-drafts';
 import { readPanelState, writePanelState } from './core/panel-state';
 import { BoardKeyboard } from './ui/board-keyboard';
 import { Component, HostListener, Injector, afterEveryRender, afterNextRender, computed, effect, inject, signal, viewChild } from "@angular/core";
-import { CODEX_RUNS, CodexOverview, type CodexJobCounts } from './core/codex-runs';
+import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
 import { CdkDragDrop, CdkDragEnter, DragDropModule } from "@angular/cdk/drag-drop";
@@ -154,24 +154,13 @@ export class App {
     this.activityOpen() || (!!this.panel() && !this.itemPanel()?.fullscreen()));
   private readonly settingsPage = viewChild(SettingsPage);
   readonly codexRuns = signal<CodexOverview[]>([]);
-  private readonly codexRunsReady = signal(false);
   readonly codexSyncError = signal('');
-  readonly codexJobCounts = computed<CodexJobCounts | null | undefined>(() => {
-    if (!this.codex?.overview || this.codexSyncError()) return null;
-    if (!this.codexRunsReady()) return undefined;
-    const counts = { running: 0, awaitingApproval: 0, needsInput: 0 };
-    for (const run of this.codexRuns()) {
-      if (run.status === 'starting' || run.status === 'running') counts.running++;
-      else if (run.status === 'waiting' && run.approval) counts.awaitingApproval++;
-      else if (run.status === 'waiting' || run.status === 'needs_input') counts.needsInput++;
-    }
-    return counts;
-  });
   readonly activityOpen = signal(false);
   readonly activityApproval = signal('');
   readonly activityError = signal('');
   readonly activityGroups = computed<ActivityGroup[]>(() => [
-    { key: 'action', title: 'Needs your action', entries: this.codexRuns().filter(run => run.status === 'waiting' || run.status === 'needs_input' || (run.item.next_actor === 'user' && run.item.status !== 'testing' && run.item.status !== 'done')) },
+    { key: 'action', title: 'Needs your action', entries: this.codexRuns().filter(run => run.status === 'waiting' || run.status === 'needs_input'
+      || (run.item.next_actor === 'user' && run.item.status !== 'testing' && run.item.status !== 'done' && (!run.brainstorm_finished || run.item.next_action))) },
     { key: 'working', title: 'Working agents', entries: this.codexRuns().filter(run => run.status === 'starting' || run.status === 'running') },
     { key: 'preview', title: 'Running previews', entries: this.codexRuns().filter(run => run.preview?.status === 'running') },
     { key: 'review', title: 'Awaiting review', entries: this.codexRuns().filter(run => run.item.status === 'testing') },
@@ -498,7 +487,6 @@ export class App {
       const preview = this.previewContext();
       this.activityOpen.set(false);
       this.codexRuns.set([]);
-      this.codexRunsReady.set(false);
       this.codexSyncError.set('');
       if (!userId || !this.codex?.overview) return;
       let stopped = false;
@@ -509,7 +497,6 @@ export class App {
           if (!stopped) {
             this.codexRuns.set(runs);
             this.codexSyncError.set('');
-            this.codexRunsReady.set(true);
           }
         } catch (error) {
           if (!stopped) this.codexSyncError.set((preview

@@ -168,7 +168,7 @@ import { CodexMessageField } from './codex-message-field';
         } @else if (run()?.recovery_status === 'failed') {
           <p role="status">Recovery did not complete. Check the error above before trying again.</p>
         }
-        @if (canShowReplies() && run()?.status === 'needs_input' && !run()?.brainstorm_finished && !run()?.pending?.length) {
+        @if (showFollowup()) {
           <section class="codex-request codex-followup">
             <h4>{{attentionHeading()}}</h4>
             <dp-note-content class="codex-summary" [body]="run()?.summary || ''" />
@@ -202,7 +202,8 @@ import { CodexMessageField } from './codex-message-field';
             </div>
             <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
               fieldId="codex-followup" label="Reply to Codex" [rows]="3" [(text)]="followup"
-              [disabled]="working()" [placeholder]="replyPlaceholder()" (confirm)="followup.trim() && start()" />
+              [disabled]="working()" [chooseModel]="!item().archived_at && item().status !== 'done'"
+              [placeholder]="replyPlaceholder()" (confirm)="followup.trim() && start()" />
             @if (item().status === 'done' && followup.length > 0) {
               <p class="error done-story-warning" role="status">This story is Done. Move it to <a href="#item-status" (click)="$event.preventDefault(); statusRequested.emit()">another Status</a> to continue.</p>
             }
@@ -260,7 +261,8 @@ import { CodexMessageField } from './codex-message-field';
             <label for="codex-general-followup">Follow-up for Codex <span class="muted">optional</span></label>
             <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
               fieldId="codex-general-followup" label="Follow-up for Codex" [(text)]="followup"
-              [disabled]="working()" placeholder="Answer its question or describe the next change" (confirm)="start()" />
+              [disabled]="working()" [chooseModel]="!item().archived_at && item().status !== 'done'"
+              placeholder="Answer its question or describe the next change" (confirm)="start()" />
           }
           @if (item().status === 'done' && followup.length > 0) {
             <p class="error done-story-warning" role="status">This story is Done. Move it to <a href="#item-status" (click)="$event.preventDefault(); statusRequested.emit()">another Status</a> to continue.</p>
@@ -315,6 +317,10 @@ export class CodexRunPanel implements OnChanges {
   private threadRequest = 0;
   readonly canShowReplies = computed(() => !this.run()?.brainstorm_thread_id ||
     this.thread()?.id === this.run()?.brainstorm_thread_id && !this.thread()?.closed_at);
+  readonly showFollowup = computed(() => this.canShowReplies() && this.run()?.status === 'needs_input' &&
+    !this.run()?.brainstorm_finished && !this.run()?.pending?.length);
+  private readonly replyField = viewChild(CodexMessageField);
+  readonly modelSaving = computed(() => this.replyField()?.modelPicker()?.saving() === true);
   threadForNote(noteId: string): string | undefined { return this.threads().find(thread => thread.note_id === noteId)?.id; }
   closeThread(): void { this.selectedThread = null; this.threadRequest++; this.thread.set(null); }
   async openThread(id: string, reveal = false): Promise<void> {
@@ -382,7 +388,7 @@ export class CodexRunPanel implements OnChanges {
   readonly configured = signal(false);
   readonly error = signal('');
   readonly active = computed(() => ['starting', 'running', 'waiting'].includes(this.run()?.status ?? ''));
-  readonly canStart = computed(() => !!this.client && this.loaded() && this.configured() && !this.imagePending() && !this.blocked() && !this.active() && !this.working() && !this.item().archived_at && this.item().status !== 'done');
+  readonly canStart = computed(() => !!this.client && this.loaded() && this.configured() && !this.imagePending() && !this.blocked() && !this.active() && !this.working() && !this.modelSaving() && !this.item().archived_at && this.item().status !== 'done');
   readonly attentionHeading = computed(() => this.run()?.attention?.kind === 'proposal' ? 'Review the proposal'
     : this.run()?.attention?.kind === 'action_required' ? 'Your action is needed' : 'Your reply is needed');
   readonly replyPlaceholder = computed(() => this.run()?.attention?.kind === 'proposal' ? 'Describe changes or add context to your approval'

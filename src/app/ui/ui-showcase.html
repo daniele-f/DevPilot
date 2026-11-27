@@ -110,6 +110,18 @@
           </label>
         </dd>
       </div>
+      <div class="example">
+        <dt>Codex model picker</dt>
+        <dd>Use the compact picker when the model applies to messages from a story composer.</dd>
+        <dd class="sample">
+          <div class="codex-composer">
+            <textarea rows="2" aria-label="Message to Codex" placeholder="Message Codex"></textarea>
+            <div class="codex-composer-actions">
+              <dp-codex-model-picker [compact]="true" projectId="sample-project" itemId="sample-story" />
+            </div>
+          </div>
+        </dd>
+      </div>
     </dl>
   </section>
 
@@ -118,7 +130,7 @@
     <dl class="examples">
       <div class="example">
         <dt>Codex stats</dt>
-        <dd>The profile menu shows usage limits, reset times, and host CPU.</dd>
+        <dd>The profile menu shows usage limits, reset times, host CPU, and estimated memory.</dd>
         <dd class="sample"><dp-codex-stats [sample]="true" /></dd>
       </div>
       <div class="example">

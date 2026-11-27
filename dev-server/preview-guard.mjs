@@ -9,6 +9,7 @@ export function previewIntegrationRequest(path) {
   return path === '/mcp' || path.startsWith('/.well-known/')
     || path.startsWith('/api/codex/stats/')
     || ['/authorize', '/token', '/register', '/revoke', '/oauth/consent'].includes(path)
+    || /^\/api\/projects\/[^/]+\/codex\/models$/.test(path)
     || /^\/api\/(?:connections(?:\/|$)|projects\/[^/]+\/connections(?:\/|$))/.test(path);
 }
 

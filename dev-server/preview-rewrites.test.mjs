@@ -35,6 +35,8 @@ test('trusted preview rewriting authenticates live sessions and never executes t
   };
   const project = await live('/projects', 'POST', { name: 'Live source' });
   await live(`/projects/${project.id}/codex`, 'PUT', { cwd: directory });
+  await live(`/projects/${project.id}/codex/model`, 'PUT', { model: 'fixture-project' });
+  assert.equal((await fetch(guard.url + `/api/projects/${project.id}/codex/models`, { headers: { ...headers, Cookie } })).status, 403);
   const before = await live(`/projects/${project.id}/items`);
   const path = `/api/projects/${project.id}/codex/rewrite`;
   const request = (route = path, extra = {}, body = { field: 'description', text: 'Draft', generate_title: true }) => fetch(guard.url + route, {
@@ -50,6 +52,8 @@ test('trusted preview rewriting authenticates live sessions and never executes t
   const result = await request();
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { text: 'Draft rewritten', title: 'Generated story title' });
+  const selectedModel = await request(path, {}, { field: 'title', text: 'MODEL:fixture-project' });
+  assert.deepEqual(await selectedModel.json(), { text: 'MODEL:fixture-project rewritten' });
   const id = '00000000-0000-0000-0000-000000000001';
   assert.equal((await request(path + '/cancel', {}, { request_id: id })).status, 200);
   assert.equal((await request(path, {}, { field: 'title', text: 'Draft', request_id: id })).status, 500);

@@ -1748,6 +1748,35 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .note:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .note-confirmation { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
   .note-composer { position: relative; width: 100%; }
+  .codex-composer {
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .codex-composer > textarea,
+  .codex-composer :is(.note-composer > textarea, .quick-accept-field > textarea, .rich-markdown-input) {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+  .codex-composer:has(:is(textarea, .rich-markdown-input):focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .codex-composer :is(textarea, .rich-markdown-input):focus-visible { outline: none; }
+  .codex-composer-actions {
+    display: flex;
+    align-items: start;
+    gap: 8px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--border);
+  }
+  .codex-composer-actions > dp-codex-model-picker {
+    margin-inline-start: auto;
+  }
+  .codex-composer dp-rewrite-text :is(.note-composer > textarea, .quick-accept-field > textarea, .rich-markdown-input) {
+    padding-bottom: 28px;
+  }
   dp-markdown-field .description-toggle { display: none; }
   .rich-markdown-container { width: 100%; min-width: 0; }
   .rich-markdown-text-drop-caret { position: fixed; width: 2px; background: var(--accent); pointer-events: none; z-index: 10000; }

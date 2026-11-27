@@ -307,6 +307,24 @@ export async function startLocalServer({
           try { result = await rewrites.rewrite(userId, match[1], await body(request), { signal: controller.signal }); }
           finally { response.off('close', disconnected); }
         }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/(?:codex\/models|codex-model-options)$/)) && method === 'GET') {
+          if (previewContext || sessionDatabasePath) {
+            workspace.project(match[1], userId);
+            result = [
+              { id: 'preview-sample-1', label: 'Sample model 1' },
+              { id: 'preview-sample-2', label: 'Sample model 2' },
+            ];
+          } else {
+            result = await codex.models(userId, match[1]);
+          }
+        }
+        // Preference writes only touch the current workspace database. In a
+        // preview that is the snapshot, and the route never starts Codex.
+        else if ((match = path.match(/^\/api\/(projects|items)\/([^/]+)\/(?:codex\/model|codex-model-preference)$/))) {
+          if (!['GET', 'PUT'].includes(method)) fail(404, 'Route not found.');
+          const value = method === 'PUT' ? await body(request) : undefined;
+          result = match[1] === 'projects' ? codex.projectModel(userId, match[2], value) : codex.storyModel(userId, match[2], value);
+        }
           else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/text-settings$/))) {
             if (!['GET', 'PUT'].includes(method)) fail(404, 'Route not found.');
             result = codex.textSettings(userId, match[1], method === 'PUT' ? await body(request) : undefined);
