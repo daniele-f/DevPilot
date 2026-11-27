@@ -404,13 +404,15 @@ export async function startLocalServer({
           const id = match[2];
           if (method === "GET" && !id)
             result = workspace.items(userId, projectId, true);
-          else if ((method === "POST" && !id) || (method === "PATCH" && id))
-            result = workspace.withContextStoryIds(workspace.saveItem(
-              userId,
-              projectId,
-              await body(request),
-              id,
-            ));
+          else if ((method === "POST" && !id) || (method === "PATCH" && id)) {
+            const value = await body(request);
+            result = workspace.asActor('user', () => {
+              const item = workspace.saveItem(userId, projectId, value, id);
+              if (!id && Object.hasOwn(value, 'codex_model'))
+                codex.storyModel(userId, item.id, { model: value.codex_model });
+              return workspace.withContextStoryIds(item);
+            }, userId);
+          }
           else fail(404, "Route not found.");
         } else if (
           (match = path.match(/^\/api\/items\/([^/]+)\/archive$/)) &&
