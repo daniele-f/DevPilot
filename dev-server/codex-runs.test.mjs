@@ -146,6 +146,29 @@ test('Codex model preferences persist and apply on implementation and brainstorm
   await run('brainstorm', 'resume', 'fixture-default');
 });
 
+test('ticket creation saves an optional Codex model for the first run', async t => {
+  const { request, project, wait } = await setup(t);
+  const projectPath = `/projects/${project.id}`;
+  const items = projectPath + '/items';
+  const draft = { title: 'New ticket', description: 'MODE:modelselection', type: 'feature', priority: 'medium', status: 'todo' };
+  assert.equal((await request(projectPath + '/codex', 'PUT', { cwd })).status, 200);
+  assert.equal((await request(projectPath + '/codex/model', 'PUT', { model: 'fixture-project' })).status, 200);
+  assert.equal((await request(items, 'POST', { ...draft, codex_model: 42 })).status, 400);
+  assert.deepEqual((await request(items)).body, []);
+
+  for (const [selection, effective] of [['fixture-override', 'fixture-override'], [null, 'fixture-project']]) {
+    const created = await request(items, 'POST', { ...draft, codex_model: selection });
+    assert.equal(created.status, 200);
+    const storyId = created.body.id;
+    const storyPath = `/items/${storyId}/codex`;
+    assert.deepEqual((await request(storyPath + '/model')).body, { model: selection });
+    assert.equal((await request(storyPath, 'POST', { mode: 'implementation' })).status, 200);
+    const run = await wait(storyId, value => ['review', 'failed'].includes(value?.status));
+    assert.equal(run.summary, `start: ${effective} / ${effective}`);
+  }
+  assert.deepEqual((await request(projectPath + '/codex/model')).body, { model: 'fixture-project' });
+});
+
 test('context links are unique, same-project, shared, and leave story workflow independent', async t => {
   const { request, project, item } = await setup(t);
   const firstDraft = await item('first');

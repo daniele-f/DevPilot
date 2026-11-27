@@ -63,6 +63,7 @@ function createDemoTimelinePreferences() {
   styleUrl: './ui-showcase.css',
 })
 export class UiShowcase {
+  readonly sampleDraftModel = signal<string | null>(null);
   private readonly sectionNav = viewChild.required<ElementRef<HTMLElement>>('sectionNav');
   readonly sectionLinkBase: string;
   readonly lastAction = signal('');

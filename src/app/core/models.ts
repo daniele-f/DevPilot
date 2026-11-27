@@ -32,6 +32,7 @@ export interface ItemDraft {
   next_action?: string;
   acceptance_criteria?: AcceptanceCriterion[];
   context_story_ids?: string[];
+  codex_model?: string;
 }
 export interface Item extends ItemDraft {
   forked_from_id?: string | null;

@@ -150,6 +150,7 @@ export class LocalRepository implements Repository {
       {
         ...validateItem(draft),
         ...(!id && draft.context_story_ids?.length ? { context_story_ids: draft.context_story_ids } : {}),
+        ...(!id && draft.codex_model ? { codex_model: draft.codex_model } : {}),
       },
     );
   }
