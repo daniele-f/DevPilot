@@ -32,6 +32,13 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
         <label><input type="radio" name="settings-theme" value="dark" [checked]="theme() === 'dark'"
           (change)="themeChanged.emit('dark')" /> Dark</label>
       </fieldset>
+      @if (local()) {
+        <fieldset>
+          <legend>Profile menu</legend>
+          <label><input #codexStats type="checkbox" [checked]="preferences.showCodexStats()"
+            (change)="preferences.setShowCodexStats(codexStats.checked)" /> Show Codex stats</label>
+        </fieldset>
+      }
     </section>
     <section #ai id="settings-ai" class="settings-section" aria-labelledby="ai-title">
       <h2 id="ai-title">AI connections</h2>
