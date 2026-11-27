@@ -42,10 +42,6 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
                 (change)="preferences.setCodexStatVisible(stat.key, visible.checked)" /> {{ stat.label }}</label>
             }
           </fieldset>
-          <fieldset aria-label="Stats placement">
-            <label><input #separateStats type="checkbox" [checked]="preferences.separateCodexStatsButton()"
-              (change)="preferences.setSeparateCodexStatsButton(separateStats.checked)" /> Separate stats button</label>
-          </fieldset>
         </section>
       }
     </section>

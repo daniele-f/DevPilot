@@ -135,9 +135,10 @@
     <dl class="examples">
       <div class="example">
         <dt>Codex stats</dt>
-        <dd>Usage limits, reset times, host CPU, and estimated memory can appear in the profile menu or on a separate button.</dd>
-        <dd class="sample"><dp-codex-stats [sample]="true" /></dd>
-        <dd class="sample"><dp-codex-stats [sample]="true" [separateButton]="true" panelId="showcase-codex-stats" /></dd>
+        <dd>The sidebar button shows usage limits and opens details for usage, host CPU, and estimated memory.</dd>
+        <dd class="sample"><dp-codex-stats [sample]="true" panelId="showcase-codex-stats" /></dd>
+        <dd class="sample"><dp-codex-stats [sample]="true" [collapsed]="true" panelId="showcase-codex-stats-five-hour" /></dd>
+        <dd class="sample"><dp-codex-stats sample="weekly-only" [collapsed]="true" panelId="showcase-codex-stats-weekly" /></dd>
       </div>
       <div class="example">
         <dt>View switcher</dt>

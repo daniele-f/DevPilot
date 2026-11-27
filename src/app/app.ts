@@ -211,11 +211,9 @@ export class App {
     } finally { this.attentionOpening.set(false); }
   }
   readonly auth = inject(AUTH);
-  private readonly settingsPreferences = inject(SettingsPreferences);
-  protected readonly profileCodexStatsVisibility = this.settingsPreferences.codexStatsVisibility;
-  protected readonly separateCodexStatsButton = this.settingsPreferences.separateCodexStatsButton;
+  protected readonly codexStatsVisibility = inject(SettingsPreferences).codexStatsVisibility;
   protected readonly showCodexStats = computed(() =>
-    this.auth.local && Object.values(this.profileCodexStatsVisibility()).some(Boolean));
+    this.auth.local && Object.values(this.codexStatsVisibility()).some(Boolean));
   private readonly repo = inject(REPOSITORY);
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
   readonly signInPhase = signal<LoadingPhase>('idle');
@@ -269,6 +267,7 @@ export class App {
   }
   readonly mobileNav = signal(false);
   readonly sidebarCollapsed = signal(false);
+  protected readonly sidebarIsCollapsed = computed(() => this.sidebarCollapsed() && !this.settingsOpen() && !this.accountMenuOpen());
   readonly collapsedLanes = signal<Readonly<Record<string, readonly Status[]>>>({});
   readonly boardColumns = computed(() => this.statuses.map(status =>
     this.laneCollapsed(status.id) ? '36px' : 'var(--expanded-lane-width, minmax(200px, 300px))',

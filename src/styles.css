@@ -544,8 +544,6 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .account-chevrons { display: grid; gap: 0; margin-left: auto; }
   .account-chevrons dp-icon { width: 14px; height: 12px; }
   .account-menu { position: absolute; bottom: calc(100% + 8px); left: 0; width: 100%; max-width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow-compact); z-index: 30; }
-  .account-menu.has-codex-stats { width: max(100%, min(15rem, calc(100vw - 2.5rem))); max-width: none; max-height: calc(100dvh - 5rem); overflow: auto; }
-  .account-menu > dp-codex-stats { border-block-end: 1px solid var(--border); margin-block-end: 4px; }
   .account-menu button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 12px 10px; border-radius: 7px; font-size: 13px; }
   .account-menu button:hover { background: var(--hover); }
   .account-menu button[aria-disabled="true"] { color: var(--dim); cursor: default; }
