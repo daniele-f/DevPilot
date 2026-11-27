@@ -31,6 +31,7 @@ import { AuthPanel } from "./ui/auth-panel";
 import { ItemPanel, type ItemPanelContent, type ItemPanelPosition } from "./ui/item-panel";
 import { ConnectionsPanel } from "./ui/connections-panel";
 import { SettingsPage, type SettingsSection } from "./ui/settings-page";
+import { SettingsPreferences } from './core/settings-preferences';
 import { WorkflowSummary } from "./ui/workflow-summary";
 import { PreviewBadge } from './ui/preview-badge';
 import { PreviewStatus } from './ui/preview-status';
@@ -210,6 +211,9 @@ export class App {
     } finally { this.attentionOpening.set(false); }
   }
   readonly auth = inject(AUTH);
+  protected readonly profileCodexStatsVisibility = inject(SettingsPreferences).codexStatsVisibility;
+  protected readonly showProfileCodexStats = computed(() =>
+    this.auth.local && Object.values(this.profileCodexStatsVisibility()).some(Boolean));
   private readonly repo = inject(REPOSITORY);
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
   readonly signInPhase = signal<LoadingPhase>('idle');

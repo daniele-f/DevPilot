@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnChanges, SimpleChanges, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, OnChanges, SimpleChanges, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CODEX_RUNS, CodexModel } from '../core/codex-runs';
 import { PREVIEW_CONTEXT } from '../core/preview-context';
@@ -12,10 +12,10 @@ import { ErrorNotice } from './error-notice';
   template: `
     @if (client?.modelPreference) {
       <label>
-        <span [class.sr-only]="compact()">{{ itemId() ? 'AI model' : 'Default AI model' }}</span>
+        <span [class.sr-only]="compact()">{{ storyModel() ? 'AI model' : 'Default AI model' }}</span>
         <select #select [ngModel]="selected()" [ngModelOptions]="{standalone: true}"
-          [disabled]="disabled() || !loaded() || saving()" (ngModelChange)="save($event, select)">
-          <option value="">{{ itemId() ? 'Use project default' : 'Use Codex default' }}</option>
+          [disabled]="disabled() || (!draftMode() && !loaded()) || saving()" (ngModelChange)="save($event, select)">
+          <option value="">{{ storyModel() ? 'Use project default' : 'Use Codex default' }}</option>
           @if (selected() && !hasSelectedOption()) {
             <option [value]="selected()" disabled>{{ selected() }}</option>
           }
@@ -59,10 +59,15 @@ export class CodexModelPicker implements OnChanges {
   readonly itemId = input<string>();
   readonly compact = input(false);
   readonly disabled = input(false);
+  readonly draftModel = input<string | null>();
+  readonly draftModelChange = output<string | null>();
+  protected readonly draftMode = computed(() => this.draftModel() !== undefined);
+  protected readonly storyModel = computed(() => this.draftMode() || !!this.itemId());
   protected readonly client = inject(CODEX_RUNS, { optional: true });
   protected readonly preview = inject(PREVIEW_CONTEXT);
   protected readonly models = signal<CodexModel[]>([]);
-  protected readonly selected = signal('');
+  private readonly savedModel = signal('');
+  protected readonly selected = computed(() => this.draftMode() ? this.draftModel() ?? '' : this.savedModel());
   protected readonly loadingModels = signal(false);
   protected readonly loaded = signal(false);
   readonly saving = signal(false);
@@ -75,13 +80,13 @@ export class CodexModelPicker implements OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     if (!changes['projectId'] && !changes['itemId']) return;
     const version = ++this.version;
-    this.selected.set('');
+    this.savedModel.set('');
     this.models.set([]);
     this.loaded.set(false);
     this.saving.set(false);
     this.error.set('');
     if (!this.client?.modelPreference) return;
-    void this.loadPreference(version);
+    if (!this.draftMode()) void this.loadPreference(version);
     void this.loadModels();
   }
 
@@ -94,7 +99,7 @@ export class CodexModelPicker implements OnChanges {
     try {
       const value = await this.client?.modelPreference?.(id ? 'items' : 'projects', id ?? this.projectId());
       if (!value || version !== this.version) return;
-      this.selected.set(value.model ?? '');
+      this.savedModel.set(value.model ?? '');
       this.loaded.set(true);
     } catch (error) {
       if (version === this.version) this.error.set(message(error));
@@ -116,14 +121,19 @@ export class CodexModelPicker implements OnChanges {
   }
 
   protected async save(value: string, select: HTMLSelectElement): Promise<void> {
-    if (!this.client?.modelPreference || !this.loaded() || this.saving() || this.disabled()) return;
+    if (!this.client?.modelPreference || this.saving() || this.disabled()) return;
+    if (this.draftMode()) {
+      this.draftModelChange.emit(value || null);
+      return;
+    }
+    if (!this.loaded()) return;
     const version = this.version;
     const id = this.itemId();
     this.saving.set(true);
     this.error.set('');
     try {
       const saved = await this.client.modelPreference(id ? 'items' : 'projects', id ?? this.projectId(), value || null);
-      if (version === this.version) this.selected.set(saved.model ?? '');
+      if (version === this.version) this.savedModel.set(saved.model ?? '');
     } catch (error) {
       if (version === this.version) {
         select.value = this.selected();

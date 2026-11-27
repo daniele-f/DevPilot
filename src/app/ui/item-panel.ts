@@ -230,6 +230,9 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               </select></label
             >
           </div>
+          @if (!item() && codexClient?.models) {
+            <dp-codex-model-picker [projectId]="projectId()" [(draftModel)]="draftCodexModel" [disabled]="busy()" />
+          }
           <div class="description-editor">
           <label class="description-label" for="item-description">Description <span class="muted">optional</span></label>
           <dp-markdown-field label="Description">
@@ -557,7 +560,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           </div>
         }
         @if (item(); as current) {
-          @if (forkClient?.fork && codexPanel()?.run()?.worktree && !removed()) {
+          @if (codexClient?.fork && codexPanel()?.run()?.worktree && !removed()) {
             <button type="button" class="secondary" (click)="forkOpen.set(true)"
               [disabled]="codexBlocked() || codexPanel()?.active() || codexPanel()?.working()">Fork story</button>
           }
@@ -747,12 +750,13 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly toolPermissionsSettings = output<string>();
   readonly saved = output<ItemDraft>();
   readonly forked = output<Item>();
-  readonly forkClient = inject(CODEX_RUNS, { optional: true });
+  readonly codexClient = inject(CODEX_RUNS, { optional: true });
   readonly forkOpen = signal(false);
   forkCreated(item: Item): void { this.forkOpen.set(false); this.forked.emit(item); }
   readonly persist = input<((draft: ItemDraft) => Promise<unknown>) | null>(null);
   readonly setContextStory = input<((itemId: string, contextItemId: string, linked: boolean) => Promise<void>) | null>(null);
   readonly draftContextStoryIds = signal<string[]>([]);
+  readonly draftCodexModel = signal<string | null>(null);
   readonly updateContextStory = async (contextItemId: string, linked: boolean): Promise<void> => {
     const item = this.item();
     if (item) {
@@ -1445,6 +1449,8 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   ngOnChanges(changes: SimpleChanges): void {
     const item = this.item();
+    if ((changes['item'] && changes['item'].previousValue?.id !== item?.id) || changes['projectId'])
+      this.draftCodexModel.set(null);
     if (changes['item'] && changes['item'].previousValue?.id !== item?.id) {
       this.unavailableQuoteReply.set(null);
       this.noteImagePreviews.set([]);
@@ -1575,6 +1581,7 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   private hasUnsavedChanges(): boolean {
     return this.initial !== JSON.stringify(this.draft) || this.draftContextStoryIds().length > 0
+      || this.draftCodexModel() !== null
       || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length > 0
       || this.fieldImagesPending();
   }
@@ -1727,7 +1734,9 @@ export class ItemPanel implements OnInit, OnChanges {
     try {
       const value = validateItem({ ...this.draft, title: validateCardTitle(this.draft.title) });
       const contextStoryIds = this.draftContextStoryIds();
-      this.saved.emit(contextStoryIds.length ? { ...value, context_story_ids: contextStoryIds } : value);
+      const model = this.draftCodexModel();
+      this.saved.emit({ ...value, ...(contextStoryIds.length ? { context_story_ids: contextStoryIds } : {}),
+        ...(model ? { codex_model: model } : {}) });
     } catch (e) {
       this.validationError.set(message(e));
       document.getElementById("item-title")?.focus();
