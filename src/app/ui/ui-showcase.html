@@ -110,6 +110,18 @@
           </label>
         </dd>
       </div>
+      <div class="example">
+        <dt>Codex model picker</dt>
+        <dd>Use the compact picker when the model applies to messages from a story composer.</dd>
+        <dd class="sample">
+          <div class="codex-composer">
+            <textarea rows="2" aria-label="Message to Codex" placeholder="Message Codex"></textarea>
+            <div class="codex-composer-actions">
+              <dp-codex-model-picker [compact]="true" projectId="sample-project" itemId="sample-story" />
+            </div>
+          </div>
+        </dd>
+      </div>
     </dl>
   </section>
 

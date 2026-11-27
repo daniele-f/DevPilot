@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { LocalSessions } from './sessions.mjs';
 import { TextRewrites } from './text-rewrites.mjs';
+import { modelPreference } from './codex-models.mjs';
 import { fail } from './workspace.mjs';
 
 // Loaded from the trusted launcher, never from the selected worktree. Read live
@@ -8,11 +9,20 @@ import { fail } from './workspace.mjs';
 export function previewRewrites(databasePath, browserOrigin, { command, Rpc } = {}) {
   const db = new DatabaseSync(databasePath, { readOnly: true, timeout: 5000 });
   const sessions = new LocalSessions(db, { readOnly: true });
-  const rewrites = new TextRewrites({ config(userId, projectId) {
+  const checkProject = (userId, projectId) => {
     if (!db.prepare('select id from projects where id=? and owner_id=?').get(projectId, userId))
       fail(404, 'Project not found.');
-    return db.prepare('select cwd from codex_projects where project_id=?').get(projectId) ?? { cwd: '' };
-  } }, command, Rpc ? { Rpc } : {});
+  };
+  const rewrites = new TextRewrites({
+    config(userId, projectId) {
+      checkProject(userId, projectId);
+      return db.prepare('select cwd from codex_projects where project_id=?').get(projectId) ?? { cwd: '' };
+    },
+    projectModel(userId, projectId) {
+      checkProject(userId, projectId);
+      return modelPreference(db, 'project', projectId);
+    },
+  }, command, Rpc ? { Rpc } : {});
   return {
     async handle(request, response, projectId, cancel) {
       response.setHeader('Content-Type', 'application/json');

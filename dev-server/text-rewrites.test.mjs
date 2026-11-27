@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TextRewrites } from './text-rewrites.mjs';
 
+test('rewrite starts a thread using the project model', async () => {
+  const { service, calls } = setup('Clearer text', 'completed', { model: 'fixture-project' });
+  await service.rewrite('owner', 'project', { field: 'title', text: 'Draft', model: 'ignored-story-model' });
+  assert.equal(calls.find(call => call.method === 'thread/start').params.model, 'fixture-project');
+});
+
 test('description rewrite can generate a bounded title in the same suggestion', async () => {
   const fixture = setup('', 'completed', { raw: JSON.stringify({ text: 'Clear description', title: '  Generated title  ' }) });
   assert.deepEqual(await fixture.service.rewrite('owner', 'project', { field: 'description', text: 'draft', generate_title: true }),
@@ -40,7 +46,7 @@ function setup(output = 'Clearer text', status = 'completed', options = {}) {
   }
   const service = new TextRewrites({ config(user, project) {
     assert.equal(user, 'owner'); assert.equal(project, 'project'); return { cwd: process.cwd() };
-  } }, ['codex'], { Rpc, ...(options.timeout ? { timeout: options.timeout } : {}) });
+  }, projectModel() { return { model: options.model ?? null }; } }, ['codex'], { Rpc, ...(options.timeout ? { timeout: options.timeout } : {}) });
   return { service, calls, closed: () => closed };
 }
 

@@ -6,6 +6,7 @@ const send = value => process.stdout.write(JSON.stringify(value) + '\n');
 let initialized = false;
 let mode;
 let resumed = false;
+let threadModel;
 let brainstorming = false;
 let checklistPolicy = false;
 let brainstormProposalPolicy = false;
@@ -23,6 +24,17 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (message.method === 'initialized') initialized = true;
   else if (message.method === 'account/read') {
     send({ id: message.id, result: { account: { type: 'chatgpt' }, requiresOpenaiAuth: true } });
+  } else if (message.method === 'config/read') {
+    send({ id: message.id, result: { config: {} } });
+  } else if (message.method === 'model/list') {
+    const data = message.params.cursor ? [
+      { model: 'fixture-override', displayName: 'Override model' },
+    ] : [
+      { model: 'fixture-default', displayName: 'Default model', isDefault: true },
+      { model: 'fixture-project', displayName: 'Project model' },
+      { model: 'fixture-hidden', displayName: 'Hidden model', hidden: true },
+    ];
+    send({ id: message.id, result: { data, nextCursor: message.params.cursor ? null : 'second-page' } });
   } else if (message.method === 'account/rateLimits/read' && initialized) {
     send({ id: message.id, result: {
       rateLimits: { limitId: 'codex', primary: { windowDurationMins: 60, usedPercent: 5 } },
@@ -35,6 +47,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       },
     } });
   } else if (message.method === 'thread/start' || message.method === 'thread/resume') {
+    threadModel = message.params.model;
     if (message.method === 'thread/resume' && message.params.threadId === 'locked-thread') {
       send({ id: message.id, error: { code: -1, message: 'thread locked-thread already has an active writer' } });
       continue;
@@ -57,7 +70,10 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     send({ id: message.id, result: { turn: { id: turnId, status: 'inProgress' } } });
     send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'progress', type: 'agentMessage', phase: 'commentary', text: 'Reading the project code.' } } });
-    if (mode === 'linkedcontext') {
+    if (mode === 'modelselection') {
+      finish(brainstorming ? 'needs_input' : 'review', null, null,
+        { summary: `${resumed ? 'resume' : 'start'}: ${threadModel} / ${message.params.model}` });
+    } else if (mode === 'linkedcontext') {
       const background = message.params.input[1]?.text;
       if (!background?.includes('background only') || text.includes('Private background note')) process.exit(41);
       finish('review', null, null, { summary: background.slice(background.indexOf('\n') + 1) });

@@ -107,6 +107,8 @@ export interface CodexHostStats {
 }
 
 export interface CodexClient {
+  models?(projectId: string): Promise<CodexModel[]>;
+  modelPreference?(scope: 'projects' | 'items', id: string, value?: string | null): Promise<{ model: string | null }>;
   statsUsage?(signal: AbortSignal): Promise<CodexUsage | null>;
   statsCpu?(signal: AbortSignal): Promise<CodexHostStats>;
   forkOptions?(itemId: string): Promise<ForkOptions>;
@@ -129,6 +131,10 @@ export interface CodexClient {
   stop(itemId: string): Promise<CodexRun>;
 }
 export const CODEX_RUNS = new InjectionToken<CodexClient>('Local Codex runs');
+export interface CodexModel {
+  id: string;
+  label: string;
+}
 export interface TextRewriteSettings {
   automatic_rewriting: boolean;
   restrict_title_rewrites?: boolean;
@@ -141,7 +147,38 @@ export interface CardRewrite {
   stale: boolean;
 }
 export class LocalCodexRuns implements CodexClient {
+  private readonly modelCatalogs = new Map<string, { expires: number; result: Promise<CodexModel[]> }>();
+  private readonly storyModelSaves = new Map<string, Promise<{ model: string | null }>>();
+
   constructor(private readonly api: LocalApi) {}
+  models(projectId: string): Promise<CodexModel[]> {
+    const cached = this.modelCatalogs.get(projectId);
+    if (cached && Date.now() < cached.expires) return cached.result;
+    const result = this.api.call<CodexModel[]>(`/projects/${encodeURIComponent(projectId)}/codex-model-options`)
+      .catch(error => {
+        if (this.modelCatalogs.get(projectId)?.result === result) this.modelCatalogs.delete(projectId);
+        throw error;
+      });
+    this.modelCatalogs.set(projectId, { expires: Date.now() + 60_000, result });
+    return result;
+  }
+  async modelPreference(scope: 'projects' | 'items', id: string, value?: string | null): Promise<{ model: string | null }> {
+    const path = `/${scope}/${encodeURIComponent(id)}/codex-model-preference`;
+    const pending = scope === 'items' ? this.storyModelSaves.get(id) : undefined;
+    if (value === undefined) {
+      await pending?.catch(() => {});
+      return this.api.call(path);
+    }
+    if (scope === 'projects') return this.api.call(path, 'PUT', { model: value });
+    // A composer can be replaced while its save is still in flight.
+    const save = (pending?.catch(() => {}) ?? Promise.resolve())
+      .then(() => this.api.call<{ model: string | null }>(path, 'PUT', { model: value }));
+    this.storyModelSaves.set(id, save);
+    try { return await save; }
+    finally {
+      if (this.storyModelSaves.get(id) === save) this.storyModelSaves.delete(id);
+    }
+  }
   statsUsage(signal: AbortSignal): Promise<CodexUsage | null> {
     return this.api.call('/codex/stats/usage', 'GET', undefined, signal);
   }
@@ -217,7 +254,11 @@ export class LocalCodexRuns implements CodexClient {
   config(projectId: string): Promise<{ cwd: string }> { return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex`); }
   configure(projectId: string, cwd: string): Promise<{ cwd: string }> { return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex`, 'PUT', { cwd }); }
   state(itemId: string): Promise<CodexRun | null> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`); }
-  start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<CodexRun> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`, 'POST', { ...(mode ? { mode } : {}), ...(action ? { action } : {}), ...(message?.trim() ? { message: message.trim() } : {}) }); }
+  async start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<CodexRun> {
+    const pending = this.storyModelSaves.get(itemId);
+    if (pending) await pending;
+    return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`, 'POST', { ...(mode ? { mode } : {}), ...(action ? { action } : {}), ...(message?.trim() ? { message: message.trim() } : {}) });
+  }
   reply(itemId: string, value: { request_id: string | number; decision?: 'accept' | 'acceptRemembered' | 'decline'; answers?: Record<string, string> }): Promise<CodexRun> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/reply`, 'POST', value); }
   stop(itemId: string): Promise<CodexRun> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/stop`, 'POST', {}); }
 }

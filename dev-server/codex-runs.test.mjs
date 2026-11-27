@@ -106,6 +106,46 @@ async function setup(t, databasePath = ':memory:') {
   return { request, project, item, wait, restart };
 }
 
+test('Codex model preferences persist and apply on implementation and brainstorm follow-ups', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'dp-models-'));
+  const { request, project, item, wait, restart } = await setup(t, join(directory, 'workspace.sqlite'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const projectPath = `/projects/${project.id}/codex`;
+  const other = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  const story = await item('modelselection');
+  const storyPath = `/items/${story.id}/codex`;
+  assert.deepEqual(await request(projectPath + '/model'), { status: 200, body: { model: null } });
+  assert.equal((await request(projectPath + '/model', 'PUT', { model: 42 })).status, 400);
+  assert.equal((await request('/items/missing/codex/model', 'PUT', { model: 'fixture-project' })).status, 404);
+  assert.equal((await request(projectPath, 'PUT', { cwd })).status, 200);
+  assert.deepEqual((await request(`/projects/${project.id}/codex-model-options`)).body, [
+    { id: 'fixture-default', label: 'Default model' },
+    { id: 'fixture-project', label: 'Project model' },
+    { id: 'fixture-override', label: 'Override model' },
+  ]);
+  assert.equal((await request(projectPath + '/model', 'PUT', { model: 'fixture-project' })).status, 200);
+  assert.equal((await request(storyPath + '/model', 'PUT', { model: 'fixture-override' })).status, 200);
+  await restart();
+  assert.deepEqual((await request(projectPath + '/model')).body, { model: 'fixture-project' });
+  assert.deepEqual((await request(storyPath + '/model')).body, { model: 'fixture-override' });
+  assert.deepEqual((await request(`/projects/${other.id}/codex/model`)).body, { model: null });
+
+  const run = async (mode, method, model) => {
+    assert.equal((await request(storyPath, 'POST', { mode, ...(method === 'resume' ? { message: 'Follow up.' } : {}) })).status, 200);
+    const result = await wait(story.id, r => ['review', 'needs_input', 'failed'].includes(r?.status));
+    assert.equal(result.summary, `${method}: ${model} / ${model}`);
+  };
+  await run('implementation', 'start', 'fixture-override');
+  await request(storyPath + '/model', 'PUT', { model: null });
+  await run('implementation', 'resume', 'fixture-project');
+  await run('brainstorm', 'start', 'fixture-project');
+  await request(storyPath + '/model', 'PUT', { model: 'fixture-override' });
+  await run('brainstorm', 'resume', 'fixture-override');
+  await request(projectPath + '/model', 'PUT', { model: null });
+  await request(storyPath + '/model', 'PUT', { model: null });
+  await run('brainstorm', 'resume', 'fixture-default');
+});
+
 test('context links are unique, same-project, shared, and leave story workflow independent', async t => {
   const { request, project, item } = await setup(t);
   const firstDraft = await item('first');
