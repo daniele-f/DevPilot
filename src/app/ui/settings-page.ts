@@ -4,7 +4,7 @@ import { ConnectionsPanel } from './connections-panel';
 import { ProjectToolPermissions } from './project-tool-permissions';
 import { ProjectTextSettings } from './project-text-settings';
 import { CodexModelPicker } from './codex-model-picker';
-import { SettingsPreferences } from '../core/settings-preferences';
+import { codexStatOptions, SettingsPreferences } from '../core/settings-preferences';
 import { FormsModule } from '@angular/forms';
 import { MarkdownLabel } from './card-references';
 
@@ -34,11 +34,15 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
           (change)="themeChanged.emit('dark')" /> Dark</label>
       </fieldset>
       @if (local()) {
-        <fieldset>
-          <legend>Profile menu</legend>
-          <label><input #codexStats type="checkbox" [checked]="preferences.showCodexStats()"
-            (change)="preferences.setShowCodexStats(codexStats.checked)" /> Show Codex stats</label>
-        </fieldset>
+        <section class="settings-subsection" aria-labelledby="appearance-codex-stats-title">
+          <h3 id="appearance-codex-stats-title">Codex stats</h3>
+          <fieldset aria-label="Show in profile menu">
+            @for (stat of codexStatOptions; track stat.key) {
+              <label><input #visible type="checkbox" [checked]="preferences.codexStatsVisibility()[stat.key]"
+                (change)="preferences.setCodexStatVisible(stat.key, visible.checked)" /> {{ stat.label }}</label>
+            }
+          </fieldset>
+        </section>
       }
     </section>
     <section #ai id="settings-ai" class="settings-section" aria-labelledby="ai-title">
@@ -119,6 +123,7 @@ export class SettingsPage {
   }
 
   readonly preferences = inject(SettingsPreferences);
+  protected readonly codexStatOptions = codexStatOptions;
 
   rememberInitialization(event: Event): void {
     this.preferences.setInitializationExpanded((event.target as HTMLDetailsElement).open);

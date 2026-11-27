@@ -211,8 +211,9 @@ export class App {
     } finally { this.attentionOpening.set(false); }
   }
   readonly auth = inject(AUTH);
-  private readonly settingsPreferences = inject(SettingsPreferences);
-  protected readonly showProfileCodexStats = computed(() => this.auth.local && this.settingsPreferences.showCodexStats());
+  protected readonly profileCodexStatsVisibility = inject(SettingsPreferences).codexStatsVisibility;
+  protected readonly showProfileCodexStats = computed(() =>
+    this.auth.local && Object.values(this.profileCodexStatsVisibility()).some(Boolean));
   private readonly repo = inject(REPOSITORY);
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
   readonly signInPhase = signal<LoadingPhase>('idle');
