@@ -21,7 +21,7 @@
               <h4><dp-card-text [text]="run.item.title" /></h4>
               <div class="story-status"><span class="activity-state"><dp-icon [name]="icon(group.key)" />{{label(run, group.key)}}</span><span>{{status(run)}}</span></div>
               <div class="activity-actions">
-                <button type="button" class="story-open" (click)="openStory.emit(run)" [disabled]="busy()">Open story <dp-icon name="arrow" /></button>
+<button type="button" class="story-open" (click)="openStory.emit(run)" [disabled]="busy()" title="Unavailable while the activity is updating">Open story <dp-icon name="arrow" /></button>
                 <div class="story-extra-actions">
                   @if (group.key === 'preview' && run.preview?.url) { <a class="preview-action" [href]="run.preview?.url" target="_blank" rel="noopener noreferrer" aria-label="Open preview">Open preview <dp-icon name="expand" /></a> }
                   @if (group.key === 'review') { <button type="button" class="approve-action" (click)="approve.emit(run)" [disabled]="!!approving() || !canApprove()(run)" [title]="reviewHint(run)"><dp-icon name="check" />{{approving() === run.item.id ? 'Approving…' : 'Approve'}}</button> }
@@ -64,7 +64,7 @@
           @if (!run.pending.length && !run.summary) { <p class="detail-muted">No additional Codex message yet.</p> }
         } @else if (!loading()) { <dp-note-content class="detail-message" [body]="entry.item.description || 'Open this story to see its discussion and next steps.'" /> }
       </div>
-      <footer><button type="button" class="story-open" [disabled]="busy()" (click)="openStory.emit(entry)">Open story <dp-icon name="arrow" /></button><span class="detail-muted">Full context and actions</span></footer>
+<footer><button type="button" class="story-open" [disabled]="busy()" (click)="openStory.emit(entry)" title="Unavailable while the activity is updating">Open story <dp-icon name="arrow" /></button><span class="detail-muted">Full context and actions</span></footer>
     </aside>
   }
 </div>

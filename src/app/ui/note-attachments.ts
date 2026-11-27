@@ -24,7 +24,7 @@ export interface ImagePreview {
               <div class="image-preview">
                 <img [src]="image.url" [alt]="image.upload.name" />
                 <button type="button" class="remove-image" [disabled]="disabled() || reading()"
-                  [attr.aria-label]="'Remove ' + image.upload.name" title="Remove image" (click)="remove(image)">
+                  [attr.aria-label]="'Remove ' + image.upload.name" [title]="disabled() || reading() ? 'Unavailable while attachments are being processed' : 'Remove image'" (click)="remove(image)">
                   <dp-icon name="close" />
                 </button>
               </div>

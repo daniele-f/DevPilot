@@ -23,13 +23,13 @@ const imagePattern = () => /!\[([^\]\r\n]*)\]\((\/api\/note-images\/[a-f0-9]{8}-
       @if (draftError()) { <p class="error" role="status">{{ draftError() }}</p> }
       @if (pendingRestore()) {
         <p class="muted">A saved image draft differs from the current field. Restore it or discard it before continuing.</p>
-        <button type="button" class="text-button" [disabled]="disabled()" (click)="restoreSavedDraft()">Restore draft</button>
-        <button type="button" class="text-button" [disabled]="disabled()" (click)="discardSavedDraft()">Discard draft</button>
+        <button type="button" class="text-button" [disabled]="disabled()" (click)="restoreSavedDraft()" title="Unavailable while image editing is disabled">Restore draft</button>
+        <button type="button" class="text-button" [disabled]="disabled()" (click)="discardSavedDraft()" title="Unavailable while image editing is disabled">Discard draft</button>
       }
       @if (uploading()) { <p class="muted" role="status">Uploading images…</p> }
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
-        @if (hasPending()) { <button type="button" class="text-button" [disabled]="disabled() || uploading() || reading()" (click)="upload()">Retry image upload</button> }
+        @if (hasPending()) { <button type="button" class="text-button" [disabled]="disabled() || uploading() || reading()" title="Unavailable while image editing or another upload is in progress" (click)="upload()">Retry image upload</button> }
       }
     }
   `,

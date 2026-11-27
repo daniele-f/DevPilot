@@ -33,10 +33,10 @@ import { RichMarkdownEditor } from './rich-markdown-editor';
         <p class="muted">Acceptance criteria carry over unchecked. Ignored files, such as dependencies and local settings, are excluded. Your source story stays unchanged.</p>
         @if (error()) {
           <dp-error-notice [error]="error()" />
-          <button type="button" class="secondary" [disabled]="busy() || loading()" (click)="loadOptions()">Reload starting-code options</button>
+          <button type="button" class="secondary" [disabled]="busy() || loading()" title="Unavailable while starting-code options are loading" (click)="loadOptions()">Reload starting-code options</button>
         }
-        <footer><button type="button" class="secondary" [disabled]="busy()" (click)="dialog.close()">Cancel</button>
-          <button type="submit" class="primary" [disabled]="busy() || loading() || !options()">{{busy() ? 'Forking…' : 'Create fork'}}</button></footer>
+        <footer><button type="button" class="secondary" [disabled]="busy()" title="Unavailable while the fork is being created" (click)="dialog.close()">Cancel</button>
+          <button type="submit" class="primary" [disabled]="busy() || loading() || !options()" title="Load starting-code options before creating the fork">{{busy() ? 'Forking…' : 'Create fork'}}</button></footer>
       </form>
     </dialog>`,
   styles: `

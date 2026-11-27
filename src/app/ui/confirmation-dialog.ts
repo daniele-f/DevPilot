@@ -18,7 +18,7 @@ import { ConfirmationOptions } from './confirmation-options';
         <p id="discard-dialog-message">{{ message() }}</p>
         <footer [dpConfirmationOptions]="true">
           <button type="button" class="secondary" cdkFocusInitial (click)="cancelled.emit(returnFocus)">{{ cancelLabel() }}</button>
-          <button type="button" class="danger" [disabled]="busy()" (click)="discarded.emit()">{{ confirmLabel() }}</button>
+          <button type="button" class="danger" [disabled]="busy()" [title]="busy() ? 'Unavailable while the request is being processed' : null" (click)="discarded.emit()">{{ confirmLabel() }}</button>
         </footer>
       </section>
     </div>

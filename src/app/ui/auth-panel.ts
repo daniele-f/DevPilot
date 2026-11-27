@@ -118,7 +118,7 @@ import { Icon } from "./icon";
           @if (notice()) {
             <p class="notice" role="status">{{ notice() }}</p>
           }
-          <button class="primary auth-submit" [disabled]="busy()">
+          <button class="primary auth-submit" [disabled]="busy()" title="Unavailable while the account request is processing">
             {{
               busy()
                 ? "Please wait…"
