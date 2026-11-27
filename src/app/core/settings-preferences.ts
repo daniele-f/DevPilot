@@ -2,6 +2,7 @@ import { Injectable, signal } from '@angular/core';
 
 const INITIALIZATION_STORAGE_KEY = 'devpilot-initialization-expanded';
 const CODEX_STATS_STORAGE_KEY = 'devpilot-show-codex-stats';
+const CODEX_STATS_BUTTON_STORAGE_KEY = 'devpilot-separate-codex-stats-button';
 
 export const codexStatOptions = [
   { key: 'limits', label: 'Limits' },
@@ -28,6 +29,8 @@ export class SettingsPreferences {
   readonly initializationExpanded = this.expanded.asReadonly();
   private readonly codexStatsVisible = signal(defaultCodexStatsVisibility);
   readonly codexStatsVisibility = this.codexStatsVisible.asReadonly();
+  private readonly separateStatsButton = signal(false);
+  readonly separateCodexStatsButton = this.separateStatsButton.asReadonly();
 
   constructor() {
     try {
@@ -43,6 +46,7 @@ export class SettingsPreferences {
         cpu: readCodexStatVisibility('cpu') ?? legacyVisible,
         memory: readCodexStatVisibility('memory') ?? legacyVisible,
       });
+      this.separateStatsButton.set(localStorage.getItem(CODEX_STATS_BUTTON_STORAGE_KEY) === 'true');
     } catch { /* Keep the default for any preference that could not be read. */ }
   }
 
@@ -57,6 +61,12 @@ export class SettingsPreferences {
     if (this.codexStatsVisible()[stat] === visible) return;
     this.codexStatsVisible.update(current => ({ ...current, [stat]: visible }));
     try { localStorage.setItem(`${CODEX_STATS_STORAGE_KEY}-${stat}`, String(visible)); }
+    catch { /* The in-memory choice still survives navigation without storage. */ }
+  }
+
+  setSeparateCodexStatsButton(value: boolean): void {
+    this.separateStatsButton.set(value);
+    try { localStorage.setItem(CODEX_STATS_BUTTON_STORAGE_KEY, String(value)); }
     catch { /* The in-memory choice still survives navigation without storage. */ }
   }
 }

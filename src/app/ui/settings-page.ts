@@ -36,11 +36,15 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
       @if (local()) {
         <section class="settings-subsection" aria-labelledby="appearance-codex-stats-title">
           <h3 id="appearance-codex-stats-title">Codex stats</h3>
-          <fieldset aria-label="Show in profile menu">
+          <fieldset aria-label="Stats to show">
             @for (stat of codexStatOptions; track stat.key) {
               <label><input #visible type="checkbox" [checked]="preferences.codexStatsVisibility()[stat.key]"
                 (change)="preferences.setCodexStatVisible(stat.key, visible.checked)" /> {{ stat.label }}</label>
             }
+          </fieldset>
+          <fieldset aria-label="Stats placement">
+            <label><input #separateStats type="checkbox" [checked]="preferences.separateCodexStatsButton()"
+              (change)="preferences.setSeparateCodexStatsButton(separateStats.checked)" /> Separate stats button</label>
           </fieldset>
         </section>
       }

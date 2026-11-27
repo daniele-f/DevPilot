@@ -533,7 +533,8 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .show-settings .sidebar-settings { visibility: visible; pointer-events: auto; transition-delay: 0ms; }
   .show-settings .sidebar-settings h1 { transform: translateY(0); opacity: 1; transition: transform 500ms cubic-bezier(.22,.7,.2,1), opacity 100ms; }
   .show-settings .sidebar-settings nav, .show-settings .settings-back { opacity: 1; transform: translateY(0); transition-delay: 350ms; }
-  .account-menu-anchor { position: relative; margin-top: auto; margin-bottom: 8px; z-index: 2; background: var(--panel); }
+  .account-controls { display: grid; gap: 6px; margin-top: auto; margin-bottom: 8px; }
+  .account-menu-anchor { position: relative; z-index: 2; background: var(--panel); }
   .account.account-trigger { padding: 8px 4px 8px 12px; margin-top: 0; }
   .account-trigger { width: 100%; text-align: left; border-radius: 8px; }
   .account-trigger:hover, .account-trigger[aria-expanded="true"] { background: var(--hover); }

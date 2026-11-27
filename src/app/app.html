@@ -111,10 +111,15 @@
         <button type="button" [class.selected]="settingsSection() === 'tool-permissions'" [attr.aria-current]="settingsSection() === 'tool-permissions' ? 'location' : null" aria-controls="settings-tool-permissions" (click)="scrollSettings('tool-permissions')">Tool permissions</button>
       </nav>
     </section>
-    <div class="account-menu-anchor">
+    <div class="account-controls">
+      @if (showCodexStats() && separateCodexStatsButton()) {
+        <dp-codex-stats [separateButton]="true" [sample]="previewContext() !== null" [visibility]="profileCodexStatsVisibility()" />
+      }
+      <div class="account-menu-anchor">
       @if(accountMenuOpen()) {
-      <div class="account-menu" [class.has-codex-stats]="showProfileCodexStats()">
-        @if (showProfileCodexStats()) {
+      @let showProfileStats = showCodexStats() && !separateCodexStatsButton();
+      <div class="account-menu" [class.has-codex-stats]="showProfileStats">
+        @if (showProfileStats) {
           <dp-codex-stats [sample]="previewContext() !== null" [visibility]="profileCodexStatsVisibility()" />
         }
         <div id="account-menu" role="menu" aria-label="Account" (keydown)="accountMenuKeydown($event)">
@@ -130,6 +135,7 @@
         <span class="account-identity"><strong>{{auth.user()?.email?.split('@')?.[0]}}</strong>@if(auth.user()?.email?.includes('@')){<small>{{auth.user()?.email}}</small>}</span>
         <span class="account-chevrons"><dp-icon name="chevron-up" /><dp-icon name="chevron-down" /></span>
       </button>
+      </div>
     </div>
   </aside>
   <main #previewWorkspace class="workspace" [class.settings-workspace]="settingsOpen()">

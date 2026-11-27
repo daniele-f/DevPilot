@@ -1,4 +1,5 @@
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { type ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { CODEX_RUNS, type CodexHostStats, type CodexUsage } from '../core/codex-runs';
 import { defaultCodexStatsVisibility, type CodexStatsVisibility } from '../core/settings-preferences';
@@ -13,8 +14,36 @@ const sampleHostStats: CodexHostStats = { percent: 2.4, memoryBytes: 1_200_000_0
 
 @Component({
   selector: 'dp-codex-stats',
-  imports: [DatePipe, DecimalPipe, NgTemplateOutlet],
+  imports: [DatePipe, DecimalPipe, NgTemplateOutlet, OverlayModule],
   template: `
+    @if (separateButton()) {
+      <button #trigger type="button" class="stats-trigger" cdkOverlayOrigin #origin="cdkOverlayOrigin"
+        [attr.aria-label]="buttonLabel()" [attr.aria-expanded]="detailsOpen()"
+        [attr.aria-controls]="detailsOpen() ? panelId() : null"
+        (click)="detailsOpen.set(!detailsOpen())" (keydown)="dismissOnEscape($event, trigger)">
+        @if (visibility().limits) {
+          @let limits = usage();
+          @if (limits?.fiveHour || limits?.weekly) {
+            @if (limits?.fiveHour; as fiveHour) { <span>5h {{ fiveHour.remainingPercent }}%</span> }
+            @if (limits?.weekly; as weekly) { <span>Week {{ weekly.remainingPercent }}%</span> }
+          } @else {
+            <span>Limits {{ limits === undefined ? '…' : '—' }}</span>
+          }
+        } @else { <span>Stats</span> }
+      </button>
+      <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin"
+        [cdkConnectedOverlayOpen]="detailsOpen()" [cdkConnectedOverlayPositions]="positions"
+        [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="12"
+        [cdkConnectedOverlayDisableClose]="true" (overlayOutsideClick)="detailsOpen.set(false)"
+        (overlayKeydown)="dismissOnEscape($event, trigger)" (detach)="detailsOpen.set(false)">
+        <div class="stats-panel" [id]="panelId()">
+          <ng-container [ngTemplateOutlet]="readings" />
+        </div>
+      </ng-template>
+    } @else {
+      <ng-container [ngTemplateOutlet]="readings" />
+    }
+    <ng-template #readings>
     <section [attr.aria-label]="sample() ? 'Codex statistics, sample readings' : 'Codex statistics'">
       <dl>
         @let visible = visibility();
@@ -62,6 +91,7 @@ const sampleHostStats: CodexHostStats = { percent: 2.4, memoryBytes: 1_200_000_0
         }
       </dl>
     </section>
+    </ng-template>
     <ng-template #usageReading let-window let-label="label">
       <div class="usage-reading">
         <dt>{{ label }}</dt>
@@ -89,6 +119,20 @@ const sampleHostStats: CodexHostStats = { percent: 2.4, memoryBytes: 1_200_000_0
   `,
   styles: `
     :host { display: block; flex: none; }
+    .stats-trigger {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px;
+      width: 100%; min-height: 34px; padding: 5px 2px; border: 1px solid var(--border);
+      border-radius: 8px; background: var(--panel); color: var(--text);
+      font-size: 11px; font-variant-numeric: tabular-nums;
+    }
+    .stats-trigger span { white-space: nowrap; }
+    .stats-trigger:hover, .stats-trigger[aria-expanded="true"] { background: var(--hover); }
+    .stats-panel {
+      box-sizing: border-box; width: min(16rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+      overflow: auto; overscroll-behavior: contain; padding: 6px;
+      border: 1px solid var(--border); border-radius: 12px;
+      background: var(--panel); color: var(--text); box-shadow: var(--shadow-compact);
+    }
     section { padding-inline: 12px; }
     dl { margin: 0; }
     .usage-reading, .stat-reading { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 10px 0; }
@@ -104,12 +148,40 @@ const sampleHostStats: CodexHostStats = { percent: 2.4, memoryBytes: 1_200_000_0
 export class CodexStats {
   private readonly client = inject(CODEX_RUNS, { optional: true });
   readonly sample = input(false);
+  readonly separateButton = input(false);
+  readonly panelId = input('codex-stats-panel');
   readonly visibility = input<CodexStatsVisibility>(defaultCodexStatsVisibility);
+  protected readonly detailsOpen = signal(false);
+  protected readonly positions: ConnectedPosition[] = [
+    { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -6 },
+    { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 6 },
+  ];
   private readonly now = signal(Date.now());
   private readonly liveUsage = signal<CodexUsage | null | undefined>(undefined);
   private readonly liveHostStats = signal<CodexHostStats | null | undefined>(undefined);
   private readonly showUsage = computed(() => this.visibility().limits);
   private readonly showHostStats = computed(() => this.visibility().cpu || this.visibility().memory);
+  private readonly showDetails = computed(() => !this.separateButton() || this.detailsOpen());
+
+  protected readonly buttonLabel = computed(() => {
+    const label = this.sample() ? 'Codex stats, sample readings' : 'Codex stats';
+    if (!this.showUsage()) return label;
+    const limits = this.usage();
+    if (limits === undefined) return `${label}, limits loading`;
+    const readings = [label];
+    if (limits?.fiveHour) readings.push(`5-hour limit ${limits.fiveHour.remainingPercent}% left`);
+    if (limits?.weekly) readings.push(`weekly limit ${limits.weekly.remainingPercent}% left`);
+    if (readings.length === 1) readings.push('limits unavailable');
+    return readings.join(', ');
+  });
+
+  protected dismissOnEscape(event: KeyboardEvent, trigger: HTMLButtonElement): void {
+    if (event.key !== 'Escape' || !this.detailsOpen()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.detailsOpen.set(false);
+    trigger.focus();
+  }
 
   protected usage() { return this.sample() ? sampleUsage : this.liveUsage(); }
   protected hostStats() { return this.sample() ? sampleHostStats : this.liveHostStats(); }
@@ -131,7 +203,7 @@ export class CodexStats {
 
   constructor() {
     effect(onCleanup => {
-      if (!this.showUsage()) return;
+      if (!this.showUsage() || !this.showDetails()) return;
       const update = () => this.now.set(Date.now());
       update();
       const timer = setInterval(update, 1000);
@@ -146,7 +218,7 @@ export class CodexStats {
       onCleanup(() => { controller.abort(); stop(); });
     });
     effect(onCleanup => {
-      if (this.sample() || !this.showHostStats()) return;
+      if (this.sample() || !this.showHostStats() || !this.showDetails()) return;
       this.liveHostStats.set(undefined);
       const controller = new AbortController();
       const stop = this.poll<CodexHostStats>(controller.signal, 3000, async () =>
