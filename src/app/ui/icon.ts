@@ -29,6 +29,7 @@ const paths: Record<string, string> = {
   sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5",
   moon: "M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13z",
   menu: "M4 6h16M4 12h16M4 18h16",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
   "sidebar-collapse": "M3 4h18v16H3zM9 4v16m7-11-3 3 3 3",
   "sidebar-expand": "M3 4h18v16H3zM9 4v16m4-11 3 3-3 3",
   folder: "M3 5h6l2 2h10v13H3z",

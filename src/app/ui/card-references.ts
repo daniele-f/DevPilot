@@ -214,7 +214,7 @@ export class CardReferences {
     const nodes: Text[] = [];
     while (walker.nextNode()) nodes.push(walker.currentNode as Text);
     for (const node of nodes) {
-      if (node.parentElement?.closest('a, code, pre, script, style')) continue;
+      if (node.parentElement?.closest('a, code, pre, script, style, .note-reply-quote')) continue;
       const parts = referenceParts(node.data, this.numbers());
       if (!parts.some(part => part.number)) continue;
       const fragment = this.document.createDocumentFragment();

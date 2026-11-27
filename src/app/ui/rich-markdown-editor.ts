@@ -39,6 +39,17 @@ export class RichMarkdownEditor {
   private textDropCaret?: HTMLDivElement;
   private readonly editorId = `formatted-markdown-${++nextEditorId}`;
 
+  focusEnd(): void {
+    if (this.disposed || !this.source.isConnected || this.source.disabled) return;
+    this.sync();
+    if (this.richMode() && this.editor) {
+      this.editor.commands.focus('end');
+    } else {
+      this.source.focus();
+      this.source.setSelectionRange(this.source.value.length, this.source.value.length);
+    }
+  }
+
   constructor() {
     afterEveryRender(() => this.sync());
     const document = this.source.ownerDocument;
