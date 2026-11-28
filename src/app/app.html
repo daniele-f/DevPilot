@@ -233,15 +233,6 @@
           [disabled]="!lastStory() || reopening() || store.busy() || store.loading()">Reopen last story</button>
         <div dpStoryViewSwitcher [view]="archived() ? 'archive' : view()" (viewSelected)="selectStoryView($event)"></div>
         <label dpStorySearch [query]="search()" (queryChange)="search.set($event)"></label>
-        <button
-          class="icon-button"
-          aria-label="Refresh stories"
-          title="Refresh stories changed by AI"
-          (click)="store.refreshItems()"
-          [disabled]="store.busy() || store.loading()"
-        >
-          <dp-icon name="refresh" />
-        </button>
       </div>
       @if(store.loading()){
       <div class="stories-loading" aria-busy="true">

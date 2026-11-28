@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** Add an accessible clear button to the shared live story search.
+**Goal:** Refine the shared live story search with an accessible inside-field clear button, a wider field, and no adjacent refresh button.
 
-**Architecture:** Keep query state and filtering in the existing board. Add only the conditional clear action to `StorySearch`, reusing the shared icon and styles.
+**Architecture:** Keep query state and filtering in the existing board. Let `StorySearch` own the wider bordered field and conditional clear action, while removing the separate refresh control from the board toolbar.
 
 **Tech Stack:** Angular standalone components, TypeScript, shared CSS.
 
@@ -22,17 +22,20 @@
 - Non-empty query: clear button is rendered with an accessible name.
 - Clear activation: emits an empty query and restores unfiltered results through the existing binding.
 - Keyboard use: native button semantics keep the action focusable and activatable.
+- Desktop layout: the field is wider, bordered, and contains the X; no separate refresh button remains beside it.
 
-### Task 1: Add the shared search clear control
+### Task 1: Refine the shared search toolbar
 
 **Files:**
 - Modify: `src/app/ui/board-controls.ts`
+- Modify: `src/app/app.html`
 - Modify: `src/styles.css`
 
 **Interfaces:**
 - Consumes: `StorySearch.query()` and existing `queryChange` output.
 - Produces: a conditional button labeled “Clear search” that emits `''`.
 
-- [ ] Add the conditional native button after the input, using the existing close icon and `(click)="queryChange.emit('')"`.
-- [ ] Add shared styles for the clear button so it matches the compact search control and remains usable on mobile.
+- [ ] Keep the conditional native button after the input, using the existing close icon and `(click)="queryChange.emit('')"`.
+- [ ] Make the shared search host a wider bordered field, keep the input flexible, and retain responsive full-width mobile behavior so the X is inside the field.
+- [ ] Remove the separate refresh button from the workspace toolbar.
 - [ ] Run the production build and static verification.
