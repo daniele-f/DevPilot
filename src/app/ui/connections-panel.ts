@@ -96,7 +96,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
               [value]="serverUrl()"
               spellcheck="false"
             />
-            <button class="primary" type="button" (click)="copyUrl()" [disabled]="!serverUrl()" cdkFocusInitial>
+<button class="primary" type="button" (click)="copyUrl()" [disabled]="!serverUrl()" title="The server URL is not available yet" cdkFocusInitial>
               <dp-icon name="check" />{{
                 copied() ? "Copied" : "Copy server URL"
               }}

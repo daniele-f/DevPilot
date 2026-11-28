@@ -38,7 +38,7 @@ import { CodexMessageField } from './codex-message-field';
             <div class="codex-actions">
               <button type="button" class="primary" (click)="decideRewrite('approve')"
                 [disabled]="working() || blocked() || proposal.stale || !!item().archived_at || item().status === 'done'">Approve</button>
-              <button type="button" class="secondary" (click)="decideRewrite('reject')" [disabled]="working()">Reject</button>
+              <button type="button" class="secondary" (click)="decideRewrite('reject')" [disabled]="working()" title="Unavailable while Codex is working">Reject</button>
             </div>
           </section>
         }
@@ -79,8 +79,8 @@ import { CodexMessageField } from './codex-message-field';
             </div>
             @if (!discussion.closed_at && discussion.id === run()?.brainstorm_thread_id && !run()?.brainstorm_finished && item().status === 'brainstorm' && !item().archived_at) {
               <div class="codex-actions">
-                <button type="button" class="secondary" (click)="stopBrainstorm()" [disabled]="working()">Stop brainstorming</button>
-                <button type="button" class="secondary" (click)="start('', undefined, 'finish_brainstorm')" [disabled]="!canStart()">Finish brainstorming</button>
+                <button type="button" class="secondary" (click)="stopBrainstorm()" [disabled]="working()" title="Unavailable while Codex is working">Stop brainstorming</button>
+                <button type="button" class="secondary" (click)="start('', undefined, 'finish_brainstorm')" [disabled]="!canStart()" title="Configure Codex and finish any blocked edits first">Finish brainstorming</button>
               </div>
             }
           </section>
@@ -89,7 +89,7 @@ import { CodexMessageField } from './codex-message-field';
           <div class="codex-actions">
             <button type="button" class="text-button" (click)="openThread(run()!.brainstorm_thread_id!, true)">Open brainstorm thread ›</button>
             @if (item().status === 'brainstorm' && !item().archived_at) {
-              <button type="button" class="secondary" (click)="stopBrainstorm()" [disabled]="working()">Stop brainstorming</button>
+              <button type="button" class="secondary" (click)="stopBrainstorm()" [disabled]="working()" title="Unavailable while Codex is working">Stop brainstorming</button>
             }
           </div>
         }
@@ -115,15 +115,15 @@ import { CodexMessageField } from './codex-message-field';
             @if (workspace.status !== 'merged') {
             <div class="codex-actions">
               @if (previewStarting()) {
-                <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
+                <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()" title="Unavailable while Codex is working">Stop preview</button>
               } @else if (run()?.preview?.status === 'running') {
                 <a class="text-button" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
-                <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
+                <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()" title="Unavailable while Codex is working">Stop preview</button>
               } @else if (run()?.preview?.status === 'stopping') {
                 <span role="status">Stopping preview…</span>
-                <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
+                <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()" title="Unavailable while Codex is working">Stop preview</button>
               } @else {
-                <button type="button" class="secondary" (click)="workspaceAction('start-preview')" [disabled]="working()">Start preview</button>
+                <button type="button" class="secondary" (click)="workspaceAction('start-preview')" [disabled]="working()" title="Unavailable while Codex is working">Start preview</button>
               }
             </div>
             @if (run()?.preview?.url) { <p class="muted">{{run()?.preview?.url}}</p> }
@@ -133,22 +133,22 @@ import { CodexMessageField } from './codex-message-field';
               <p role="status">Approved changes merged into {{workspace.target_branch}}. Final acceptance remains yours.</p>
             } @else if (workspace.merge_mode === 'manual') {
               <p>Branch retained for manual merging into {{workspace.target_branch}}.</p>
-              <button type="button" class="secondary" (click)="workspaceAction('managed')" [disabled]="working() || active()">Use DevPilot-managed merge</button>
+              <button type="button" class="secondary" (click)="workspaceAction('managed')" [disabled]="working() || active()" title="Unavailable while Codex is working or the preview is active">Use DevPilot-managed merge</button>
             } @else {
               <p>Prepare the result, test it in this card’s preview, then approve its merge into {{workspace.target_branch}}.</p>
               <div class="codex-actions">
-                <button type="button" class="secondary" (click)="workspaceAction('prepare')" [disabled]="working() || active() || blocked()">Prepare for testing</button>
+                <button type="button" class="secondary" (click)="workspaceAction('prepare')" [disabled]="working() || active() || blocked()" title="Unavailable while Codex is working, the preview is active, or edits are blocked">Prepare for testing</button>
                 @if (workspace.conflicted) {
-                  <button type="button" class="secondary" (click)="start('', 'implementation', 'resolve_conflicts')" [disabled]="!canStart()">Resolve conflicts with Codex</button>
+                  <button type="button" class="secondary" (click)="start('', 'implementation', 'resolve_conflicts')" [disabled]="!canStart()" title="Configure Codex and finish any blocked edits first">Resolve conflicts with Codex</button>
                 }
-                <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()">Leave branch for manual merge</button>
+                <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()" title="Unavailable while Codex is working or the preview is active">Leave branch for manual merge</button>
               </div>
               @if (workspace.conflicted) {
                 <p>Codex will back up unfinished work, resolve compatible changes and run checks before preparing again. You will need to retest the result.</p>
               }
               @if (workspace.status === 'prepared') {
                 <p>Preparation starts this card’s preview automatically. Once it is ready, open it and test this version before approving. Source or target changes require preparation and testing again.</p>
-                <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()">I tested this version, approve merge</button>
+                <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()" title="Unavailable while Codex is working, the preview is active, or edits are blocked">I tested this version, approve merge</button>
               }
             }
           </section>
@@ -229,11 +229,11 @@ import { CodexMessageField } from './codex-message-field';
                 <details><summary>{{change.path}}</summary><pre>{{change.diff}}</pre></details>
               }
               <div class="codex-actions">
-                <button type="button" class="primary" (click)="respond(request, 'accept')" [disabled]="working()">Approve once</button>
+                <button type="button" class="primary" (click)="respond(request, 'accept')" [disabled]="working()" title="Unavailable while Codex is working">Approve once</button>
                 @if (request.canRemember) {
-                  <button type="button" class="secondary" (click)="respond(request, 'acceptRemembered')" [disabled]="working()">Always approve this command</button>
+                  <button type="button" class="secondary" (click)="respond(request, 'acceptRemembered')" [disabled]="working()" title="Unavailable while Codex is working">Always approve this command</button>
                 }
-                <button type="button" class="secondary" (click)="respond(request, 'decline')" [disabled]="working()">Decline</button>
+                <button type="button" class="secondary" (click)="respond(request, 'decline')" [disabled]="working()" title="Unavailable while Codex is working">Decline</button>
               </div>
               @if (request.canRemember) {
                 <p class="muted">Always approve remembers the exact command for this folder and project across runs and restarts.</p>
@@ -247,15 +247,15 @@ import { CodexMessageField } from './codex-message-field';
                   [text]="answer(request, question.id)" (textChange)="setAnswer(request, question.id, $event)"
                   [disabled]="working()" (confirm)="!working() && canAnswer(request) && respond(request)" />
                 @for (option of question.options || []; track option.label) {
-                  <button type="button" class="text-button" [title]="option.description | markdownLabel" (click)="setAnswer(request, question.id, option.label)" [disabled]="working()"><dp-card-text [text]="option.label" [links]="false" /></button>
+                  <button type="button" class="text-button" [title]="working() ? 'Unavailable while Codex is working' : (option.description | markdownLabel)" (click)="setAnswer(request, question.id, option.label)" [disabled]="working()"><dp-card-text [text]="option.label" [links]="false" /></button>
                 }
               }
-              <button type="button" class="primary" (click)="respond(request)" [disabled]="working() || !canAnswer(request)">Send reply</button>
+              <button type="button" class="primary" (click)="respond(request)" [disabled]="working() || !canAnswer(request)" title="Finish the required answer before sending">Send reply</button>
             }
           </section>
         }
         @if (active()) {
-          <button type="button" class="secondary" (click)="stop()" [disabled]="working()">Stop Codex work</button>
+          <button type="button" class="secondary" (click)="stop()" [disabled]="working()" title="Unavailable while Codex is finishing the current request">Stop Codex work</button>
         } @else if (!composer() && (run()?.status !== 'needs_input' || run()?.brainstorm_finished)) {
           @if (run() && run()?.status !== 'needs_input') {
             <label for="codex-general-followup">Follow-up for Codex <span class="muted">optional</span></label>
@@ -270,13 +270,13 @@ import { CodexMessageField } from './codex-message-field';
           @if (blocked()) { <p class="muted">Save your story edits and post any unfinished note before starting Codex.</p> }
           <div class="story-work-actions">
           @if (brainstorming()) {
-            <button type="button" class="secondary" (click)="start(undefined, 'implementation')" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at">Start working on this</button>
+          <button type="button" class="secondary" (click)="start(undefined, 'implementation')" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at" title="Load and configure Codex, then finish blocked edits before starting">Start working on this</button>
           }
-          <button type="button" class="primary" (click)="start()" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at || item().status === 'done'">{{working() ? 'Starting…' : brainstorming() ? 'Brainstorm' : run() ? 'Continue work on this story' : 'Work on this story'}}</button>
+          <button type="button" class="primary" (click)="start()" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at || item().status === 'done'" title="Load and configure Codex, then finish blocked edits before starting">{{working() ? 'Starting…' : brainstorming() ? 'Brainstorm' : run() ? 'Continue work on this story' : 'Work on this story'}}</button>
           </div>
         }
         @if (!composer() && item().status === 'testing') {
-          <button type="button" class="secondary" (click)="start(undefined, 'brainstorm')" [disabled]="!canStart()">Brainstorm</button>
+            <button type="button" class="secondary" (click)="start(undefined, 'brainstorm')" [disabled]="!canStart()" title="Configure Codex and finish any blocked edits first">Brainstorm</button>
         }
       </section>
     }

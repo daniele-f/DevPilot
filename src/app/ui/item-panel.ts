@@ -264,7 +264,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           @if (item()) {
             @if (draft.description !== item()?.description) {
               <div class="editor-actions description-actions">
-                <button type="button" class="primary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving() || fieldImagesPending()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+<button type="button" class="primary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving() || fieldImagesPending()" title="Unavailable while the story is busy, saving, or images are pending">{{ saving() ? 'Saving…' : 'Save' }}</button>
               </div>
             }
           }
@@ -301,19 +301,19 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                   }
                 </div>
                 @if (editingCriteria()) {
-                <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="rewriteBlocked() || criteriaUploading()"><dp-icon name="close" /></button>
+<button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="rewriteBlocked() || criteriaUploading()" title="Finish the current rewrite or image upload first"><dp-icon name="close" /></button>
                 }
               </div>
             }
             @if (editingCriteria()) {
-              <button type="button" class="text-button add-criterion" (click)="addCriterion()" [disabled]="rewriteBlocked() || (draft.acceptance_criteria?.length || 0)>=50"><dp-icon name="plus" /> Add criterion</button>
+<button type="button" class="text-button add-criterion" (click)="addCriterion()" [disabled]="rewriteBlocked() || (draft.acceptance_criteria?.length || 0)>=50" title="Finish the current rewrite or remove an existing criterion first"><dp-icon name="plus" /> Add criterion</button>
             }
             <div class="editor-actions">
               @if (editingCriteria()) {
-                <button type="button" class="text-button" (click)="cancelCriteriaEditing()" [disabled]="rewriteBlocked()">Cancel</button>
-                <button type="button" class="primary editor-save" (click)="saveCriteria()" [disabled]="rewriteBlocked() || criteriaUploading()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+<button type="button" class="text-button" (click)="cancelCriteriaEditing()" [disabled]="rewriteBlocked()" title="Finish the current rewrite first">Cancel</button>
+<button type="button" class="primary editor-save" (click)="saveCriteria()" [disabled]="rewriteBlocked() || criteriaUploading()" title="Finish the current rewrite or image upload first">{{ saving() ? 'Saving…' : 'Save' }}</button>
               } @else {
-                <button type="button" class="secondary editor-save" (click)="editingCriteria.set(true)" [disabled]="rewriteBlocked()">Edit</button>
+<button type="button" class="secondary editor-save" (click)="editingCriteria.set(true)" [disabled]="rewriteBlocked()" title="Finish the current rewrite first">Edit</button>
               }
             </div>
           </details>
@@ -413,8 +413,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                     </dp-markdown-field>
                     </dp-card-image-field>
                     <div class="editor-actions">
-                      <button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || fieldImagesPending() || !editNoteBody.trim()">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
-                      <button class="text-button" type="button" (click)="cancelNoteEdit()" [disabled]="noteBusy() || !!codexPanel()?.working()">Cancel</button>
+<button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || fieldImagesPending() || !editNoteBody.trim()" title="Finish the note, resolve its removal state, and wait for images to finish">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
+<button class="text-button" type="button" (click)="cancelNoteEdit()" [disabled]="noteBusy() || !!codexPanel()?.working()" title="Unavailable while the note or Codex is busy">Cancel</button>
                     </div>
                   </form>
                   @if (editedNoteRemoved()) {
@@ -435,8 +435,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                   <div class="note-confirmation" role="group" aria-label="Confirm note removal">
                     <span>Remove this note? This cannot be undone.</span>
                     <div class="note-actions" [dpConfirmationOptions]="true">
-                      <button class="secondary" type="button" (click)="removeNote(note)" [disabled]="noteBusy() || busy()">{{ noteBusy() ? 'Removing…' : 'Remove note' }}</button>
-                      <button class="text-button" type="button" (click)="removingNote.set(null)" [disabled]="noteBusy() || !!codexPanel()?.working()">Cancel</button>
+<button class="secondary" type="button" (click)="removeNote(note)" [disabled]="noteBusy() || busy()" title="Unavailable while the note or story is busy">{{ noteBusy() ? 'Removing…' : 'Remove note' }}</button>
+<button class="text-button" type="button" (click)="removingNote.set(null)" [disabled]="noteBusy() || !!codexPanel()?.working()" title="Unavailable while the note or Codex is busy">Cancel</button>
                     </div>
                   </div>
                 }
@@ -468,7 +468,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                 @if (draftQuote(); as quote) {
                   <div class="note-composer-quote">
                     <dp-note-content [body]="quote" [quotePreview]="true" />
-                    <button type="button" class="text-button" [disabled]="replyDisabled()" (click)="removeDraftQuote()">Remove quote</button>
+<button type="button" class="text-button" [disabled]="replyDisabled()" title="The original note is unavailable" (click)="removeDraftQuote()">Remove quote</button>
                   </div>
                 }
               <textarea dpTextareaFit

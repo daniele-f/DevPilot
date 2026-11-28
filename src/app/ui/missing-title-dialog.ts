@@ -69,7 +69,7 @@ import { BrandLoadingStatus } from './brand-loading-status';
             [phase]="working() ? 'pending' : suggestion() ? 'success' : 'idle'" />
           <button type="button" class="secondary" aria-keyshortcuts="Escape" (click)="cancel()">Cancel</button>
           @if (suggestion()) {
-            <button type="button" class="secondary title-only" [attr.aria-disabled]="working()" (click)="useTitle(false)">{{ creating() ? 'Create with title only' : 'Continue with title only' }}</button>
+<button type="button" class="secondary title-only" [attr.aria-disabled]="working()" [title]="working() ? 'Unavailable while the suggestion is being generated' : null" (click)="useTitle(false)">{{ creating() ? 'Create with title only' : 'Continue with title only' }}</button>
           }
           <button type="button" class="primary" cdkFocusInitial (click)="suggestion() ? useTitle() : generate()"
             [attr.aria-disabled]="working() || (suggestion() ? !descriptionSuggestion() : !description().trim() || !client?.rewrite || !projectId())"

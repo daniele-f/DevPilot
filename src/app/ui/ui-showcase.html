@@ -70,7 +70,7 @@
       <div class="example">
         <dt>Disabled</dt>
         <dd>Use when an action is temporarily unavailable, such as saving before a required field is filled in.</dd>
-        <dd class="sample"><button type="button" class="primary" disabled>Save changes</button></dd>
+        <dd class="sample"><button type="button" class="primary" disabled title="Enter the required fields before saving">Save changes</button></dd>
       </div>
     </dl>
     <p class="demo-status" role="status">{{ lastAction() }}</p>
@@ -330,10 +330,10 @@
         <dd class="sample">
           <dp-brand-loader #loadingExample label="Example: Loading project" [showPath]="showLoaderPath()" />
           <div class="loader-demo-actions">
-            <button type="button" class="secondary" [disabled]="loadingExample.finishing()" (click)="loadingExample.togglePlayback()">
+            <button type="button" class="secondary" [disabled]="loadingExample.finishing()" title="Unavailable while the loader is finishing" (click)="loadingExample.togglePlayback()">
               {{ loadingExample.ended() ? 'Restart animation' : loadingExample.paused() ? 'Resume animation' : 'Pause animation' }}
             </button>
-            <button type="button" class="secondary" [disabled]="loadingExample.finishing() || loadingExample.ended()" (click)="loadingExample.endAnimation()">
+            <button type="button" class="secondary" [disabled]="loadingExample.finishing() || loadingExample.ended()" title="Unavailable after the loader has finished" (click)="loadingExample.endAnimation()">
               Stop animation
             </button>
             <label class="loader-path-option">
