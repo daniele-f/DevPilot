@@ -15,6 +15,10 @@ const sampleUsage: CodexUsage = {
 const sampleWeeklyUsage: CodexUsage = { ...sampleUsage, fiveHour: null };
 const sampleHostStats: CodexHostStats = { percent: 2.4, memoryBytes: 1_200_000_000 };
 
+export function collapsedRemainingPercent(value: number): number {
+  return Math.min(99, Math.max(0, Math.floor(value)));
+}
+
 @Component({
   selector: 'dp-codex-stats',
   imports: [DatePipe, DecimalPipe, NgTemplateOutlet, OverlayModule],
@@ -45,8 +49,12 @@ const sampleHostStats: CodexHostStats = { percent: 2.4, memoryBytes: 1_200_000_0
                 </span>
               }
             </span>
-            <span class="stats-ring" aria-hidden="true"
-              [style.--remaining]="ring?.window?.remainingPercent"></span>
+            @if (ring) {
+              <span class="stats-ring-wrap" aria-hidden="true">
+                <span class="stats-ring" [style.--remaining]="ring.window.remainingPercent"></span>
+                <span class="stats-ring-value">{{ collapsedRemainingPercent(ring.window.remainingPercent) }}</span>
+              </span>
+            }
           } @else {
             <span>Limits {{ limits === undefined ? '…' : '—' }}</span>
           }
@@ -164,9 +172,15 @@ const sampleHostStats: CodexHostStats = { percent: 2.4, memoryBytes: 1_200_000_0
       background: conic-gradient(var(--ring-fill) calc(var(--remaining) * 3.6deg), var(--ring-track) 0);
       mask-image: radial-gradient(farthest-side, transparent calc(100% - 2.5px), black calc(100% - 2px));
     }
+    .stats-ring-wrap { position: relative; display: none; width: 26px; height: 26px; }
+    .stats-ring-value {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      font-size: 10px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+    }
     @media (min-width: 761px) {
       .stats-trigger.is-collapsed { padding-inline: 2px; }
       .is-collapsed .stats-summary { display: none; }
+      .is-collapsed .stats-ring-wrap { display: block; }
       .is-collapsed .stats-ring { display: block; }
     }
     @media (forced-colors: active) {
@@ -225,6 +239,10 @@ export class CodexStats {
   private readonly tooltipVisible = signal(false);
   protected readonly tooltipOpen = computed(() => this.tooltipAvailable() && this.tooltipVisible());
   private tooltipShowTimer?: ReturnType<typeof setTimeout>;
+
+  protected collapsedRemainingPercent(value: number): number {
+    return collapsedRemainingPercent(value);
+  }
 
   protected scheduleTooltip(event: PointerEvent): void {
     if (event.pointerType === 'touch' || !this.tooltipAvailable()) return;
