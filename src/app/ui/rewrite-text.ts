@@ -65,7 +65,7 @@ function generationId(): string {
           </div>
           <div class="rewrite-actions">
             @if (suggestion()) {
-              <button type="button" class="secondary" [disabled]="disabled() || stale() || working()" (click)="accept()">Replace text</button>
+<button type="button" class="secondary" [disabled]="disabled() || stale() || working()" [title]="disabled() ? 'Unavailable because rewriting is disabled' : stale() ? 'This rewrite is no longer current' : working() ? 'Unavailable while the rewrite is being generated' : null" (click)="accept()">Replace text</button>
             }
             <button type="button" class="text-button" cdkFocusInitial (click)="cancel()">Cancel</button>
           </div>

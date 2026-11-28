@@ -15,13 +15,13 @@ import { Icon } from './icon';
     <ng-template #menu>
       <div cdkMenu class="note-menu" aria-label="Note actions">
         <button type="button" cdkMenuItem (cdkMenuItemTriggered)="copy.emit()">Copy note text</button>
-        <button type="button" cdkMenuItem [cdkMenuItemDisabled]="replyDisabled()" (cdkMenuItemTriggered)="reply.emit()">Reply with quote</button>
+<button type="button" cdkMenuItem [cdkMenuItemDisabled]="replyDisabled()" [title]="replyDisabled() ? 'The original note is unavailable' : null" (cdkMenuItemTriggered)="reply.emit()">Reply with quote</button>
         @if (hasThread()) {
           <button type="button" cdkMenuItem (cdkMenuItemTriggered)="openThread.emit()">Open brainstorm thread</button>
         }
         @if (showEditActions()) {
-          <button type="button" cdkMenuItem [cdkMenuItemDisabled]="editDisabled()" (cdkMenuItemTriggered)="edit.emit()">Edit note</button>
-          <button type="button" cdkMenuItem [cdkMenuItemDisabled]="editDisabled()" (cdkMenuItemTriggered)="remove.emit()">Remove note</button>
+<button type="button" cdkMenuItem [cdkMenuItemDisabled]="editDisabled()" [title]="editDisabled() ? 'Unavailable while this note is busy or removed' : null" (cdkMenuItemTriggered)="edit.emit()">Edit note</button>
+<button type="button" cdkMenuItem [cdkMenuItemDisabled]="editDisabled()" [title]="editDisabled() ? 'Unavailable while this note is busy or removed' : null" (cdkMenuItemTriggered)="remove.emit()">Remove note</button>
         }
       </div>
     </ng-template>

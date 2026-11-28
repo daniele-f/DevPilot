@@ -52,7 +52,7 @@ import { PreviewPreferences } from '../core/preview-preferences';
               <p>No acceptance criteria on this story yet.</p>
             }
           }
-          @if (saveError()) { <p role="alert">{{saveError()}} <button type="button" (click)="retrySave()" [disabled]="saving()">Retry</button></p> }
+@if (saveError()) { <p role="alert">{{saveError()}} <button type="button" (click)="retrySave()" [disabled]="saving()" title="Unavailable while the checklist is being saved">Retry</button></p> }
         </div>
       </section>
     }
