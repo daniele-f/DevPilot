@@ -267,7 +267,7 @@ export class App {
   }
   readonly mobileNav = signal(false);
   readonly sidebarCollapsed = signal(false);
-  protected readonly sidebarIsCollapsed = computed(() => this.sidebarCollapsed() && !this.settingsOpen() && !this.accountMenuOpen());
+  protected readonly sidebarIsCollapsed = computed(() => this.sidebarCollapsed() && !this.settingsOpen());
   readonly collapsedLanes = signal<Readonly<Record<string, readonly Status[]>>>({});
   readonly boardColumns = computed(() => this.statuses.map(status =>
     this.laneCollapsed(status.id) ? '36px' : 'var(--expanded-lane-width, minmax(200px, 300px))',

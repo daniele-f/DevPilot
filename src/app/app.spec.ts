@@ -1066,6 +1066,18 @@ describe("workspace session lifecycle", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(localStorage.getItem("devpilot-sidebar-collapsed")).toBe("false");
   });
+  it("keeps the sidebar collapsed while opening the account menu", async () => {
+    const { fixture } = await setup();
+    const toggle = fixture.nativeElement.querySelector(".sidebar-toggle") as HTMLButtonElement;
+    toggle.click();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector(".app-shell").classList.contains("sidebar-collapsed")).toBe(true);
+
+    (fixture.nativeElement.querySelector("#account-trigger") as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector(".app-shell").classList.contains("sidebar-collapsed")).toBe(true);
+    expect(fixture.nativeElement.querySelector("#account-menu")).not.toBeNull();
+  });
   it("restores the desktop sidebar preference without opening mobile navigation", async () => {
     localStorage.setItem("devpilot-sidebar-collapsed", "true");
     const { fixture, app } = await setup();
