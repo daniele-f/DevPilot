@@ -23,6 +23,12 @@ const STORAGE_KEY = 'devpilot-browser-notifications';
 const CLAIMS_KEY = 'devpilot-browser-notification-claims';
 const CHANNEL_NAME = 'devpilot-browser-notifications';
 const CLAIM_TTL = 60 * 60 * 1000;
+const notificationTitles: Record<BrowserNotificationKind, string> = {
+  approval: 'Approval needed',
+  question: 'Question from Codex',
+  failure: 'Codex run failed',
+  review: 'Ready for review',
+};
 
 export const defaultBrowserNotificationPreferences: BrowserNotificationPreferences = {
   enabled: false, question: true, approval: true, failure: true, review: true,
@@ -83,6 +89,27 @@ export class BrowserNotifications {
 
   setKindEnabled(kind: BrowserNotificationKind, enabled: boolean): void { this.save({ [kind]: enabled }); }
 
+  sendTest(kind: BrowserNotificationKind, report: (message: string) => void): void {
+    const permission = this.readPermission();
+    this.permission.set(permission);
+    if (permission !== 'granted') {
+      report(this.status());
+      return;
+    }
+    if (!this.preferences().enabled) {
+      report('Enable browser notifications to send a test.');
+      return;
+    }
+    const failed = () => report('The browser could not display the test notification.');
+    try {
+      const notification = this.show(`Test: ${notificationTitles[kind]}`, { body: 'This is a sample from DevPilot.' });
+      notification.onerror = failed;
+      report('Test notification requested.');
+    } catch {
+      failed();
+    }
+  }
+
   onCardOpen(callback: (itemId: string, projectId: string) => void | Promise<void>): () => void {
     this.openCard = callback;
     return () => { if (this.openCard === callback) this.openCard = null; };
@@ -104,7 +131,8 @@ export class BrowserNotifications {
       const key = `${entry.kind}:${entry.itemId}:${entry.version}`;
       const previouslyActive = previous.has(key);
       if (previouslyActive || !this.saved()[entry.kind] || !this.claim(key)) continue;
-      this.show(entry, key);
+      this.show(entry.title, { body: entry.body, tag: key, data: { itemId: entry.itemId, projectId: entry.projectId } },
+        () => this.openCard?.(entry.itemId, entry.projectId));
     }
   }
 
@@ -127,23 +155,24 @@ export class BrowserNotifications {
     } catch { return true; }
   }
 
-  private show(entry: BrowserNotificationEntry, key: string): void {
-    const notification = new Notification(entry.title, { body: entry.body, tag: key, data: { itemId: entry.itemId, projectId: entry.projectId } });
+  private show(title: string, options: NotificationOptions, openCard?: () => void): Notification {
+    const notification = new Notification(title, options);
     notification.onclick = () => {
       window.focus();
-      this.openCard?.(entry.itemId, entry.projectId);
+      openCard?.();
       notification.close();
     };
+    return notification;
   }
 
   static entries(runs: CodexOverview[]): BrowserNotificationEntry[] {
     return runs.flatMap<BrowserNotificationEntry>(run => {
       const item = run.item;
       const base = { itemId: item.id, projectId: item.project_id, version: `${item.updated_at}:${run.status}:${run.approval}` };
-      if (run.approval) return [{ ...base, kind: 'approval' as const, title: 'Approval needed', body: `${item.title} is waiting for approval.` }];
-      if (run.status === 'waiting' || run.status === 'needs_input') return [{ ...base, kind: 'question' as const, title: 'Question from Codex', body: `${item.title} needs your answer.` }];
-      if (run.status === 'failed') return [{ ...base, kind: 'failure' as const, title: 'Codex run failed', body: `${item.title} needs your attention.` }];
-      if (item.status === 'testing') return [{ ...base, kind: 'review' as const, title: 'Ready for review', body: `${item.title} is ready for your review.` }];
+      if (run.approval) return [{ ...base, kind: 'approval', title: notificationTitles.approval, body: `${item.title} is waiting for approval.` }];
+      if (run.status === 'waiting' || run.status === 'needs_input') return [{ ...base, kind: 'question', title: notificationTitles.question, body: `${item.title} needs your answer.` }];
+      if (run.status === 'failed') return [{ ...base, kind: 'failure', title: notificationTitles.failure, body: `${item.title} needs your attention.` }];
+      if (item.status === 'testing') return [{ ...base, kind: 'review', title: notificationTitles.review, body: `${item.title} is ready for your review.` }];
       return [];
     });
   }
