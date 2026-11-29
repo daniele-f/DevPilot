@@ -132,6 +132,13 @@
 
   <section aria-labelledby="showcase-board">
     <h2 id="showcase-board">Board controls</h2>
+    <div>
+      <button dpGitGraphToggle [expanded]="gitGraphOpen()" controls="showcase-git-graph"
+        (click)="gitGraphOpen.set(!gitGraphOpen())"></button>
+      <div id="showcase-git-graph" class="project-git-graph" [hidden]="!gitGraphOpen()">
+        @if (gitGraphOpen()) { <dp-git-graph [history]="sampleGitGraph" /> }
+      </div>
+    </div>
     <dl class="examples">
       <div class="example">
         <dt>Codex stats</dt>

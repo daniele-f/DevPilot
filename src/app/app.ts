@@ -8,7 +8,7 @@ import { ConfirmationOptions } from './ui/confirmation-options';
 import { NoteDrafts } from './core/note-drafts';
 import { readPanelState, writePanelState } from './core/panel-state';
 import { BoardKeyboard } from './ui/board-keyboard';
-import { Component, HostListener, Injector, afterEveryRender, afterNextRender, computed, effect, inject, signal, viewChild } from "@angular/core";
+import { Component, HostListener, Injector, afterEveryRender, afterNextRender, computed, effect, inject, linkedSignal, signal, viewChild } from "@angular/core";
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
@@ -52,6 +52,7 @@ import { StoryListEmpty } from './ui/story-list-empty';
 import { StoryPriority, StoryTypeSymbol } from './ui/story-indicators';
 import { CardReferenceTransition } from './ui/card-reference-transition';
 import { BrowserNotifications } from './core/browser-notifications';
+import { GitGraph, GitGraphToggle, type GitGraphPanelState } from './ui/git-graph';
 
 interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
@@ -68,6 +69,8 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     AuthPanel,
     ItemPanel,
     ConnectionsPanel,
+    GitGraph,
+    GitGraphToggle,
     SettingsPage,
     WorkflowSummary,
     PreviewBadge,
@@ -220,6 +223,17 @@ export class App {
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
   readonly signInPhase = signal<LoadingPhase>('idle');
   readonly store = new WorkspaceStore(this.repo);
+  protected readonly gitGraphAvailable = !!this.codex?.gitGraph;
+  protected readonly gitGraphOpen = linkedSignal({
+    source: () => ({ projectId: this.store.projectId(), userId: this.accountId() }),
+    computation: () => false,
+  });
+  protected readonly gitGraphHistory = signal<GitGraphPanelState>({ state: 'loading' });
+
+  protected toggleGitGraph(): void {
+    if (!this.gitGraphOpen()) this.gitGraphHistory.set({ state: 'loading' });
+    this.gitGraphOpen.update(open => !open);
+  }
   readonly storyViews = signal<{ userId: string; projectId: string; events: StoryView[] } | null>(null);
   readonly reopening = signal(false);
   private historyVersion = 0;
@@ -441,6 +455,16 @@ export class App {
   deleteName = "";
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
+    effect(onCleanup => {
+      const projectId = this.store.projectId();
+      if (!this.gitGraphOpen() || !projectId || !this.codex?.gitGraph) return;
+      const controller = new AbortController();
+      onCleanup(() => controller.abort());
+      void this.codex.gitGraph(projectId, controller.signal).then(
+        result => { if (!controller.signal.aborted) this.gitGraphHistory.set(result); },
+        error => { if (!controller.signal.aborted) this.gitGraphHistory.set({ state: 'error', error: message(error) }); },
+      );
+    });
     this.destroyRef.onDestroy(this.browserNotifications.onCardOpen((itemId, projectId) => void this.openNotificationCard(itemId, projectId)));
     this.destroyRef.onDestroy(this.references.attach(this.referenceHost.nativeElement));
     this.destroyRef.onDestroy(() => this.referenceTransition.clear());

@@ -19,6 +19,7 @@ import { ContextStoryModePicker, type ContextStoryMode } from './context-story-m
 import { ContextStorySearch } from './context-story-search';
 import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
+import { GitGraph, GitGraphToggle, type GitGraphPanelState } from './git-graph';
 import { NoteContent, jumpToNote } from './note-content';
 import { NoteMenu } from './note-menu';
 import { StoryCardSkeleton } from './story-card-skeleton';
@@ -44,7 +45,7 @@ function createDemoTimelinePreferences() {
     ActivityTooltip, BoardCardContent, BrandLoader, CodexModelPicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
-    Icon, NoteContent, NoteMenu, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
+    GitGraph, GitGraphToggle, Icon, NoteContent, NoteMenu, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, TimelineFilter, WorkflowSummary,
   ],
   providers: [
@@ -75,6 +76,17 @@ export class UiShowcase {
   readonly view = signal<StoryDisplayMode>('board');
   readonly query = signal('');
   readonly laneOpen = signal(true);
+  readonly gitGraphOpen = signal(false);
+  readonly sampleGitGraph: GitGraphPanelState = {
+    state: 'ready', hasMore: false,
+    commits: [
+      { hash: 'aa45121', shortHash: 'aa45121', subject: 'Merge keyboard shortcuts', parents: ['ce020af', '7452d01'],
+        labels: [{ name: 'main', base: true, cardNumber: null, title: null }] },
+      { hash: '7452d01', shortHash: '7452d01', subject: 'Add keyboard shortcuts to the board', parents: ['ce020af'],
+        labels: [{ name: 'devpilot/sample-project/sample-story', base: false, cardNumber: 42, title: 'Add keyboard shortcuts to the board' }] },
+      { hash: 'ce020af', shortHash: 'ce020af', subject: 'Add the story board', parents: [], labels: [] },
+    ],
+  };
   readonly priorities = PRIORITIES;
   readonly types = TYPES;
   readonly todo = STATUSES[2];
