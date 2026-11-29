@@ -1,6 +1,7 @@
 import { InjectionToken } from '@angular/core';
 import { LocalApi, LocalApiError } from './local';
 import { Item, Project } from './models';
+import type { GitGraphHistory } from './git-graph';
 
 export interface CodexQuestion {
   id: string;
@@ -107,6 +108,7 @@ export interface CodexHostStats {
 }
 
 export interface CodexClient {
+  gitGraph?(projectId: string, signal: AbortSignal): Promise<GitGraphHistory>;
   models?(projectId: string): Promise<CodexModel[]>;
   modelPreference?(scope: 'projects' | 'items', id: string, value?: string | null): Promise<{ model: string | null }>;
   statsUsage?(signal: AbortSignal): Promise<CodexUsage | null>;
@@ -151,6 +153,9 @@ export class LocalCodexRuns implements CodexClient {
   private readonly storyModelSaves = new Map<string, Promise<{ model: string | null }>>();
 
   constructor(private readonly api: LocalApi) {}
+  gitGraph(projectId: string, signal: AbortSignal): Promise<GitGraphHistory> {
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/git-graph`, 'GET', undefined, signal);
+  }
   models(projectId: string): Promise<CodexModel[]> {
     const cached = this.modelCatalogs.get(projectId);
     if (cached && Date.now() < cached.expires) return cached.result;

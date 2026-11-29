@@ -17,6 +17,7 @@ import { TextRewrites } from './text-rewrites.mjs';
 import { previewWorkspaceMutation, previewIntegrationRequest } from './preview-guard.mjs';
 import { previewChecklist } from './preview-checklist.mjs';
 import { previewPreferences } from './preview-preferences.mjs';
+import { readGitGraph } from './git-graph.mjs';
 
 async function body(request, limit = 256000) {
   if (!request.headers["content-type"]?.startsWith("application/json"))
@@ -359,6 +360,15 @@ export async function startLocalServer({
           else if (method === 'POST' && ['start-preview', 'stop-preview'].includes(match[2])) result = await codex.preview(userId, match[1], match[2]);
           else if (method === 'POST' && ['prepare', 'merge', 'manual', 'managed', 'destination'].includes(match[2])) result = await codex.integrate(userId, match[1], match[2], await body(request));
           else fail(404, 'Route not found.');
+        }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/git-graph$/)) && method === 'GET') {
+          const projectId = match[1];
+          const { cwd } = codex.config(userId, projectId);
+          const cards = db.prepare(`select i.id, i.card_number as cardNumber, i.title, w.branch,
+            coalesce(w.project_target_branch, w.target_branch) as baseBranch
+            from items i left join codex_worktrees w on w.item_id=i.id and w.root=?
+            where i.project_id=?`).all(cwd, projectId);
+          result = await readGitGraph(cwd, projectId, cards);
         }
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/story-views$/))) {
           if (method === 'GET') result = workspace.storyViews(userId, match[1]);

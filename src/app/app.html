@@ -203,6 +203,10 @@
           >
             <dp-icon name="link" /> Connect AI</button
           >}
+          @if(gitGraphAvailable){
+          <button dpGitGraphToggle [expanded]="gitGraphOpen()" controls="project-git-graph"
+            (click)="toggleGitGraph()"></button>
+          }
           <button
             class="icon-button"
             aria-label="Rename project"
@@ -229,6 +233,11 @@
         </div>
       </div>
       <div dpProjectSummary [activeCount]="active().length" [completedCount]="done()" [progress]="progress()"></div>
+      @if(gitGraphAvailable){
+      <div id="project-git-graph" class="project-git-graph" [hidden]="!gitGraphOpen()">
+        @if(gitGraphOpen()){ <dp-git-graph [history]="gitGraphHistory()" /> }
+      </div>
+      }
       <div class="view-toolbar">
         <button type="button" class="text-button" (click)="reopenLastStory()"
           [disabled]="!lastStory() || reopening() || store.busy() || store.loading()">Reopen last story</button>
