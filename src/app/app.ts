@@ -51,6 +51,7 @@ import { StoryCardSkeleton } from './ui/story-card-skeleton';
 import { StoryListEmpty } from './ui/story-list-empty';
 import { StoryPriority, StoryTypeSymbol } from './ui/story-indicators';
 import { CardReferenceTransition } from './ui/card-reference-transition';
+import { BrowserNotifications } from './core/browser-notifications';
 
 interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
@@ -149,6 +150,7 @@ export class App {
     }, { injector: this.injector });
   }
   private readonly codex = inject(CODEX_RUNS, { optional: true });
+  private readonly browserNotifications = inject(BrowserNotifications);
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
   private readonly connectionsPanel = viewChild(ConnectionsPanel);
   readonly previewChecklistSidePanelOpen = computed(() =>
@@ -439,6 +441,7 @@ export class App {
   deleteName = "";
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
+    this.destroyRef.onDestroy(this.browserNotifications.onCardOpen((itemId, projectId) => void this.openNotificationCard(itemId, projectId)));
     this.destroyRef.onDestroy(this.references.attach(this.referenceHost.nativeElement));
     this.destroyRef.onDestroy(() => this.referenceTransition.clear());
     const subscription = this.references.requested.subscribe(item => void this.openReference(item));
@@ -460,6 +463,9 @@ export class App {
           if (stopped) return;
           this.references.items.set([...currentItems, ...results.flatMap(result => result.status === 'fulfilled' ? result.value : [])]);
         });
+    });
+    effect(() => {
+      this.browserNotifications.observe(BrowserNotifications.entries(this.codexRuns()), document.visibilityState === 'hidden');
     });
     effect(() => {
       const userId = this.accountId();
@@ -568,6 +574,15 @@ export class App {
         ));
       }
     });
+  }
+  private async openNotificationCard(itemId: string, projectId: string): Promise<void> {
+    if (!this.auth.user() || !this.store.projects().some(project => project.id === projectId)) return;
+    if (this.store.projectId() !== projectId) await this.selectProject(projectId);
+    const item = this.store.items().find(candidate => candidate.id === itemId);
+    if (item) {
+      this.openItem(item);
+      this.activityOpen.set(false);
+    }
   }
   column(status: Status): Item[] {
     return this.filtered().filter((i) => i.status === status);

@@ -7,8 +7,9 @@ import { CodexModelPicker } from './codex-model-picker';
 import { codexStatOptions, SettingsPreferences } from '../core/settings-preferences';
 import { FormsModule } from '@angular/forms';
 import { MarkdownLabel } from './card-references';
+import { BrowserNotifications, type BrowserNotificationKind } from '../core/browser-notifications';
 
-export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
+export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-permissions';
 
 @Component({
   selector: 'dp-settings-page',
@@ -69,6 +70,19 @@ export type SettingsSection = 'appearance' | 'ai' | 'tool-permissions';
         <p class="settings-notice">Select a project above to connect AI. If no projects are available, use Go back to create one.</p>
       }
     </section>
+    <section #notifications id="settings-notifications" class="settings-section" aria-labelledby="notifications-title">
+      <h2 id="notifications-title">Notifications</h2>
+      <p class="muted">Get browser notifications for DevPilot activity while this app is open in a background tab. These preferences apply across all projects on this device.</p>
+      <label><input #enabled type="checkbox" [checked]="browserNotifications.preferences().enabled"
+        (change)="toggleNotifications(enabled.checked)" /> Enable browser notifications</label>
+      <p class="settings-notice" role="status">{{ browserNotifications.status() }}</p>
+      <fieldset aria-label="Notification types">
+        @for (kind of notificationKinds; track kind.key) {
+          <label><input #kindEnabled type="checkbox" [checked]="browserNotifications.preferences()[kind.key]"
+            [disabled]="!browserNotifications.preferences().enabled" (change)="browserNotifications.setKindEnabled(kind.key, kindEnabled.checked)" /> {{ kind.label }}</label>
+        }
+      </fieldset>
+    </section>
     <section id="settings-tool-permissions" class="settings-section" aria-labelledby="tool-permissions-title">
       <h2 id="tool-permissions-title" tabindex="-1">Tool permissions</h2>
       <p class="muted">These permissions apply to the project selected above.</p>
@@ -123,6 +137,11 @@ export class SettingsPage {
   }
 
   readonly preferences = inject(SettingsPreferences);
+  readonly browserNotifications = inject(BrowserNotifications);
+  protected readonly notificationKinds: { key: BrowserNotificationKind; label: string }[] = [
+    { key: 'question', label: 'Questions' }, { key: 'approval', label: 'Approval requests' },
+    { key: 'failure', label: 'Failed runs' }, { key: 'review', label: 'Cards ready for review' },
+  ];
   protected readonly codexStatOptions = codexStatOptions;
 
   rememberInitialization(event: Event): void {
@@ -148,7 +167,7 @@ export class SettingsPage {
   constructor() {
     afterNextRender(() => {
       const container = document.querySelector<HTMLElement>('.workspace-content');
-      const sections = (['appearance', 'ai', 'tool-permissions'] as const).map(id => ({ id, heading: document.getElementById(id + '-title') }));
+      const sections = (['appearance', 'notifications', 'ai', 'tool-permissions'] as const).map(id => ({ id, heading: document.getElementById(id + '-title') }));
       if (!container || sections.some(section => !section.heading)) return;
       this.container = container;
       this.scrollToSection(this.initialSection(), 'instant');
@@ -214,4 +233,8 @@ export class SettingsPage {
   readonly project = input<Project | null>(null);
   readonly local = input(false);
   readonly refreshVersion = input(0);
+
+  async toggleNotifications(enabled: boolean): Promise<void> {
+    await this.browserNotifications.setEnabled(enabled);
+  }
 }

@@ -4,7 +4,7 @@ export interface PanelState {
   projectId: string | null;
   settingsProjectId?: string | null;
   storyId: string | null;
-  settingsSection: 'appearance' | 'ai' | 'tool-permissions' | null;
+  settingsSection: 'appearance' | 'notifications' | 'ai' | 'tool-permissions' | null;
   connectionProjectId: string | null;
   activityOpen: boolean;
   shortcutsOpen: boolean;
@@ -30,7 +30,7 @@ export function readPanelState(userId: string): PanelState | null {
       || !identifier(state['connectionProjectId']) || typeof state['activityOpen'] !== 'boolean'
       || typeof state['shortcutsOpen'] !== 'boolean'
       || (view !== 'board' && view !== 'list') || typeof archived !== 'boolean'
-      || (section !== null && section !== 'appearance' && section !== 'ai' && section !== 'tool-permissions')) return null;
+      || (section !== null && section !== 'appearance' && section !== 'notifications' && section !== 'ai' && section !== 'tool-permissions')) return null;
     return {
       version: 1, projectId: state['projectId'], storyId: state['storyId'], settingsSection: section,
       connectionProjectId: state['connectionProjectId'], activityOpen: state['activityOpen'], shortcutsOpen: state['shortcutsOpen'],
