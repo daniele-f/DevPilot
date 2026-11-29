@@ -14,17 +14,12 @@ import { SwitchControl } from './switch-control';
         <div class="text-setting-row">
           <label dpSwitch [checked]="enabled()" [disabled]="!loaded() || saving()" descriptionId="automatic-rewriting-help"
             (checkedChange)="save($event)">Automatically rewrite card text with Codex</label>
-          <p id="automatic-rewriting-help">When enabled, Codex automatically improves card titles and descriptions and updates story types during runs for all cards in this project. You can still use the AI buttons to rewrite fields manually.</p>
+          <p id="automatic-rewriting-help">During runs, Codex can improve card descriptions and update story types. To rewrite a title, use Rewrite with AI in the title field.</p>
         </div>
         <div class="text-setting-row sub-option">
           <label dpSwitch [checked]="approval()" [disabled]="!loaded() || saving() || !enabled()" descriptionId="rewrite-approval-help"
             (checkedChange)="save($event, 'require_approval')">Apply changes only after approval</label>
           <p id="rewrite-approval-help">Review the before/after comparison on each card, then approve or reject the proposal. Manual AI buttons are unaffected.</p>
-        </div>
-        <div class="text-setting-row">
-          <label dpSwitch [checked]="restrictTitles()" [disabled]="!loaded() || saving()" descriptionId="restrict-title-rewrites-help"
-            (checkedChange)="save($event, 'restrict_title_rewrites')">Protect existing card titles from AI edits</label>
-          <p id="restrict-title-rewrites-help">AI can suggest a title when you create a card or use Rewrite with AI. Codex keeps the saved title during runs and connected tool edits.</p>
         </div>
         @if (saving()) { <p role="status">Saving text editing settings...</p> }
         @if (saved()) { <p role="status">Text editing settings saved.</p> }
@@ -47,7 +42,6 @@ export class ProjectTextSettings implements OnChanges {
   readonly projectId = input.required<string>();
   readonly client = inject(CODEX_RUNS, { optional: true });
   readonly enabled = signal(false);
-  readonly restrictTitles = signal(false);
   readonly approval = signal(false);
   readonly loaded = signal(false);
   readonly saving = signal(false);
@@ -59,7 +53,7 @@ export class ProjectTextSettings implements OnChanges {
 
   ngOnChanges(): void {
     const version = ++this.version;
-    this.loaded.set(false); this.enabled.set(false); this.restrictTitles.set(false); this.approval.set(false); this.saving.set(false); this.saved.set(false); this.error.set('');
+    this.loaded.set(false); this.enabled.set(false); this.approval.set(false); this.saving.set(false); this.saved.set(false); this.error.set('');
     void this.load(version);
   }
 
@@ -69,21 +63,21 @@ export class ProjectTextSettings implements OnChanges {
       const state = await this.client.textSettings(this.projectId());
       if (version !== this.version) return;
       this.enabled.set(state.automatic_rewriting); this.loaded.set(true);
-      this.restrictTitles.set(state.restrict_title_rewrites ?? false); this.approval.set(state.require_approval ?? false);
+      this.approval.set(state.require_approval ?? false);
     } catch (error) { if (version === this.version) this.error.set(message(error)); }
   }
 
-  async save(enabled: boolean, key: 'automatic_rewriting' | 'restrict_title_rewrites' | 'require_approval' = 'automatic_rewriting'): Promise<void> {
+  async save(enabled: boolean, key: 'automatic_rewriting' | 'require_approval' = 'automatic_rewriting'): Promise<void> {
     if (!this.client?.textSettings || !this.loaded() || this.saving()) return;
     if (key === 'require_approval' && !this.enabled()) return;
-    const settings = { automatic_rewriting: this.enabled(), restrict_title_rewrites: this.restrictTitles(), require_approval: this.approval(), [key]: enabled };
+    const settings = { automatic_rewriting: this.enabled(), require_approval: this.approval(), [key]: enabled };
     const version = this.version;
     this.saving.set(true); this.saved.set(false); this.error.set('');
     try {
       const state = await this.client.textSettings(this.projectId(), settings.automatic_rewriting, settings);
       if (version !== this.version) return;
       this.enabled.set(state.automatic_rewriting); this.saved.set(true);
-      this.restrictTitles.set(state.restrict_title_rewrites ?? false); this.approval.set(state.require_approval ?? false);
+      this.approval.set(state.require_approval ?? false);
     } catch (error) { if (version === this.version) this.error.set(message(error)); }
     finally { if (version === this.version) this.saving.set(false); }
   }
