@@ -37,6 +37,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     --preview-border: #b7791f;
     --text: #eeeef1;
     --muted: #92959f;
+    --markdown-secondary-text: color-mix(in srgb, color-mix(in srgb, var(--text) 32%, var(--muted)) 88%, #7396c8);
     --dim: #676b76;
     --accent: #b2ec8c;
     --ai-author: #c4a5f5;
@@ -1940,7 +1941,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .rich-markdown-input li p { margin: 0; }
   .rich-markdown-input a { color: var(--accent); text-decoration: underline; }
   .rich-markdown-input blockquote { margin: .5em 0; padding-left: .8em; border-left: 3px solid var(--border); }
-  .rich-markdown-input code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
+  .rich-markdown-input code { color: var(--markdown-secondary-text); font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
   .rich-markdown-input pre { overflow-x: auto; padding: .7em; background: var(--panel); border-radius: 5px; }
   .rich-markdown-input pre code { white-space: pre; overflow-wrap: normal; }
   .rich-markdown-input img { max-width: 100%; height: auto; }
@@ -2819,4 +2820,9 @@ html:has(dp-activity-drawer), body:has(dp-activity-drawer) { overflow: hidden; o
 .compact-markdown strong, .compact-markdown-heading { font-weight: 650; }
 .compact-markdown em { font-style: italic; }
 .compact-markdown a { color: var(--accent); text-decoration: underline; }
-.compact-markdown code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; background: var(--input); border-radius: 3px; padding: .05em .2em; white-space: pre-wrap; }
+.compact-markdown code { color: var(--markdown-secondary-text); font-family: ui-monospace, Consolas, monospace; font-size: .9em; white-space: pre-wrap; }
+:is(.compact-markdown, .note-markdown, .rich-markdown-input) code:not(pre code) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  border-radius: 4px;
+  padding: .05em .25em;
+}
