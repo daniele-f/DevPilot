@@ -18,6 +18,7 @@ import { previewWorkspaceMutation, previewIntegrationRequest } from './preview-g
 import { previewChecklist } from './preview-checklist.mjs';
 import { previewPreferences } from './preview-preferences.mjs';
 import { readGitGraph } from './git-graph.mjs';
+import { ProjectPlanning } from './project-planning.mjs';
 
 async function body(request, limit = 256000) {
   if (!request.headers["content-type"]?.startsWith("application/json"))
@@ -93,6 +94,7 @@ export async function startLocalServer({
   const sessions = new LocalSessions(authDb, { readOnly: !!sessionDatabasePath });
   const workspace = new Workspace(db);
   const codex = new CodexRuns(db, workspace, codexCommand, { browserOrigin });
+  const planning = new ProjectPlanning(db, workspace, codex);
   const codexCpu = new CodexCpu();
   const codexUsage = new CodexUsage(codexCommand);
   const rewrites = new TextRewrites(codex, codexCommand);
@@ -173,7 +175,8 @@ export async function startLocalServer({
       }
       const eventProject = method === "GET" && (path === "/api/events" ? [path, null] : path.match(/^\/api\/projects\/([^/]+)\/events$/));
       const imageRequest = (method === 'GET' || method === 'HEAD') && path.match(/^\/api\/note-images\/([a-f0-9-]{36})$/);
-      if (request.headers["x-devpilot-local"] !== "1" && !eventProject && !imageRequest)
+      const commitLink = method === 'GET' && /^\/api\/projects\/[^/]+\/planning\/commits\/[a-f0-9-]{36}$/.test(path);
+      if (request.headers["x-devpilot-local"] !== "1" && !eventProject && !imageRequest && !commitLink)
         fail(403, "Local request header is required.");
       const token = request.headers.cookie
         ?.split(";")
@@ -359,6 +362,18 @@ export async function startLocalServer({
           else if (method === 'POST' && match[2] === 'stop') result = await codex.stop(userId, match[1]);
           else if (method === 'POST' && ['start-preview', 'stop-preview'].includes(match[2])) result = await codex.preview(userId, match[1], match[2]);
           else if (method === 'POST' && ['prepare', 'merge', 'manual', 'managed', 'destination'].includes(match[2])) result = await codex.integrate(userId, match[1], match[2], await body(request));
+          else fail(404, 'Route not found.');
+        }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/planning(?:\/(milestones|preview|publish|commits)(?:\/([^/]+))?)?$/))) {
+          const [, projectId, action, id] = match;
+          if (method === 'GET' && !action) result = planning.read(userId, projectId, !previewContext && !sessionDatabasePath);
+          else if (method === 'GET' && action === 'commits' && id) result = planning.commit(userId, projectId, id);
+          else if (method === 'GET' && action === 'milestones' && !id) result = planning.milestones(userId, projectId);
+          else if (action === 'milestones' && ((method === 'POST' && !id) || (method === 'PATCH' && id)))
+            result = planning.milestone(userId, projectId, await body(request), id);
+          else if (method === 'POST' && action === 'preview' && !id) result = planning.preview(userId, projectId);
+          else if (method === 'DELETE' && action === 'preview' && id) result = planning.cancel(userId, projectId, id);
+          else if (method === 'POST' && action === 'publish' && !id) result = planning.publish(userId, projectId, await body(request));
           else fail(404, 'Route not found.');
         }
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/git-graph$/)) && method === 'GET') {

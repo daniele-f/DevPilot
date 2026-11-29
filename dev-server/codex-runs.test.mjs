@@ -2,7 +2,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { startLocalServer } from './server.mjs';
-import { mkdtemp, rm, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, rm, readdir, readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -916,7 +916,7 @@ test('conflict recovery backs up before launch and prepares only staged compatib
   assert.equal(saved.status, 'testing'); assert.equal(saved.next_actor, 'user');
 });
 
-test('integration API requires explicit approval and completes the card after merging', async t => {
+test('integration API accepts exactly the tested version and leaves publication to a release', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex/permissions`, 'PUT', { auto_approve: true });
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
@@ -936,17 +936,35 @@ test('integration API requires explicit approval and completes the card after me
   assert.match(prepared.body.preview.error, /package.json/);
   assert.equal((await request(`${base}/merge`, 'POST', {})).status, 409);
   const { review_head, review_base } = prepared.body.worktree;
-  const merged = await request(`${base}/merge`, 'POST', { approved: true, head: review_head, base: review_base });
-  assert.equal(merged.status, 200, JSON.stringify(merged.body));
-  assert.equal(merged.body.worktree.status, 'merged');
-  assert.equal(await readFile(join(cwd, filename), 'utf8'), 'card result');
+  const accepted = await request(`${base}/merge`, 'POST', { approved: true, head: review_head, base: review_base });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.equal(accepted.body.worktree.status, 'accepted');
+  assert.equal(git('rev-parse', 'HEAD'), head, 'acceptance must leave main unchanged');
   const saved = (await request(`/projects/${project.id}/items`)).body.find(i => i.id === story.id);
   assert.equal(saved.status, 'done'); assert.equal(saved.next_actor, null);
+  await writeFile(join(run.cwd, filename), 'unaccepted edit');
+  git('-C', run.cwd, 'add', filename);
+  git('-C', run.cwd, 'commit', '-m', 'Unaccepted commit');
+  assert.equal(git('rev-parse', 'refs/devpilot/accepted/' + story.id), review_head);
+  const releasePath = `/projects/${project.id}/planning`;
+  const preview = await request(releasePath + '/preview', 'POST', {});
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  assert.equal(preview.body.ready, true, JSON.stringify(preview.body));
+  assert.equal(preview.body.stories[0].head, review_head);
+  await appendFile(join(cwd, '.git', 'info', 'exclude'), '\n/' + filename + '\n');
+  await writeFile(join(cwd, filename), 'ignored local file');
+  assert.equal((await request(releasePath + '/publish', 'POST', { token: preview.body.token, notes: 'Approved changes' })).status, 409);
+  assert.equal(await readFile(join(cwd, filename), 'utf8'), 'ignored local file');
+  await rm(join(cwd, filename));
+  const published = await request(releasePath + '/publish', 'POST', { token: preview.body.token, notes: 'Approved changes' });
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  assert.equal(await readFile(join(cwd, filename), 'utf8'), 'card result');
+  assert.equal(git('rev-parse', 'HEAD'), published.body.commit);
   assert.equal((await request('/items/not-owned/codex/prepare', 'POST', {})).status, 404);
   assert.equal((await request('/items/not-owned/codex/start-preview', 'POST', {})).status, 404);
 });
 
-test('approved merge stops only its own preview and rejected approval preserves it', async t => {
+test('acceptance stops only its own preview and rejected approval preserves it', async t => {
   const db = new DatabaseSync(':memory:');
   for (const name of (await readdir(new URL('./migrations/', import.meta.url))).filter(name => name.endsWith('.sql')).sort())
     db.exec(await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8'));
@@ -988,7 +1006,7 @@ test('approved merge stops only its own preview and rejected approval preserves 
   await assert.rejects(fetch(url));
   assert.equal((await fetch(otherUrl)).status, 200);
   assert.equal(workspace.item(story.id, 'owner').status, 'done');
-  await assert.rejects(runs.preview('owner', story.id, 'start-preview'), /merged/i);
+  await assert.rejects(runs.preview('owner', story.id, 'start-preview'), /accepted/i);
   assert.equal(runs.previews.state(story.id).status, 'stopped');
 });
 

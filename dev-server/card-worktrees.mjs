@@ -20,6 +20,8 @@ export function git(cwd, ...args) {
   }
 }
 
+export const acceptedRef = itemId => 'refs/devpilot/accepted/' + itemId;
+
 export class CardWorktrees {
   forkOptions(source) {
     this.validate(source);
@@ -125,11 +127,12 @@ export class CardWorktrees {
     git(card.root, 'worktree', 'remove', '--force', card.path);
     git(card.root, 'branch', '-D', card.branch);
   }
-  create(folder, itemId, projectId, startPoint = 'HEAD') {
+  create(folder, itemId, projectId, startPoint) {
     if (![itemId, projectId].every(id => /^[a-zA-Z0-9-]+$/.test(id))) fail(400, 'Invalid card or project identifier.');
     const root = realpathSync(git(folder, 'rev-parse', '--show-toplevel'));
     if (realpathSync(folder) !== root) fail(400, 'Choose the Git repository root as the project folder.');
-    const target_branch = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD');
+    const main = git(root, 'for-each-ref', '--format=%(refname)', 'refs/heads/main');
+    const target_branch = main === 'refs/heads/main' ? 'main' : git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD');
     const common = git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir');
     const exclude = join(common, 'info', 'exclude');
     mkdirSync(join(common, 'info'), { recursive: true });
@@ -142,7 +145,7 @@ export class CardWorktrees {
     if (git(root, 'for-each-ref', '--format=%(refname)', `refs/heads/${branch}`)) fail(409, 'This card branch already exists.');
     try { lstatSync(path); fail(409, 'This card worktree path already exists.'); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
-    try { git(root, 'worktree', 'add', '-b', branch, path, startPoint); }
+    try { git(root, 'worktree', 'add', '-b', branch, path, startPoint ?? `refs/heads/${target_branch}`); }
     catch (error) {
       // A checkout failure can leave a newly created branch registered. Never
       // delete pre-existing work: both branch and path were absent above.
@@ -161,6 +164,8 @@ export class CardWorktrees {
   }
   target(card, requireClean = true) {
     this.validate(card);
+    if (!card.target_path && !requireClean)
+      return git(card.root, 'rev-parse', '--verify', `refs/heads/${card.target_branch}`);
     const target = card.target_path || card.root;
     if (git(target, 'rev-parse', '--path-format=absolute', '--git-common-dir') !== git(card.root, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
       fail(409, 'The merge destination no longer belongs to this repository.');
@@ -188,12 +193,15 @@ export class CardWorktrees {
     }
     return { ...card, status: 'prepared', review_head: git(card.path, 'rev-parse', 'HEAD'), review_base: base };
   }
-  merge(card, approval) {
+  verifyApproval(card, approval, requireCleanTarget = true) {
     if (approval.approved !== true || !card.review_head || approval.head !== card.review_head || approval.base !== card.review_base)
       fail(409, 'Explicit approval of a prepared and tested version is required.');
-    const base = this.target(card);
+    const base = this.target(card, requireCleanTarget);
     if (base !== card.review_base || git(card.path, 'rev-parse', 'HEAD') !== card.review_head || git(card.path, 'status', '--porcelain'))
       fail(409, 'The tested source or target changed. Prepare again, retest and approve the new result.');
+  }
+  merge(card, approval) {
+    this.verifyApproval(card, approval);
     // Fast-forward only: no unseen conflict resolution or merge result can be
     // introduced after the user's test. Git itself protects concurrent writers.
     git(card.target_path || card.root, 'merge', '--ff-only', card.review_head);

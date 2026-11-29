@@ -53,6 +53,7 @@ import { StoryPriority, StoryTypeSymbol } from './ui/story-indicators';
 import { CardReferenceTransition } from './ui/card-reference-transition';
 import { BrowserNotifications } from './core/browser-notifications';
 import { GitGraph, GitGraphToggle, type GitGraphPanelState } from './ui/git-graph';
+import { ProjectPlanningPanel, type PlanningView } from './ui/project-planning';
 
 interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
@@ -80,6 +81,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     CodexStats,
     CollapseToggle,
     ProjectSummary,
+    ProjectPlanningPanel,
     StoryCardSkeleton,
     StoryListEmpty,
     StoryPriority,
@@ -186,7 +188,7 @@ export class App {
     this.activityMergePhase.set('pending');
     try {
       const result = await this.codex!.workspaceAction!(run.item.id, 'merge', { approved: true, head: run.worktree!.review_head!, base: run.worktree!.review_base! });
-      this.activityMergePhase.set(result.worktree?.status === 'merged' ? 'success' : 'idle');
+      this.activityMergePhase.set(['accepted', 'merged'].includes(result.worktree?.status ?? '') ? 'success' : 'idle');
       this.codexRuns.set(await this.codex!.overview!());
       await this.store.refreshItems(true);
     } catch (error) {
@@ -220,9 +222,20 @@ export class App {
   protected readonly showCodexStats = computed(() =>
     this.auth.local && Object.values(this.codexStatsVisibility()).some(Boolean));
   private readonly repo = inject(REPOSITORY);
+  readonly planningAvailable = !!this.repo?.planning;
+  readonly store = new WorkspaceStore(this.repo);
+  readonly projectViews = [
+    { id: 'stories', label: 'Stories' },
+    { id: 'milestones', label: 'Milestones' },
+    { id: 'done', label: 'Done Stories' },
+    { id: 'releases', label: 'Releases' },
+  ] as const;
+  readonly projectView = linkedSignal<string | null, 'stories' | PlanningView>({
+    source: () => this.store.projectId(),
+    computation: () => 'stories',
+  });
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
   readonly signInPhase = signal<LoadingPhase>('idle');
-  readonly store = new WorkspaceStore(this.repo);
   protected readonly gitGraphAvailable = !!this.codex?.gitGraph;
   protected readonly gitGraphOpen = linkedSignal({
     source: () => ({ projectId: this.store.projectId(), userId: this.accountId() }),
@@ -412,7 +425,7 @@ export class App {
     heading.style.setProperty('--settings-exit-scale', String(scale));
   }
   readonly theme = signal<"dark" | "light">("dark");
-  readonly panel = signal<{ item: Item | null; status: Status } | null>(null);
+  readonly panel = signal<{ item: Item | null; status: Status; milestoneId?: string } | null>(null);
   readonly referenceHistory = signal<ReferenceVisit[]>([]);
   readonly referenceNavigating = signal(false);
   readonly referencePanelKey = signal(0);
@@ -737,7 +750,19 @@ export class App {
       if (current()) this.error.set(`The source story could not be opened: ${message(error)}`);
     }
   }
-  openItem(item: Item | null = null, status: Status = "ideas"): void {
+  async openPlanningStory(id: string): Promise<void> {
+    const projectId = this.store.projectId();
+    let item = this.store.items().find(story => story.id === id);
+    if (!item) {
+      await this.store.refreshItems(true);
+      if (this.store.projectId() !== projectId) return;
+      item = this.store.items().find(story => story.id === id);
+    }
+    if (item) this.openItem(item);
+    else this.error.set('This story is unavailable. Refresh the project and try again.');
+  }
+
+  openItem(item: Item | null = null, status: Status = "ideas", milestoneId?: string): void {
     if (this.referenceNavigating()) return;
     if (this.panel()) {
       if (this.panel()?.item?.id === item?.id) return;
@@ -749,7 +774,7 @@ export class App {
     this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.panelLane = this.panelOpener?.closest('.board-column')?.querySelector('.lane-toggle')?.getAttribute('aria-controls') ?? null;
     this.panelError.set("");
-    this.panel.set({ item, status });
+    this.panel.set({ item, status, milestoneId });
     if (item) this.recordStoryOpening(item);
   }
   clickCard(event: MouseEvent, item: Item): void {

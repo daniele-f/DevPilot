@@ -233,6 +233,34 @@
         </div>
       </div>
       <div dpProjectSummary [activeCount]="active().length" [completedCount]="done()" [progress]="progress()"></div>
+      @if(planningAvailable) {
+        <nav class="view-toolbar" aria-label="Project views">
+          <div class="view-tabs">
+            @for (section of projectViews; track section.id) {
+              <button type="button" [class.active]="projectView() === section.id" [attr.aria-pressed]="projectView() === section.id"
+                (click)="projectView.set(section.id)">{{ section.label }}</button>
+            }
+          </div>
+        </nav>
+      }
+      @if(projectView() !== 'stories') {
+        @for (projectId of [project.id]; track projectId) {
+          @if (projectView(); as section) {
+            @if (section !== 'stories') {
+              @defer (on immediate) {
+              <dp-project-planning [projectId]="projectId" [projectName]="project.name" [view]="section"
+                [boardRevision]="store.refreshVersion()" [canPublish]="!previewContext()"
+                (showView)="projectView.set($event)" (openStory)="openPlanningStory($event)"
+                (addIdea)="openItem(null, 'ideas', $event)" (published)="store.refreshItems(true)" />
+              } @loading (after 100ms) {
+                <p class="muted" role="status">Loading project planning…</p>
+              } @error {
+                <dp-error-notice error="Project planning could not load. Reload the page and try again." />
+              }
+            }
+          }
+        }
+      } @else {
       @if(gitGraphAvailable){
       <div id="project-git-graph" class="project-git-graph" [hidden]="!gitGraphOpen()">
         @if(gitGraphOpen()){ <dp-git-graph [history]="gitGraphHistory()" /> }
@@ -409,7 +437,7 @@
         </div>
         }
       </div>
-      } }@else if(!store.loading()){
+      } } }@else if(!store.loading()){
       <div class="welcome-empty">
         <span class="welcome-graphic"><dp-icon name="folder" /><i>✧</i></span
         ><span class="eyebrow">A FRESH START</span>
@@ -457,6 +485,7 @@
   [refreshVersion]="store.noteSyncVersion()"
   [noteEvents]="store.noteEvents()"
   [initialStatus]="current.status"
+  [initialMilestoneId]="current.milestoneId ?? null"
   [busy]="store.busy()"
   [error]="panelError()"
   (closed)="closeItem()"

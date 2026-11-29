@@ -83,8 +83,7 @@ export class ActivityDrawer {
       : run.approval ? 'Approval needed' : 'Your input is needed';
   }
   reviewHint(run: CodexOverview): string {
-    return run.worktree?.status === 'merged' ? 'Changes merged. Final acceptance remains yours.'
-      : this.canApprove()(run) ? 'Approve merges the prepared version you tested.' : 'Open the story to prepare and test this version.';
+    return this.canApprove()(run) ? 'Mark the tested story Done.' : 'Open the story to prepare and test this version.';
   }
   showDetails(entry: CodexOverview, group: string, element: HTMLElement): void {
     this.keepDetails();

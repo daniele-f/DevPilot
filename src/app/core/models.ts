@@ -33,6 +33,7 @@ export interface ItemDraft {
   acceptance_criteria?: AcceptanceCriterion[];
   context_story_ids?: string[];
   codex_model?: string;
+  milestone_id?: string | null;
 }
 export interface Item extends ItemDraft {
   forked_from_id?: string | null;

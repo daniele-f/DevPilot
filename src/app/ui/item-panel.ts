@@ -230,6 +230,17 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               </select></label
             >
           </div>
+          @if (!item() && milestoneOptions().length) {
+            <label>Milestone
+              <select name="milestone" [(ngModel)]="draft.milestone_id" [disabled]="busy()">
+                <option [ngValue]="null">No milestone</option>
+                @for (milestone of milestoneOptions(); track milestone.id) {
+                  <option [ngValue]="milestone.id">{{ milestone.name }}</option>
+                }
+              </select>
+            </label>
+          }
+          @if (!item() && milestoneError()) { <dp-error-notice [error]="milestoneError()" /> }
           @if (!item() && codexClient?.models) {
             <dp-codex-model-picker [projectId]="projectId()" [(draftModel)]="draftCodexModel" [disabled]="busy()" />
           }
@@ -744,6 +755,9 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly conflicts = signal<string[]>([]);
   readonly editedNoteRemoved = signal(false);
   readonly initialStatus = input<Status>("ideas");
+  readonly initialMilestoneId = input<string | null>(null);
+  readonly milestoneOptions = signal<import('../core/project-planning').Milestone[]>([]);
+  readonly milestoneError = signal('');
   readonly busy = input(false);
   readonly error = input("");
   readonly closed = output<void>();
@@ -1432,7 +1446,7 @@ export class ItemPanel implements OnInit, OnChanges {
           next_action: item.next_action ?? "",
           acceptance_criteria: (item.acceptance_criteria ?? []).map(entry => ({ ...entry })),
         }
-      : { ...this.draft, status: this.initialStatus() };
+      : { ...this.draft, status: this.initialStatus(), milestone_id: this.initialMilestoneId() };
     this.initial = JSON.stringify(this.draft);
     this.initialized = true;
     this.seenNoteEvents = new Set(this.noteEvents().map(event => event.id));
@@ -1446,6 +1460,14 @@ export class ItemPanel implements OnInit, OnChanges {
       this.acceptNotes(notes);
       this.activity.set(content.activity);
     } else if (item) { void this.loadNotes(); void this.loadActivity(); }
+    if (!item && this.repo.planning) {
+      const projectId = this.projectId();
+      void this.repo.planning.milestones(projectId).then(result => {
+        if (!this.item() && this.projectId() === projectId) this.milestoneOptions.set(result);
+      }).catch(error => {
+        if (!this.item() && this.projectId() === projectId) this.milestoneError.set(message(error));
+      });
+    }
   }
   ngOnChanges(changes: SimpleChanges): void {
     const item = this.item();
@@ -1736,6 +1758,7 @@ export class ItemPanel implements OnInit, OnChanges {
       const contextStoryIds = this.draftContextStoryIds();
       const model = this.draftCodexModel();
       this.saved.emit({ ...value, ...(contextStoryIds.length ? { context_story_ids: contextStoryIds } : {}),
+        ...(this.draft.milestone_id ? { milestone_id: this.draft.milestone_id } : {}),
         ...(model ? { codex_model: model } : {}) });
     } catch (e) {
       this.validationError.set(message(e));

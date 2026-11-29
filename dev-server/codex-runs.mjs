@@ -6,7 +6,7 @@ import { CodexRpc } from './codex-rpc.mjs';
 import { defaultCodexModel, listCodexModels, modelPreference } from './codex-models.mjs';
 import { resolveCodexCommand } from './codex-command.mjs';
 import { fail, text } from './workspace.mjs';
-import { CardWorktrees, git } from './card-worktrees.mjs';
+import { acceptedRef, CardWorktrees, git } from './card-worktrees.mjs';
 import { CardPreviews } from './card-previews.mjs';
 import { commandBlock } from './command-notes.mjs';
 import { imageContext } from './codex-images.mjs';
@@ -146,7 +146,8 @@ export class CodexRuns {
     const card = this.worktree(userId, itemId);
     if (!card) fail(409, 'Start implementation to create a card worktree first.');
     if (action === 'start-preview') {
-      if (card.status === 'merged') fail(409, 'This card workspace has already been merged.');
+      if (['merged', 'accepted'].includes(card.status) && this.workspace.item(itemId, userId).status === 'done')
+        fail(409, 'Reopen the accepted story before starting a preview.');
       this.worktrees.validate(card);
       await this.previews.start(itemId, card);
     } else if (action === 'stop-preview') await this.previews.stop(itemId);
@@ -246,7 +247,8 @@ export class CodexRuns {
       if (action === 'destination') {
         const item = this.workspace.item(itemId, userId);
         if (!item.forked_from_number || !['source', 'project'].includes(value.destination)) fail(400, 'Choose the source story or project merge destination for a fork.');
-        if (card.status === 'merged') fail(409, 'This fork has already been merged.');
+        if (['merged', 'accepted'].includes(card.status) && item.status === 'done')
+          fail(409, 'Reopen this story before changing the accepted version.');
         let target = null;
         if (value.destination === 'source') {
           if (!item.forked_from_id) fail(409, 'The source story was deleted. Choose the project destination.');
@@ -262,30 +264,45 @@ export class CodexRuns {
         if (card.merge_mode !== 'managed') fail(409, 'Select managed merging before preparing a merge.');
         // Old approval is invalid even if conflict preparation fails.
         this.saveWorktree(itemId, { ...card, status: 'working', review_head: null, review_base: null });
-        result = this.worktrees.prepare(card);
+        const main = git(card.root, 'for-each-ref', '--format=%(refname)', 'refs/heads/main');
+        result = this.worktrees.prepare(!card.target_path && main === 'refs/heads/main'
+          ? { ...card, target_branch: 'main' } : card);
       } else if (action === 'merge') {
+        const item = this.workspace.item(itemId, userId);
+        if (item.status === 'done') fail(409, 'Reopen the story before accepting a new version.');
         if (card.merge_mode !== 'managed' || card.status !== 'prepared') fail(409, 'Prepare a managed merge and test it before approving.');
         if (card.target_item_id && [...this.live.values()].some(run => run.itemId === card.target_item_id)) fail(409, 'Stop the destination story run before merging.');
-        result = this.worktrees.merge(card, value);
-        if (card.target_item_id) {
-          this.db.prepare("update codex_worktrees set status='working',review_head=null,review_base=null where item_id=?").run(card.target_item_id);
+        if (card.target_path) result = this.worktrees.merge(card, value);
+        else {
+          this.worktrees.verifyApproval(card, value, false);
+          result = { ...card, status: 'accepted' };
         }
+        const creation = card.creation_head &&
+          !git(card.root, 'rev-list', '--max-count=1', card.creation_head, '--not', card.review_head)
+          ? card.creation_head : null;
+        git(card.root, 'update-ref', acceptedRef(itemId), card.review_head);
+        this.workspace.asActor('user', () => {
+          this.saveWorktree(itemId, result);
+          if (card.target_item_id)
+            this.db.prepare("update codex_worktrees set status='working',review_head=null,review_base=null where item_id=?").run(card.target_item_id);
+          this.workspace.saveItem(userId, item.project_id, { status: 'done', next_actor: null, next_action: '' }, itemId);
+          this.db.prepare('update items set accepted_head=?,accepted_base=?,accepted_review_base=?,accepted_root=? where id=?')
+            .run(card.review_head, creation, card.review_base, card.root, itemId);
+        }, userId);
       } else if (action === 'manual') result = { ...card, merge_mode: 'manual', status: 'manual', review_head: null, review_base: null };
       else if (action === 'managed') result = { ...card, merge_mode: 'managed', status: 'working', review_head: null, review_base: null };
       else fail(400, 'Unknown integration action.');
-      this.saveWorktree(itemId, result);
+      if (action !== 'merge') this.saveWorktree(itemId, result);
       if (action === 'prepare') {
         await this.previews.stop(itemId);
         await this.preview(userId, itemId, 'start-preview');
       }
-      if (action === 'merge') {
-        await this.previews.stop(itemId);
-        const item = this.workspace.item(itemId, userId);
-        this.workspace.saveItem(userId, item.project_id, { status: 'done', next_actor: null, next_action: '' }, itemId);
-      }
+      if (action === 'merge') await this.previews.stop(itemId);
       this.note(userId, itemId, action === 'destination' ? `Merge destination selected: ${result.target_branch}. Prepare and test this destination before approving a merge.`
-        : action === 'prepare' ? `Prepared ${result.review_head} for testing at ${card.path}. Test this version, then explicitly approve its merge. Any further source or target changes require preparation and testing again.`
-        : action === 'merge' ? `Merged the explicitly approved version into ${card.target_branch}, stopped its preview, and marked the card Done following user acceptance.`
+        : action === 'prepare' ? `Prepared ${result.review_head} for testing at ${card.path}. Test this version, then accept it. Any further source or target changes require preparation and testing again.`
+        : action === 'merge' ? card.target_path
+          ? `Accepted the tested version and merged it into the source story branch ${card.target_branch}.`
+          : `Accepted ${card.review_head} and marked the story Done. It is awaiting a project release.`
         : action === 'manual' ? `Branch retained for manual merging: ${card.branch}. Worktree: ${card.path}. DevPilot will not merge it automatically.` : 'Managed merging selected. Prepare and test the card before approving a merge.');
       return this.state(userId, itemId);
     } catch (error) {

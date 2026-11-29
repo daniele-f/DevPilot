@@ -231,6 +231,9 @@ export class Workspace {
     });
     const now = new Date().toISOString();
     const itemId = id ?? randomUUID();
+    if (Object.hasOwn(value, 'milestone_id') && value.milestone_id != null &&
+      (typeof value.milestone_id !== 'string' || !this.db.prepare('select id from milestones where id=? and project_id=?').get(value.milestone_id, projectId)))
+      fail(404, 'Milestone not found in this project.');
     if (id)
       this.db
         .prepare(
@@ -260,6 +263,8 @@ export class Workspace {
       for (const match of content.matchAll(/!\[[^\]\r\n]*\]\(\/api\/note-images\/([a-f0-9-]{36})\)/g))
         this.db.prepare('update card_images set item_id=? where id=? and project_id=? and item_id is null').run(itemId, match[1], projectId);
     }
+    if (Object.hasOwn(value, 'milestone_id'))
+      this.db.prepare('update items set milestone_id=? where id=?').run(value.milestone_id ?? null, itemId);
     const item = this.item(itemId, userId);
     return item;
   }

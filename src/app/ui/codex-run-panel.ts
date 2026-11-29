@@ -104,7 +104,7 @@ import { CodexMessageField } from './codex-message-field';
           <section class="codex-request" aria-label="Card worktree and preview">
             <h4>Card workspace</h4>
             <dp-brand-loading-status [label]="workspaceLoadingLabel()" [context]="item().id" [phase]="workspaceLoadingPhase()" />
-            @if (item().forked_from_number && workspace.status !== 'merged') {
+            @if (item().forked_from_number && item().status !== 'done') {
               <fieldset [disabled]="working() || active()">
                 <legend>Merge destination</legend>
                 <label><input type="radio" name="fork-destination" value="project" [checked]="!workspace.target_item_id" (change)="selectDestination('project', $event)" /> Project branch: {{workspace.project_target_branch}}</label>
@@ -112,7 +112,7 @@ import { CodexMessageField } from './codex-message-field';
                 <p class="muted">Changing the destination requires preparing and testing again.</p>
               </fieldset>
             }
-            @if (workspace.status !== 'merged') {
+            @if (item().status !== 'done') {
             <div class="codex-actions">
               @if (previewStarting()) {
                 <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()" title="Unavailable while Codex is working">Stop preview</button>
@@ -129,13 +129,13 @@ import { CodexMessageField } from './codex-message-field';
             @if (run()?.preview?.url) { <p class="muted">{{run()?.preview?.url}}</p> }
             @if (run()?.preview?.error) { <dp-error-notice context="This story’s preview failed." [error]="(run()?.preview?.error) || 'No error explanation was provided.'" /> }
             }
-            @if (workspace.status === 'merged') {
-              <p role="status">Approved changes merged into {{workspace.target_branch}}. Final acceptance remains yours.</p>
+            @if (item().status === 'done') {
+              <p role="status">Story accepted. See Done Stories for its release status.</p>
             } @else if (workspace.merge_mode === 'manual') {
               <p>Branch retained for manual merging into {{workspace.target_branch}}.</p>
               <button type="button" class="secondary" (click)="workspaceAction('managed')" [disabled]="working() || active()" title="Unavailable while Codex is working or the preview is active">Use DevPilot-managed merge</button>
             } @else {
-              <p>Prepare the result, test it in this card’s preview, then approve its merge into {{workspace.target_branch}}.</p>
+              <p>Prepare the result, test it in this card’s preview, then accept the tested version.</p>
               <div class="codex-actions">
                 <button type="button" class="secondary" (click)="workspaceAction('prepare')" [disabled]="working() || active() || blocked()" title="Unavailable while Codex is working, the preview is active, or edits are blocked">Prepare for testing</button>
                 @if (workspace.conflicted) {
@@ -148,7 +148,7 @@ import { CodexMessageField } from './codex-message-field';
               }
               @if (workspace.status === 'prepared') {
                 <p>Preparation starts this card’s preview automatically. Once it is ready, open it and test this version before approving. Source or target changes require preparation and testing again.</p>
-                <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()" title="Unavailable while Codex is working, the preview is active, or edits are blocked">I tested this version, approve merge</button>
+                <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()" title="Unavailable while Codex is working, the preview is active, or edits are blocked">I tested this version, mark Done</button>
               }
             }
           </section>
@@ -363,7 +363,7 @@ export class CodexRunPanel implements OnChanges {
   readonly workspaceLoadingLabel = computed(() => {
     const wait = this.workspaceWait();
     if (wait === 'prepare') return this.run()?.preview?.status === 'starting' ? 'Starting the testing preview' : 'Preparing for testing';
-    if (wait === 'merge') return 'Merging approved changes';
+    if (wait === 'merge') return 'Accepting the tested story';
     if (wait === 'resolve_conflicts' || this.run()?.conflict_recovery_pending) return 'Recovering conflicts and preparing for testing';
     return 'Starting preview';
   });
@@ -372,7 +372,7 @@ export class CodexRunPanel implements OnChanges {
     const wait = this.workspaceWait();
     if (this.error()) return 'idle';
     if (run?.conflict_recovery_pending || this.workspaceRequestPending()) return 'pending';
-    if (wait === 'merge') return run?.worktree?.status === 'merged' ? 'success' : 'idle';
+    if (wait === 'merge') return ['accepted', 'merged'].includes(run?.worktree?.status ?? '') ? 'success' : 'idle';
     if (this.previewStarting()) return 'pending';
     return run?.preview?.status === 'running' && (wait !== 'resolve_conflicts' || (run.status === 'review' && run.worktree?.status === 'prepared'))
       ? 'success' : 'idle';

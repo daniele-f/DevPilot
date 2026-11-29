@@ -65,7 +65,7 @@ export interface CardWorktree {
   branch: string;
   target_branch: string;
   merge_mode: 'managed' | 'manual';
-  status: 'working' | 'prepared' | 'merged' | 'manual';
+  status: 'working' | 'prepared' | 'accepted' | 'merged' | 'manual';
   review_head: string | null;
   review_base: string | null;
 }
