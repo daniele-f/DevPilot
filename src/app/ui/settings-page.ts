@@ -72,9 +72,17 @@ export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-perm
     </section>
     <section #notifications id="settings-notifications" class="settings-section" aria-labelledby="notifications-title">
       <h2 id="notifications-title">Notifications</h2>
+      <fieldset class="notification-test-actions" aria-describedby="notification-test-help">
+        <legend>Test notifications</legend>
+        @for (kind of notificationKinds; track kind.key) {
+          <button type="button" class="secondary" (click)="sendTestNotification(kind.key)">{{ kind.testLabel }}</button>
+        }
+      </fieldset>
+      <p id="notification-test-help" class="muted">Enable browser notifications below, then send a sample from this tab.</p>
+      <div role="status">{{ notificationTestStatus() }}</div>
       <p class="muted">Get browser notifications for DevPilot activity while this app is open in a background tab. These preferences apply across all projects on this device.</p>
       <label><input #enabled type="checkbox" [checked]="browserNotifications.preferences().enabled"
-        (change)="toggleNotifications(enabled.checked)" /> Enable browser notifications</label>
+        (change)="toggleNotifications(enabled)" /> Enable browser notifications</label>
       <p class="settings-notice" role="status">{{ browserNotifications.status() }}</p>
       <fieldset aria-label="Notification types">
         @for (kind of notificationKinds; track kind.key) {
@@ -108,6 +116,7 @@ export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-perm
     .settings-section { padding: 24px; margin-bottom: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
     p { line-height: 1.7; margin-bottom: 18px; overflow-wrap: anywhere; }
     fieldset { display: flex; flex-wrap: wrap; gap: 24px; border: 0; padding: 0; margin: 20px 0 0; }
+    .notification-test-actions { gap: 8px; margin: 0 0 8px; }
     legend { margin-bottom: 12px; font-weight: 500; }
     label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
     input { width: auto; margin: 0; accent-color: var(--accent); }
@@ -138,10 +147,13 @@ export class SettingsPage {
 
   readonly preferences = inject(SettingsPreferences);
   readonly browserNotifications = inject(BrowserNotifications);
-  protected readonly notificationKinds: { key: BrowserNotificationKind; label: string }[] = [
-    { key: 'question', label: 'Questions' }, { key: 'approval', label: 'Approval requests' },
-    { key: 'failure', label: 'Failed runs' }, { key: 'review', label: 'Cards ready for review' },
+  protected readonly notificationKinds: { key: BrowserNotificationKind; label: string; testLabel: string }[] = [
+    { key: 'question', label: 'Questions', testLabel: 'Test question' },
+    { key: 'approval', label: 'Approval requests', testLabel: 'Test approval request' },
+    { key: 'failure', label: 'Failed runs', testLabel: 'Test failed run' },
+    { key: 'review', label: 'Cards ready for review', testLabel: 'Test ready for review' },
   ];
+  protected readonly notificationTestStatus = signal('');
   protected readonly codexStatOptions = codexStatOptions;
 
   rememberInitialization(event: Event): void {
@@ -234,7 +246,13 @@ export class SettingsPage {
   readonly local = input(false);
   readonly refreshVersion = input(0);
 
-  async toggleNotifications(enabled: boolean): Promise<void> {
-    await this.browserNotifications.setEnabled(enabled);
+  protected sendTestNotification(kind: BrowserNotificationKind): void {
+    this.browserNotifications.sendTest(kind, status => this.notificationTestStatus.set(status));
+  }
+
+  async toggleNotifications(control: HTMLInputElement): Promise<void> {
+    this.notificationTestStatus.set('');
+    await this.browserNotifications.setEnabled(control.checked);
+    control.checked = this.browserNotifications.preferences().enabled;
   }
 }
