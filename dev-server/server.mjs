@@ -119,7 +119,8 @@ export async function startLocalServer({
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
     try {
-      const path = new URL(request.url, "http://localhost").pathname;
+      const url = new URL(request.url, "http://localhost");
+      const path = url.pathname;
       if (
         !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(
           request.headers.host ?? "",
@@ -368,7 +369,7 @@ export async function startLocalServer({
             coalesce(w.project_target_branch, w.target_branch) as baseBranch
             from items i left join codex_worktrees w on w.item_id=i.id and w.root=?
             where i.project_id=?`).all(cwd, projectId);
-          result = await readGitGraph(cwd, projectId, cards);
+          result = await readGitGraph(cwd, projectId, cards, url.searchParams);
         }
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/story-views$/))) {
           if (method === 'GET') result = workspace.storyViews(userId, match[1]);

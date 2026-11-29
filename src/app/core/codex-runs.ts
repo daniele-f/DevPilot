@@ -1,7 +1,7 @@
 import { InjectionToken } from '@angular/core';
 import { LocalApi, LocalApiError } from './local';
 import { Item, Project } from './models';
-import type { GitGraphHistory } from './git-graph';
+import type { GitGraphHistory, GitGraphPage, GitLogFilters, GitFileChange } from './git-graph';
 
 export interface CodexQuestion {
   id: string;
@@ -110,7 +110,9 @@ export interface CodexHostStats {
 }
 
 export interface CodexClient {
-  gitGraph?(projectId: string, signal: AbortSignal): Promise<GitGraphHistory>;
+  gitChanges?(projectId: string, hash: string, signal: AbortSignal): Promise<{ files: GitFileChange[] }>;
+  gitFileDiff?(projectId: string, hash: string, file: string, signal: AbortSignal, full?: boolean): Promise<{ patch: string }>;
+  gitGraph?(projectId: string, signal: AbortSignal, page?: GitGraphPage, filters?: GitLogFilters): Promise<GitGraphHistory>;
   models?(projectId: string): Promise<CodexModel[]>;
   modelPreference?(scope: 'projects' | 'items', id: string, value?: string | null): Promise<{ model: string | null }>;
   statsUsage?(signal: AbortSignal): Promise<CodexUsage | null>;
@@ -155,8 +157,17 @@ export class LocalCodexRuns implements CodexClient {
   private readonly storyModelSaves = new Map<string, Promise<{ model: string | null }>>();
 
   constructor(private readonly api: LocalApi) {}
-  gitGraph(projectId: string, signal: AbortSignal): Promise<GitGraphHistory> {
-    return this.api.call(`/projects/${encodeURIComponent(projectId)}/git-graph`, 'GET', undefined, signal);
+  gitChanges(projectId: string, hash: string, signal: AbortSignal): Promise<{ files: GitFileChange[] }> {
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/git-graph?commit=${encodeURIComponent(hash)}`, 'GET', undefined, signal);
+  }
+  gitFileDiff(projectId: string, hash: string, file: string, signal: AbortSignal, full = false): Promise<{ patch: string }> {
+    const query = new URLSearchParams({ commit: hash, file });
+    if (full) query.set('context', 'full');
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/git-graph?${query}`, 'GET', undefined, signal);
+  }
+  gitGraph(projectId: string, signal: AbortSignal, page?: GitGraphPage, filters?: GitLogFilters): Promise<GitGraphHistory> {
+    const query = '?' + new URLSearchParams({ ...filters, ...(page ? { offset: String(page.offset), snapshot: page.snapshot } : {}) });
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/git-graph${query}`, 'GET', undefined, signal);
   }
   models(projectId: string): Promise<CodexModel[]> {
     const cached = this.modelCatalogs.get(projectId);

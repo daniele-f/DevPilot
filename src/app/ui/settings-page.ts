@@ -4,7 +4,7 @@ import { ConnectionsPanel } from './connections-panel';
 import { ProjectToolPermissions } from './project-tool-permissions';
 import { ProjectTextSettings } from './project-text-settings';
 import { CodexModelPicker } from './codex-model-picker';
-import { codexStatOptions, SettingsPreferences } from '../core/settings-preferences';
+import { codexStatOptions, dateFormatOptions, SettingsPreferences, timeFormatOptions } from '../core/settings-preferences';
 import { FormsModule } from '@angular/forms';
 import { MarkdownLabel } from './card-references';
 import { BrowserNotifications, type BrowserNotificationKind } from '../core/browser-notifications';
@@ -34,6 +34,27 @@ export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-perm
         <label><input type="radio" name="settings-theme" value="dark" [checked]="theme() === 'dark'"
           (change)="themeChanged.emit('dark')" /> Dark</label>
       </fieldset>
+      <section class="settings-subsection" aria-labelledby="appearance-timestamp-title">
+        <h3 id="appearance-timestamp-title">Date and time</h3>
+        <div class="timestamp-options">
+          <label>
+            Date format
+            <select [ngModel]="preferences.dateFormat()" (ngModelChange)="preferences.setDateFormat($event)">
+              @for (option of dateFormatOptions; track option.key) {
+                <option [value]="option.key">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Time format
+            <select [ngModel]="preferences.timeFormat()" (ngModelChange)="preferences.setTimeFormat($event)">
+              @for (option of timeFormatOptions; track option.key) {
+                <option [value]="option.key">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+        </div>
+      </section>
       @if (local()) {
         <section class="settings-subsection" aria-labelledby="appearance-codex-stats-title">
           <h3 id="appearance-codex-stats-title">Codex stats</h3>
@@ -123,6 +144,9 @@ export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-perm
     .settings-notice { padding: 16px; border-radius: 8px; background: var(--raised); }
     .settings-subsection { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); }
     .settings-subsection h3 { margin: 0 0 16px; font-size: 16px; font-weight: 500; }
+    .timestamp-options { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+    .timestamp-options label { display: grid; flex: 1 1 10rem; max-width: 14rem; min-width: 0; }
+    .timestamp-options select { width: 100%; }
     dp-codex-model-picker:not(:empty) { margin-bottom: 20px; }
     .settings-project-selector h2 { margin: 0; padding-left: 8px; }
     .settings-subsection summary { cursor: pointer; }
@@ -146,6 +170,8 @@ export class SettingsPage {
   }
 
   readonly preferences = inject(SettingsPreferences);
+  protected readonly dateFormatOptions = dateFormatOptions;
+  protected readonly timeFormatOptions = timeFormatOptions;
   readonly browserNotifications = inject(BrowserNotifications);
   protected readonly notificationKinds: { key: BrowserNotificationKind; label: string; testLabel: string }[] = [
     { key: 'question', label: 'Questions', testLabel: 'Test question' },

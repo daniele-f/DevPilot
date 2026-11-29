@@ -7,6 +7,7 @@ import { Item } from '../core/models';
 import { LocalApiError } from '../core/local';
 import { message } from '../core/store';
 import { DatePipe } from '@angular/common';
+import { SettingsPreferences } from '../core/settings-preferences';
 import { NoteContent } from './note-content';
 import { BrainstormThread } from '../core/codex-runs';
 import { NoteDrafts } from '../core/note-drafts';
@@ -73,7 +74,7 @@ import { CodexWorkspacePicker } from './codex-workspace-picker';
             <div class="brainstorm-messages" tabindex="0" aria-label="Chat log">
               @for (entry of discussion.messages || []; track entry.sequence) {
                 <article class="note">
-                  <div class="note-meta"><strong>{{entry.author === 'codex' ? 'Codex' : 'Me'}}</strong><time [attr.datetime]="entry.created_at">{{entry.created_at | date:'MMM d, HH:mm'}}</time></div>
+                  <div class="note-meta"><strong>{{entry.author === 'codex' ? 'Codex' : 'Me'}}</strong><time [attr.datetime]="entry.created_at">{{entry.created_at | date:timestampFormats(entry.created_at).dateTime}}</time></div>
                   <dp-note-content [body]="entry.body" />
                 </article>
               }
@@ -301,6 +302,7 @@ import { CodexWorkspacePicker } from './codex-workspace-picker';
   `,
 })
 export class CodexRunPanel implements OnChanges {
+  protected readonly timestampFormats = inject(SettingsPreferences).timestampFormats;
   readonly rewriteProposal = signal<CardRewrite | null>(null);
   readonly rewriteNotice = signal('');
   readonly rewriteAvailable = signal(true);

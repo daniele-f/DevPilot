@@ -1,5 +1,6 @@
 import { Component, DestroyRef, ElementRef, ViewEncapsulation, afterEveryRender, computed, inject, input } from '@angular/core';
 import { CardReferences } from './card-references';
+import { SettingsPreferences } from '../core/settings-preferences';
 import { renderNoteMarkdown, type QuoteSource } from './note-markdown';
 import { formatImageSize } from './image-size';
 
@@ -26,9 +27,12 @@ export class NoteContent {
   readonly quotePreview = input(false);
   readonly quoteSources = input<ReadonlyMap<string, QuoteSource>>();
   private readonly references = inject(CardReferences);
+  private readonly timestampFormats = inject(SettingsPreferences).timestampFormats;
   readonly html = computed(() => {
     const preview = this.quotePreview();
-    const html = renderNoteMarkdown(this.body(), { preview, sources: this.quoteSources() });
+    const html = renderNoteMarkdown(this.body(), {
+      preview, sources: this.quoteSources(), timestampFormat: timestamp => this.timestampFormats(timestamp).dateTime,
+    });
     return preview ? html : this.references.linkHtml(html, { titleHints: true });
   });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

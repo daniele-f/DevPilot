@@ -1,5 +1,6 @@
 import { Marked, Renderer, type Tokens } from 'marked';
 import { formatDate } from '@angular/common';
+import { defaultTimestampFormats } from '../core/settings-preferences';
 import { markdownLinkTooltip } from './markdown-link-tooltip';
 
 function escapeHtml(value: string): string {
@@ -15,7 +16,7 @@ quoteTextRenderer.link = function ({ tokens }) { return this.parser.parseInline(
 export const noteQuoteFragment = /^#(story-note-[\w-]+)$/;
 export const noteAnchorId = (noteId: string): string => 'story-note-' + noteId;
 export type QuoteSource = { author?: string | null; created_at: string };
-type QuoteOptions = { preview?: boolean; sources?: ReadonlyMap<string, QuoteSource> };
+type QuoteOptions = { preview?: boolean; sources?: ReadonlyMap<string, QuoteSource>; timestampFormat?: (timestamp: number) => string };
 
 export const brainstormStartedLabel = 'Brainstorm thread started';
 // Older Codex notes stored a misencoded arrow after the label.
@@ -61,7 +62,7 @@ function renderQuote(this: Renderer, quote: Tokens.Blockquote, options: QuoteOpt
   const byline = author ? `<span class="note-author${authorClass}">${author}</span>` : '';
   const time = date ? Date.parse(date) : NaN;
   const timestamp = date && Number.isFinite(time)
-    ? `<time datetime="${escapeHtml(date)}">${formatDate(time, 'MMM d, y · HH:mm', 'en-US')}</time>` : '';
+    ? `<time datetime="${escapeHtml(date)}">${formatDate(time, options.timestampFormat?.(time) ?? defaultTimestampFormats(time).dateTime, 'en-US')}</time>` : '';
   const jump = options.preview ? '' : `<a href="${escapeHtml(source.href)}">Original note</a>`;
   const renderParagraph = (text: string, tokens: Tokens.Paragraph['tokens']) =>
     '<p>' + (isLegacyBrainstormLabel(text, role)

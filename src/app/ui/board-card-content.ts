@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
-import { Component, input } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import { Item } from '../core/models';
+import { SettingsPreferences } from '../core/settings-preferences';
 import { CardText } from './card-references';
 import { WorkflowSummary } from './workflow-summary';
 import { StoryPriority, StoryTypeLabel } from './story-indicators';
@@ -21,15 +22,17 @@ import { StoryPriority, StoryTypeLabel } from './story-indicators';
     <dp-workflow-summary [item]="item()" />
     <footer>
       <span dpStoryPriority [priority]="item().priority"></span>
-      <span class="card-date" [attr.title]="item().created_at | date:'EEEE, MMMM d, y · HH:mm:ss z'">{{item().created_at | date:dateFormat()}}</span>
+      <time class="card-date" [attr.datetime]="item().created_at" [attr.title]="item().created_at | date:timestampFormats(item().created_at).dateTimeZone">{{item().created_at | date:dateFormat()}}</time>
     </footer>
   `,
 })
 export class BoardCardContent {
+  protected readonly timestampFormats = inject(SettingsPreferences).timestampFormats;
   readonly item = input.required<Item>();
   readonly preview = input(false);
   dateFormat(): string {
     const created = new Date(this.item().created_at);
-    return created.toDateString() === new Date().toDateString() ? 'HH:mm' : 'MMM d';
+    const formats = this.timestampFormats(this.item().created_at);
+    return created.toDateString() === new Date().toDateString() ? formats.time : formats.date;
   }
 }
