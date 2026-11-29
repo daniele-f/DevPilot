@@ -108,6 +108,53 @@ async function setup(t, databasePath = ':memory:') {
   return { request, project, item, wait, restart };
 }
 
+test('direct implementation uses the project folder and survives an API restart', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'dp-direct-'));
+  const { request, project, item, wait, restart } = await setup(t, join(directory, 'workspace.sqlite'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const story = await item('modelselection');
+  const path = `/items/${story.id}/codex`;
+  const configured = await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  assert.equal(configured.status, 200);
+
+  const started = await request(path, 'POST', { workspace_mode: 'direct' });
+  assert.equal(started.status, 200);
+  assert.equal(started.body.worktree, null);
+  assert.equal(started.body.cwd, configured.body.cwd);
+  assert.equal(started.body.workspace_mode, 'direct');
+  const reviewed = await wait(story.id, run => run?.status === 'review');
+  assert.ok(reviewed.thread_id);
+  const card = (await request(`/projects/${project.id}/items`)).body.find(row => row.id === story.id);
+  assert.equal(card.status, 'testing');
+  assert.equal(card.next_actor, 'user');
+
+  await restart();
+  const continued = await request(path, 'POST', { message: 'Follow up.' });
+  assert.equal(continued.status, 200);
+  assert.equal(continued.body.worktree, null);
+  const result = await wait(story.id, run => run?.status === 'review');
+  assert.equal(result.cwd, configured.body.cwd);
+  assert.equal(result.thread_id, reviewed.thread_id);
+  assert.match(result.summary, /^resume:/);
+});
+
+test('only one direct implementation can run in the same project folder', async t => {
+  const { request, project, item, wait } = await setup(t);
+  assert.equal((await request(`/projects/${project.id}/codex`, 'PUT', { cwd })).status, 200);
+  const first = await item('question');
+  const second = await item('modelselection');
+  const path = id => `/items/${id}/codex`;
+  assert.equal((await request(path(first.id), 'POST', { workspace_mode: 'direct' })).status, 200);
+  await wait(first.id, run => run?.status === 'waiting');
+  const rejected = await request(path(second.id), 'POST', { workspace_mode: 'direct' });
+  assert.equal(rejected.status, 409);
+  assert.match(rejected.body.message, /working directly/);
+  const isolated = await request(path(second.id), 'POST', {});
+  assert.equal(isolated.status, 200);
+  assert.ok(isolated.body.worktree);
+  await wait(second.id, run => run?.status === 'review');
+});
+
 test('Codex model preferences persist and apply on implementation and brainstorm follow-ups', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'dp-models-'));
   const { request, project, item, wait, restart } = await setup(t, join(directory, 'workspace.sqlite'));
@@ -962,6 +1009,60 @@ test('integration API accepts exactly the tested version and leaves publication 
   assert.equal(git('rev-parse', 'HEAD'), published.body.commit);
   assert.equal((await request('/items/not-owned/codex/prepare', 'POST', {})).status, 404);
   assert.equal((await request('/items/not-owned/codex/start-preview', 'POST', {})).status, 404);
+});
+
+test('a reopened card can switch to direct implementation after its worktree is published', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'dp-merged-direct-'));
+  const { request, project, item, wait, restart } = await setup(t, join(directory, 'workspace.sqlite'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const projectPath = `/projects/${project.id}`;
+  const configured = await request(`${projectPath}/codex`, 'PUT', { cwd });
+  assert.equal(configured.status, 200);
+  const story = await item('modelselection');
+  const base = `/items/${story.id}/codex`;
+  assert.equal((await request(base, 'POST')).status, 200);
+  const isolated = await wait(story.id, run => run?.status === 'review');
+  const filename = `${story.id}.txt`;
+  await writeFile(join(isolated.cwd, filename), 'merged result');
+  const direct = { workspace_mode: 'direct' };
+  assert.equal((await request(base, 'POST', direct)).status, 409);
+
+  const prepared = await request(`${base}/prepare`, 'POST', {});
+  assert.equal(prepared.status, 200, JSON.stringify(prepared.body));
+  const { review_head, review_base } = prepared.body.worktree;
+  const accepted = await request(`${base}/merge`, 'POST', { approved: true, head: review_head, base: review_base });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.equal(accepted.body.worktree.status, 'accepted');
+  assert.equal(await readFile(join(isolated.cwd, filename), 'utf8'), 'merged result');
+  await assert.rejects(readFile(join(cwd, filename), 'utf8'), { code: 'ENOENT' });
+  const planningPath = `${projectPath}/planning`;
+  const draft = await request(`${planningPath}/preview`, 'POST', {});
+  assert.equal(draft.body.ready, true, JSON.stringify(draft.body));
+  const published = await request(`${planningPath}/publish`, 'POST', { token: draft.body.token, notes: 'Published worktree changes.' });
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  assert.equal((await request(base)).body.worktree.status, 'merged');
+  assert.equal((await request(`${projectPath}/items/${story.id}`, 'PATCH', { status: 'testing' })).status, 200);
+
+  const switched = await request(base, 'POST', direct);
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  assert.equal(switched.body.worktree, null);
+  assert.equal(switched.body.cwd, configured.body.cwd);
+  const reviewed = await wait(story.id, run => run?.status === 'review');
+  assert.match(reviewed.summary, /^start:/);
+  assert.equal(await readFile(join(isolated.cwd, filename), 'utf8'), 'merged result');
+  assert.equal(await readFile(join(cwd, filename), 'utf8'), 'merged result');
+  assert.equal((await request(`${base}/managed`, 'POST', {})).status, 409);
+
+  await restart();
+  assert.equal((await request(base, 'POST', { message: 'Follow up.' })).status, 200);
+  const continued = await wait(story.id, run => run?.status === 'review');
+  assert.equal(continued.workspace_mode, 'direct');
+  assert.equal(continued.cwd, configured.body.cwd);
+  assert.match(continued.summary, /^resume:/);
+  assert.equal((await request(`${projectPath}/items/${story.id}`, 'PATCH', { status: 'done' })).status, 200);
+  const directDraft = await request(`${planningPath}/preview`, 'POST', {});
+  assert.equal(directDraft.body.ready, true, JSON.stringify(directDraft.body));
+  assert.deepEqual(directDraft.body.stories.map(entry => entry.id), [story.id]);
 });
 
 test('acceptance stops only its own preview and rejected approval preserves it', async t => {

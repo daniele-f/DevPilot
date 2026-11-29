@@ -12,6 +12,7 @@ import {
   signal,
 } from "@angular/core";
 import { DatePipe } from "@angular/common";
+import { SettingsPreferences } from '../core/settings-preferences';
 import { A11yModule } from "@angular/cdk/a11y";
 import {
   AI_CONNECTIONS,
@@ -141,7 +142,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
                 @if (connection.last_used_at) {
                   <small
                     >Last request
-                    {{ connection.last_used_at | date: "medium" }}</small
+                    {{ connection.last_used_at | date:timestampFormats(connection.last_used_at).dateTimeSeconds }}</small
                   >
                 }
               </div>
@@ -321,6 +322,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
   ],
 })
 export class ConnectionsPanel implements OnInit, OnChanges {
+  protected readonly timestampFormats = inject(SettingsPreferences).timestampFormats;
   dismiss(event: Event): void {
     if (this.inline()) return;
     event.preventDefault();

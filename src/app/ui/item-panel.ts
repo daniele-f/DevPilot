@@ -3,6 +3,7 @@ import { PreviewBadge } from './preview-badge';
 import { ErrorNotice } from './error-notice';
 import { RewriteText } from './rewrite-text';
 import { CodexModelPicker } from './codex-model-picker';
+import { CodexWorkspacePicker } from './codex-workspace-picker';
 import { QuickAccept } from "./quick-accept";
 import { CodexStatusPill } from './codex-status-pill';
 import { ConfirmationDialog } from './confirmation-dialog';
@@ -35,6 +36,8 @@ import {
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe, NgTemplateOutlet } from "@angular/common";
+import { SettingsPreferences } from '../core/settings-preferences';
+import { copyTextToClipboard } from '../core/clipboard';
 import { A11yModule } from "@angular/cdk/a11y";
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TextareaFit } from "./textarea-fit";
@@ -80,7 +83,7 @@ export interface ItemPanelPosition {
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [ContextStories, ForkStoryDialog, CardText, PreviewBadge, CdkScrollable, RewriteText, CodexModelPicker, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
+  imports: [ContextStories, ForkStoryDialog, CardText, PreviewBadge, CdkScrollable, RewriteText, CodexModelPicker, CodexWorkspacePicker, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
   template: `
     @if (forkOpen() && item(); as source) {
       <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
@@ -381,7 +384,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                   <div class="story-activity-content">
                     <span><span [class.note-author-me]="entry.activity.actor === 'user'" [class.note-author-codex]="entry.activity.actor === 'codex'">{{ activityAuthor(entry.activity) }}</span> {{ activityAction(entry.activity) }}<dp-activity-tooltip [activity]="entry.activity"
                       [tooltipId]="'activity-tooltip-' + entry.activity.id" /></span>
-                    <time [attr.datetime]="entry.created_at">{{ entry.created_at | date: "MMM d, y · HH:mm" }}</time>
+                    <time [attr.datetime]="entry.created_at">{{ entry.created_at | date:timestampFormats(entry.created_at).dateTime }}</time>
                     @if (entry.activity.kind === 'note_deleted') {
                       <span class="story-activity-private">Only visible to me</span>
                     }
@@ -403,7 +406,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               <article class="note" [id]="noteAnchorId(note.id)" tabindex="-1">
                 <div class="note-meta">
                   <span class="note-author" [class.note-author-me]="note.author === 'user'" [class.note-author-codex]="note.author === 'codex'">{{ noteAuthor(note) }}</span>
-                  <time [attr.datetime]="note.created_at">{{ note.created_at | date: "MMM d, y · HH:mm" }}@if (note.edited_at) { - <span [attr.title]="'Edited on ' + (note.edited_at | date: 'MMM d, y · HH:mm')">Edited</span> }</time>
+                  <time [attr.datetime]="note.created_at">{{ note.created_at | date:timestampFormats(note.created_at).dateTime }}@if (note.edited_at) { - <span [attr.title]="'Edited on ' + (note.edited_at | date:timestampFormats(note.edited_at).dateTime)">Edited</span> }</time>
                   <dp-note-menu [showEditActions]="note.author === 'user' && editingNote() !== note.id"
                     [editDisabled]="noteBusy() || busy() || editingNote() !== null"
                     [replyDisabled]="replyDisabled()" [hasThread]="!!threadId"
@@ -521,6 +524,9 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               @if (codexPanel(); as panel) {
                 @let showWorkAction = panel.run()?.status !== 'needs_input' || panel.run()?.brainstorm_finished;
                 @if (panel.client && (current.status === 'testing' || showWorkAction)) {
+                  @if (showWorkAction && panel.canChooseWorkspace()) {
+                    <dp-codex-workspace-picker [(mode)]="panel.workspaceMode" [disabled]="!panel.canStart()" />
+                  }
                   <div class="story-work-actions">
                     @if (current.status === 'testing') {
                       <button type="button" class="secondary" (click)="requestWork('brainstorm')"
@@ -614,6 +620,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
   `,
 })
 export class ItemPanel implements OnInit, OnChanges {
+  protected readonly timestampFormats = inject(SettingsPreferences).timestampFormats;
   readonly confirmedAiTitle = signal<string | null>(null);
   readonly confirmedAiDescription = signal<string | null>(null);
   readonly missingTitle = signal(false);
@@ -1343,7 +1350,7 @@ export class ItemPanel implements OnInit, OnChanges {
     const value = `#${number} - ${item.title}`;
     this.copyError.set("");
     this.numberCopied.set(false);
-    const copied = await this.copyText(value);
+    const copied = await copyTextToClipboard(value);
     if (this.destroyed) return;
     if (copied) {
       this.numberCopied.set(true);
@@ -1356,7 +1363,7 @@ export class ItemPanel implements OnInit, OnChanges {
   async copyNote(note: Note): Promise<void> {
     clearTimeout(this.noteCopyTimer);
     this.noteCopyStatus.set(null);
-    const copied = await this.copyText(note.body);
+    const copied = await copyTextToClipboard(note.body);
     if (this.destroyed) return;
     this.noteCopyStatus.set({ id: note.id, message: copied ? 'Copied' : 'Copy failed. Select the note text and copy it manually.' });
     this.noteCopyTimer = setTimeout(() => this.noteCopyStatus.set(null), copied ? 2000 : 6000);
@@ -1395,35 +1402,6 @@ export class ItemPanel implements OnInit, OnChanges {
     if (!target) return;
     this.stopAutoScroll();
     jumpToNote(target);
-  }
-  private async copyText(value: string): Promise<boolean> {
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(value);
-      copied = true;
-    } catch {
-      // The local phone URL uses HTTP, where the modern clipboard API may be
-      // unavailable. Keep a user-initiated fallback and restore editor focus.
-      const focused = document.activeElement as HTMLElement | null;
-      const selection = focused instanceof HTMLTextAreaElement || focused instanceof HTMLInputElement
-        ? [focused.selectionStart, focused.selectionEnd] as const : null;
-      const field = document.createElement("textarea");
-      field.value = value;
-      field.readOnly = true;
-      field.style.cssText = "position:fixed;left:-9999px;top:0";
-      document.body.appendChild(field);
-      try {
-        field.select();
-        copied = document.execCommand("copy");
-      } catch {} finally {
-        field.remove();
-        focused?.focus({ preventScroll: true });
-        if (selection && (focused instanceof HTMLTextAreaElement || focused instanceof HTMLInputElement)) {
-          try { focused.setSelectionRange(selection[0], selection[1]); } catch {}
-        }
-      }
-    }
-    return copied;
   }
   ngOnInit(): void {
     const position = this.initialPosition();

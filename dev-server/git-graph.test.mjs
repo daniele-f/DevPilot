@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -25,8 +25,8 @@ test('local Git graph reports project history, card labels, and checkout states'
   const project = await (await request('/projects', 'POST', { name: 'Graph' })).json();
   const projectPath = '/projects/' + project.id;
   const graphPath = projectPath + '/git-graph';
-  const graph = async () => {
-    const response = await request(graphPath);
+  const graph = async (query = '') => {
+    const response = await request(graphPath + query);
     assert.equal(response.status, 200);
     return response.json();
   };
@@ -54,8 +54,12 @@ test('local Git graph reports project history, card labels, and checkout states'
   const item = await itemResponse.json();
   const branch = `devpilot/${project.id}/${item.id}`;
   const commit = subject => run('commit', '--allow-empty', '-m', subject);
+  writeFileSync(join(checkout, 'log sample.txt'), 'History sample');
+  run('add', 'log sample.txt');
   commit('Initial commit');
   run('switch', '-c', branch);
+  writeFileSync(join(checkout, 'merged file.txt'), 'On the card branch');
+  run('add', 'merged file.txt');
   commit('Card commit included in merge');
   run('switch', 'main');
   run('merge', '--no-ff', '-m', 'Merge card', branch);
@@ -70,6 +74,22 @@ test('local Git graph reports project history, card labels, and checkout states'
   const history = await graph();
   assert.equal(history.state, 'ready');
   assert.equal(history.hasMore, false);
+  assert.equal(history.currentBranch, 'main');
+  assert.ok(history.references.some(ref => ref.kind === 'tag' && ref.name === 'main'));
+  const root = history.commits.find(commit => commit.subject === 'Initial commit');
+  assert.equal(root.author, 'DevPilot Test');
+  assert.deepEqual(root.changedPaths, ['log sample.txt']);
+  assert.deepEqual(history.commits.find(commit => commit.subject === 'Merge card').changedPaths, ['merged file.txt']);
+  assert.deepEqual(history.commits.find(commit => commit.hash === cardHead).changedPaths, []);
+  assert.deepEqual((await graph('?commit=' + root.hash)).files, [{ status: 'A', path: 'log sample.txt' }]);
+  const filePatch = async (hash, file) => (await graph('?' + new URLSearchParams({ commit: hash, file }))).patch;
+  assert.match(await filePatch(root.hash, 'log sample.txt'), /^\+History sample$/m);
+  const merge = history.commits.find(commit => commit.subject === 'Merge card');
+  assert.match(await filePatch(merge.hash, 'merged file.txt'), /^\+On the card branch$/m);
+  assert.equal(await filePatch(merge.hash, '*.txt'), '');
+  assert.deepEqual((await graph('?path=log%20sample.txt')).commits.map(commit => commit.hash), [root.hash]);
+  assert.equal((await graph('?author=Nobody')).commits.length, 0);
+  assert.ok(!(await graph('?ref=tag/main')).commits.some(commit => commit.hash === cardHead));
   assert.deepEqual(history.commits.find(commit => commit.hash === cardHead)?.labels, [
     { name: branch, cardNumber: item.card_number, title: item.title, base: false },
   ]);
@@ -89,5 +109,33 @@ test('local Git graph reports project history, card labels, and checkout states'
   const capped = await graph();
   assert.equal(capped.commits.length, 100);
   assert.equal(capped.hasMore, true);
-  assert.ok(capped.commits.some(commit => commit.subject === 'Local commit 101'));
+  const newest = capped.commits.find(commit => commit.subject === 'Local commit 101');
+  assert.equal(Date.parse(newest?.committedAt), 1700000000 * 1000);
+  assert.equal(capped.nextPage?.offset, 100);
+  const query = '?' + new URLSearchParams(capped.nextPage);
+  const older = await graph(query);
+  assert.equal(older.hasMore, false);
+  assert.equal(older.nextPage, null);
+  const commits = [...capped.commits, ...older.commits];
+  assert.equal(new Set(commits.map(commit => commit.hash)).size, commits.length);
+  assert.equal(commits.length, 101 + history.commits.length);
+  assert.deepEqual(older.commits.find(commit => commit.subject === 'Initial commit').changedPaths, ['log sample.txt']);
+  assert.equal((await request(graphPath + '?offset=100')).status, 400);
+  commit('New commit after loading history');
+  assert.equal((await request(graphPath + query)).status, 409);
+  const contextPath = 'context.txt';
+  const lines = Array.from({ length: 25 }, (_, i) => 'Line ' + (i + 1));
+  writeFileSync(join(checkout, contextPath), lines.join('\n') + '\n');
+  run('add', contextPath);
+  commit('Add context fixture');
+  lines[12] = 'Changed middle';
+  writeFileSync(join(checkout, contextPath), lines.join('\n') + '\n');
+  run('add', contextPath);
+  commit('Change the middle line');
+  const hash = run('rev-parse', 'HEAD');
+  assert.doesNotMatch(await filePatch(hash, contextPath), /^ Line (1|25)$/m);
+  const full = await graph('?' + new URLSearchParams({ commit: hash, file: contextPath, context: 'full' }));
+  assert.match(full.patch, /^ Line 1$/m);
+  assert.match(full.patch, /^ Line 25$/m);
+  assert.match(full.patch, /^-Line 13\n\+Changed middle$/m);
 });

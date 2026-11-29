@@ -5,6 +5,7 @@ import { Icon } from './icon';
 const STORY_VIEWS = [
   { id: 'board', label: 'Board' },
   { id: 'list', label: 'List' },
+  { id: 'history', label: 'History' },
   { id: 'archive', label: 'Archive' },
 ] as const;
 
@@ -16,13 +17,16 @@ export type StoryDisplayMode = (typeof STORY_VIEWS)[number]['id'];
   host: { class: 'view-tabs', role: 'group', 'aria-label': 'View' },
   template: `
     @for (option of views; track option.id) {
-      <button type="button" [class.active]="view() === option.id" [attr.aria-pressed]="view() === option.id"
-        (click)="viewSelected.emit(option.id)"><dp-icon [name]="option.id" /> {{ option.label }}</button>
+      @if (option.id !== 'history' || showHistory()) {
+        <button type="button" [class.active]="view() === option.id" [attr.aria-pressed]="view() === option.id"
+          (click)="viewSelected.emit(option.id)"><dp-icon [name]="option.id === 'history' ? 'activity' : option.id" /> {{ option.label }}</button>
+      }
     }
   `,
 })
 export class StoryViewSwitcher {
   readonly views = STORY_VIEWS;
+  readonly showHistory = input(false);
   readonly view = input.required<StoryDisplayMode>();
   readonly viewSelected = output<StoryDisplayMode>();
 }

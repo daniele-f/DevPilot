@@ -1,0 +1,131 @@
+import { Component, inject, signal } from '@angular/core';
+import { Meta, Title } from '@angular/platform-browser';
+import { IconToggle } from './icon-toggle';
+import { SwitchControl } from './switch-control';
+
+type ExampleColumn = 'first' | 'second';
+
+@Component({
+  selector: 'app-root',
+  imports: [IconToggle, SwitchControl],
+  template: `
+    <main>
+      <a href="/ui-showcase#showcase-fields">Back to UI Showcase</a>
+      <h1>On/off controls</h1>
+      <p>Change any control to swap the On and Off columns. The examples use demo data.</p>
+      <table class="examples" aria-label="On and off control comparison">
+        <thead>
+          <tr>
+            <th scope="col">Control</th>
+            @for (column of columns; track column) {
+              <th scope="col">{{ onColumn() === column ? 'On' : 'Off' }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (example of examples; track example.id) {
+            <tr>
+              <th scope="row">{{ example.label }}</th>
+              @for (column of columns; track column) {
+                @let enabled = onColumn() === column;
+                <td>
+                  @switch (example.id) {
+                    @case ('checkbox') {
+                      <label class="option">
+                        <input #checkbox type="checkbox" [checked]="enabled" (change)="setEnabled(column, checkbox.checked)" />
+                        Notifications
+                      </label>
+                    }
+                    @case ('switch') {
+                      <label dpSwitch [checked]="enabled" (checkedChange)="setEnabled(column, $event)">Notifications</label>
+                    }
+                    @case ('toggle') {
+                      <button type="button" class="secondary toggle-button" [attr.aria-pressed]="enabled"
+                        (click)="setEnabled(column, !enabled)">Notifications</button>
+                    }
+                    @case ('status') {
+                      <button type="button" class="secondary status-button" [attr.aria-pressed]="enabled"
+                        (click)="setEnabled(column, !enabled)">
+                        Notifications <span aria-hidden="true">{{ enabled ? 'On' : 'Off' }}</span>
+                      </button>
+                    }
+                    @case ('icon') {
+                      <button dpIconToggle label="Notifications" [pressed]="enabled"
+                        (click)="setEnabled(column, !enabled)"></button>
+                    }
+                    @default {
+                      @let segmented = example.id === 'segments';
+                      <fieldset class="choice" [class.segments]="segmented" aria-label="Notifications">
+                        @for (choice of choices; track choice.label) {
+                          <label class="option">
+                            <input type="radio" [class.sr-only]="segmented" [name]="example.id + '-' + column"
+                              [checked]="enabled === choice.enabled" (change)="setEnabled(column, choice.enabled)" />
+                            <span>{{ choice.label }}</span>
+                          </label>
+                        }
+                      </fieldset>
+                    }
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </main>
+  `,
+  styles: [`
+    main { width: min(100%, 64rem); margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+    h1 { margin-block: 1.25rem 0.5rem; font-size: clamp(1.75rem, 5vw, 2.75rem); }
+    .examples { width: 100%; table-layout: fixed; border-collapse: collapse; margin-block-start: 1.5rem; }
+    th, td {
+      padding: 0.75rem clamp(0.25rem, 2vw, 1rem);
+      border-bottom: 1px solid var(--border);
+      text-align: start;
+      overflow-wrap: anywhere;
+    }
+    thead { background: var(--raised); }
+    th:first-child { width: 27%; }
+    td { background: var(--panel); }
+    td .secondary { max-inline-size: 100%; white-space: normal; }
+    td .switch-control { flex-wrap: wrap; }
+    .choice, .option { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .choice { min-inline-size: 0; border: 0; margin: 0; padding: 0; }
+    .option input:not(.sr-only) { inline-size: 1rem; block-size: 1rem; margin: 0; padding: 0; accent-color: var(--accent); }
+    .status-button { flex-wrap: wrap; }
+    .status-button span { padding: 0.125rem 0.5rem; border: 1px solid var(--muted); border-radius: 999px; }
+    .status-button[aria-pressed="true"] span { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .segments { display: inline-flex; flex-wrap: nowrap; gap: 1px; padding: 2px; border: 1px solid var(--muted); border-radius: 7px; }
+    .segments span { display: block; padding: 0.375rem clamp(0.35rem, 1.5vw, 0.75rem); border-radius: 4px; cursor: pointer; }
+    .segments input:checked + span { background: var(--accent); color: var(--accent-ink); }
+    .segments input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (forced-colors: active) {
+      .segments input:checked + span { outline: 1px solid Highlight; outline-offset: -1px; }
+      .segments input:focus-visible + span { outline: 2px solid Highlight; outline-offset: 2px; }
+    }
+  `],
+})
+export class UiTest {
+  protected readonly columns = ['first', 'second'] as const;
+  protected readonly onColumn = signal<ExampleColumn>('first');
+  protected readonly examples = [
+    { id: 'checkbox', label: 'Checkbox' },
+    { id: 'switch', label: 'Switch' },
+    { id: 'toggle', label: 'Toggle button' },
+    { id: 'radios', label: 'On/Off radios' },
+    { id: 'segments', label: 'Segmented choice' },
+    { id: 'status', label: 'Status button' },
+    { id: 'icon', label: 'Icon toggle' },
+  ] as const;
+  protected readonly choices = [{ label: 'On', enabled: true }, { label: 'Off', enabled: false }];
+
+  constructor() {
+    inject(Title).setTitle('On/off Controls · DevPilot');
+    inject(Meta).addTag({ name: 'robots', content: 'noindex' });
+  }
+
+  protected setEnabled(column: ExampleColumn, enabled: boolean): void {
+    const otherColumn = column === 'first' ? 'second' : 'first';
+    this.onColumn.set(enabled ? column : otherColumn);
+  }
+}

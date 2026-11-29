@@ -4,16 +4,18 @@ import { ConnectionsPanel } from './connections-panel';
 import { ProjectToolPermissions } from './project-tool-permissions';
 import { ProjectTextSettings } from './project-text-settings';
 import { CodexModelPicker } from './codex-model-picker';
-import { codexStatOptions, SettingsPreferences } from '../core/settings-preferences';
+import { codexStatOptions, dateFormatOptions, SettingsPreferences, timeFormatOptions } from '../core/settings-preferences';
 import { FormsModule } from '@angular/forms';
 import { MarkdownLabel } from './card-references';
+import { IconToggle } from './icon-toggle';
+import { SwitchControl } from './switch-control';
 import { BrowserNotifications, type BrowserNotificationKind } from '../core/browser-notifications';
 
 export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-permissions';
 
 @Component({
   selector: 'dp-settings-page',
-  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, MarkdownLabel],
+  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, MarkdownLabel, IconToggle, SwitchControl],
   template: `
     <div class="settings-options">
     <div id="settings-project-selector" class="settings-project-selector" [class.is-stuck]="projectSelectorStuck()">
@@ -34,13 +36,34 @@ export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-perm
         <label><input type="radio" name="settings-theme" value="dark" [checked]="theme() === 'dark'"
           (change)="themeChanged.emit('dark')" /> Dark</label>
       </fieldset>
+      <section class="settings-subsection" aria-labelledby="appearance-timestamp-title">
+        <h3 id="appearance-timestamp-title">Date and time</h3>
+        <div class="timestamp-options">
+          <label>
+            Date format
+            <select [ngModel]="preferences.dateFormat()" (ngModelChange)="preferences.setDateFormat($event)">
+              @for (option of dateFormatOptions; track option.key) {
+                <option [value]="option.key">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Time format
+            <select [ngModel]="preferences.timeFormat()" (ngModelChange)="preferences.setTimeFormat($event)">
+              @for (option of timeFormatOptions; track option.key) {
+                <option [value]="option.key">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+        </div>
+      </section>
       @if (local()) {
         <section class="settings-subsection" aria-labelledby="appearance-codex-stats-title">
           <h3 id="appearance-codex-stats-title">Codex stats</h3>
-          <fieldset aria-label="Stats to show">
+          <fieldset class="codex-stat-options" aria-label="Stats to show">
             @for (stat of codexStatOptions; track stat.key) {
-              <label><input #visible type="checkbox" [checked]="preferences.codexStatsVisibility()[stat.key]"
-                (change)="preferences.setCodexStatVisible(stat.key, visible.checked)" /> {{ stat.label }}</label>
+              <label dpSwitch [checked]="preferences.codexStatsVisibility()[stat.key]"
+                (checkedChange)="preferences.setCodexStatVisible(stat.key, $event)">{{ stat.label }}</label>
             }
           </fieldset>
         </section>
@@ -72,24 +95,22 @@ export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-perm
     </section>
     <section #notifications id="settings-notifications" class="settings-section" aria-labelledby="notifications-title">
       <h2 id="notifications-title">Notifications</h2>
-      <fieldset class="notification-test-actions" aria-describedby="notification-test-help">
-        <legend>Test notifications</legend>
+      <p class="muted">Get browser notifications for DevPilot activity whenever the app is open. These preferences apply across all projects on this device.</p>
+      <label dpSwitch class="notification-enable" [checked]="browserNotifications.preferences().enabled"
+        [disabled]="notificationPermissionPending()" (checkedChange)="toggleNotifications($event)">Enable browser notifications</label>
+      <div role="status" [class.settings-notice]="browserNotifications.permissionWarning()">{{ browserNotifications.permissionWarning() }}</div>
+      <fieldset class="notification-types" aria-label="Notification types" [disabled]="!browserNotifications.preferences().enabled">
         @for (kind of notificationKinds; track kind.key) {
-          <button type="button" class="secondary" (click)="sendTestNotification(kind.key)">{{ kind.testLabel }}</button>
+          <div class="labeled-toggle">
+            <button dpIconToggle [id]="'notification-' + kind.key" [label]="kind.label"
+              [pressed]="browserNotifications.preferences()[kind.key]"
+              (click)="browserNotifications.setKindEnabled(kind.key, !browserNotifications.preferences()[kind.key])"></button>
+            <label [attr.for]="'notification-' + kind.key">{{ kind.label }}</label>
+          </div>
         }
       </fieldset>
-      <p id="notification-test-help" class="muted">Enable browser notifications below, then send a sample from this tab.</p>
-      <div role="status">{{ notificationTestStatus() }}</div>
-      <p class="muted">Get browser notifications for DevPilot activity while this app is open in a background tab. These preferences apply across all projects on this device.</p>
-      <label><input #enabled type="checkbox" [checked]="browserNotifications.preferences().enabled"
-        (change)="toggleNotifications(enabled)" /> Enable browser notifications</label>
-      <p class="settings-notice" role="status">{{ browserNotifications.status() }}</p>
-      <fieldset aria-label="Notification types">
-        @for (kind of notificationKinds; track kind.key) {
-          <label><input #kindEnabled type="checkbox" [checked]="browserNotifications.preferences()[kind.key]"
-            [disabled]="!browserNotifications.preferences().enabled" (change)="browserNotifications.setKindEnabled(kind.key, kindEnabled.checked)" /> {{ kind.label }}</label>
-        }
-      </fieldset>
+      <button type="button" class="secondary notification-test-button" (click)="sendTestNotification()">Send test notification</button>
+      <div class="notification-test-status" role="status" [class.settings-notice]="notificationTestStatus()">{{ notificationTestStatus() }}</div>
     </section>
     <section id="settings-tool-permissions" class="settings-section" aria-labelledby="tool-permissions-title">
       <h2 id="tool-permissions-title" tabindex="-1">Tool permissions</h2>
@@ -116,13 +137,31 @@ export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-perm
     .settings-section { padding: 24px; margin-bottom: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
     p { line-height: 1.7; margin-bottom: 18px; overflow-wrap: anywhere; }
     fieldset { display: flex; flex-wrap: wrap; gap: 24px; border: 0; padding: 0; margin: 20px 0 0; }
-    .notification-test-actions { gap: 8px; margin: 0 0 8px; }
+    .codex-stat-options { flex-flow: column nowrap; align-items: flex-start; gap: 8px; }
+    .notification-enable { margin-block-end: 24px; }
+    .notification-types {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px clamp(12px, 3vw, 24px);
+      min-inline-size: 0;
+      max-inline-size: 28rem;
+      margin-block-start: 0;
+    }
+    .labeled-toggle { display: flex; align-items: center; gap: 8px; }
+    .labeled-toggle label { min-inline-size: 0; overflow-wrap: anywhere; }
+    .notification-types:disabled label { cursor: default; }
+    .settings-notice + .notification-types, .notification-test-status.settings-notice { margin-block-start: 8px; }
+    .notification-test-button { margin-block-start: 16px; }
     legend { margin-bottom: 12px; font-weight: 500; }
-    label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    label { display: flex; align-items: center; gap: 8px; }
+    label:not(.switch-control) { cursor: pointer; }
     input { width: auto; margin: 0; accent-color: var(--accent); }
     .settings-notice { padding: 16px; border-radius: 8px; background: var(--raised); }
     .settings-subsection { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); }
     .settings-subsection h3 { margin: 0 0 16px; font-size: 16px; font-weight: 500; }
+    .timestamp-options { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+    .timestamp-options label { display: grid; flex: 1 1 10rem; max-width: 14rem; min-width: 0; }
+    .timestamp-options select { width: 100%; }
     dp-codex-model-picker:not(:empty) { margin-bottom: 20px; }
     .settings-project-selector h2 { margin: 0; padding-left: 8px; }
     .settings-subsection summary { cursor: pointer; }
@@ -146,14 +185,18 @@ export class SettingsPage {
   }
 
   readonly preferences = inject(SettingsPreferences);
+  protected readonly dateFormatOptions = dateFormatOptions;
+  protected readonly timeFormatOptions = timeFormatOptions;
   readonly browserNotifications = inject(BrowserNotifications);
-  protected readonly notificationKinds: { key: BrowserNotificationKind; label: string; testLabel: string }[] = [
-    { key: 'question', label: 'Questions', testLabel: 'Test question' },
-    { key: 'approval', label: 'Approval requests', testLabel: 'Test approval request' },
-    { key: 'failure', label: 'Failed runs', testLabel: 'Test failed run' },
-    { key: 'review', label: 'Cards ready for review', testLabel: 'Test ready for review' },
+  protected readonly notificationKinds: { key: BrowserNotificationKind; label: string }[] = [
+    { key: 'question', label: 'Questions' },
+    { key: 'approval', label: 'Approval requests' },
+    { key: 'failure', label: 'Failed runs' },
+    { key: 'review', label: 'Cards ready for review' },
   ];
   protected readonly notificationTestStatus = signal('');
+  protected readonly notificationPermissionPending = signal(false);
+  private notificationTestRequest = 0;
   protected readonly codexStatOptions = codexStatOptions;
 
   rememberInitialization(event: Event): void {
@@ -179,7 +222,7 @@ export class SettingsPage {
   constructor() {
     afterNextRender(() => {
       const container = document.querySelector<HTMLElement>('.workspace-content');
-      const sections = (['appearance', 'notifications', 'ai', 'tool-permissions'] as const).map(id => ({ id, heading: document.getElementById(id + '-title') }));
+      const sections = (['appearance', 'ai', 'notifications', 'tool-permissions'] as const).map(id => ({ id, heading: document.getElementById(id + '-title') }));
       if (!container || sections.some(section => !section.heading)) return;
       this.container = container;
       this.scrollToSection(this.initialSection(), 'instant');
@@ -246,13 +289,23 @@ export class SettingsPage {
   readonly local = input(false);
   readonly refreshVersion = input(0);
 
-  protected sendTestNotification(kind: BrowserNotificationKind): void {
-    this.browserNotifications.sendTest(kind, status => this.notificationTestStatus.set(status));
+  protected sendTestNotification(): void {
+    const request = ++this.notificationTestRequest;
+    this.notificationTestStatus.set('');
+    this.browserNotifications.sendTest(status => {
+      if (request === this.notificationTestRequest) this.notificationTestStatus.set(status);
+    });
   }
 
-  async toggleNotifications(control: HTMLInputElement): Promise<void> {
+  protected async toggleNotifications(enabled: boolean): Promise<void> {
+    if (this.notificationPermissionPending()) return;
+    this.notificationTestRequest++;
     this.notificationTestStatus.set('');
-    await this.browserNotifications.setEnabled(control.checked);
-    control.checked = this.browserNotifications.preferences().enabled;
+    this.notificationPermissionPending.set(true);
+    try {
+      await this.browserNotifications.setEnabled(enabled);
+    } finally {
+      this.notificationPermissionPending.set(false);
+    }
   }
 }

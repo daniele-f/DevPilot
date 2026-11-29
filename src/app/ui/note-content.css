@@ -1,5 +1,4 @@
 dp-note-content {
-  --note-secondary-text: color-mix(in srgb, color-mix(in srgb, var(--text) 32%, var(--muted)) 88%, #7396c8);
   display: block;
   min-width: 0;
 }
@@ -28,11 +27,11 @@ dp-note-content .note-markdown a { color: var(--accent); text-decoration: underl
 dp-note-content .note-markdown .card-reference-title {
   display: inline-block; max-width: min(32ch, 50vw); overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom;
-  color: var(--note-secondary-text); font-size: .9em; font-weight: 400;
+  color: var(--markdown-secondary-text); font-size: .9em; font-weight: 400;
   margin-inline-start: .35em; padding: 0 .35em;
   border: 1px solid var(--border); border-radius: 4px; background: var(--input);
 }
-dp-note-content .note-markdown blockquote { margin: .75em 0; padding: .25em .85em; border-left: 3px solid var(--border); color: var(--note-secondary-text); }
+dp-note-content .note-markdown blockquote { margin: .75em 0; padding: .25em .85em; border-left: 3px solid var(--border); color: var(--markdown-secondary-text); }
 dp-note-content .note-markdown blockquote > :last-child { margin-bottom: 0; }
 dp-note-content .note-markdown blockquote.note-reply-quote,
 .rich-markdown-input blockquote:has(> p > a[href^="#story-note-"]) {
@@ -61,9 +60,9 @@ dp-note-content.note-quote-preview {
   user-select: none;
   pointer-events: none;
 }
-dp-note-content .note-markdown code { color: var(--note-secondary-text); font-family: ui-monospace, Consolas, monospace; font-size: .9em; background: var(--input); padding: .1em .3em; border-radius: 4px; white-space: pre-wrap; }
+dp-note-content .note-markdown code { color: var(--markdown-secondary-text); font-family: ui-monospace, Consolas, monospace; font-size: .9em; white-space: pre-wrap; }
 dp-note-content .note-markdown pre { max-width: 100%; overflow-x: auto; padding: .8em; border: 1px solid var(--border); border-radius: 6px; background: var(--input); margin: .75em 0; }
-dp-note-content .note-markdown pre code { white-space: pre; padding: 0; background: transparent; overflow-wrap: normal; }
+dp-note-content .note-markdown pre code { white-space: pre; overflow-wrap: normal; }
 dp-note-content .note-markdown table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: .75em 0; }
 dp-note-content .note-markdown :is(th, td) { border: 1px solid var(--border); padding: .4em .65em; text-align: left; }
 dp-note-content .note-markdown :is(th, td)[align="center"] { text-align: center; }
@@ -76,5 +75,5 @@ dp-note-content .note-markdown .note-image-link { display: block; position: rela
 dp-note-content .note-markdown .note-image-link:hover img,
 dp-note-content .note-markdown .note-image-link:focus-visible img { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-dp-note-content .note-markdown .note-image-caption { display: block; color: var(--note-secondary-text); font-size: 12px; margin: 6px 0 12px; }
+dp-note-content .note-markdown .note-image-caption { display: block; color: var(--markdown-secondary-text); font-size: 12px; margin: 6px 0 12px; }
 dp-note-content .note-markdown .note-task-checkbox { white-space: nowrap; font-size: 1.1em; }

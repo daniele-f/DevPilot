@@ -107,8 +107,8 @@
       <h1>Settings</h1>
       <nav aria-label="Settings sections">
         <button type="button" [class.selected]="settingsSection() === 'appearance'" [attr.aria-current]="settingsSection() === 'appearance' ? 'location' : null" aria-controls="settings-appearance" (click)="scrollSettings('appearance')">Appearance</button>
-        <button type="button" [class.selected]="settingsSection() === 'notifications'" [attr.aria-current]="settingsSection() === 'notifications' ? 'location' : null" aria-controls="settings-notifications" (click)="scrollSettings('notifications')">Notifications</button>
         <button type="button" [class.selected]="settingsSection() === 'ai'" [attr.aria-current]="settingsSection() === 'ai' ? 'location' : null" aria-controls="settings-ai" (click)="scrollSettings('ai')">AI connections</button>
+        <button type="button" [class.selected]="settingsSection() === 'notifications'" [attr.aria-current]="settingsSection() === 'notifications' ? 'location' : null" aria-controls="settings-notifications" (click)="scrollSettings('notifications')">Notifications</button>
         <button type="button" [class.selected]="settingsSection() === 'tool-permissions'" [attr.aria-current]="settingsSection() === 'tool-permissions' ? 'location' : null" aria-controls="settings-tool-permissions" (click)="scrollSettings('tool-permissions')">Tool permissions</button>
       </nav>
     </section>
@@ -135,7 +135,8 @@
       </div>
     </div>
   </aside>
-  <main #previewWorkspace class="workspace" [class.settings-workspace]="settingsOpen()">
+  <main #previewWorkspace class="workspace" [class.settings-workspace]="settingsOpen()"
+    [class.history-workspace]="!settingsOpen() && projectView() === 'stories' && historyOpen()">
     <header class="topbar">
       <div class="breadcrumbs">
         <button
@@ -203,10 +204,6 @@
           >
             <dp-icon name="link" /> Connect AI</button
           >}
-          @if(gitGraphAvailable){
-          <button dpGitGraphToggle [expanded]="gitGraphOpen()" controls="project-git-graph"
-            (click)="toggleGitGraph()"></button>
-          }
           <button
             class="icon-button"
             aria-label="Rename project"
@@ -261,18 +258,30 @@
           }
         }
       } @else {
-      @if(gitGraphAvailable){
-      <div id="project-git-graph" class="project-git-graph" [hidden]="!gitGraphOpen()">
-        @if(gitGraphOpen()){ <dp-git-graph [history]="gitGraphHistory()" /> }
-      </div>
-      }
       <div class="view-toolbar">
         <button type="button" class="text-button" (click)="reopenLastStory()"
           [disabled]="!lastStory() || reopening() || store.busy() || store.loading()">Reopen last story</button>
-        <div dpStoryViewSwitcher [view]="archived() ? 'archive' : view()" (viewSelected)="selectStoryView($event)"></div>
-        <label dpStorySearch [query]="search()" (queryChange)="search.set($event)"></label>
+        <div dpStoryViewSwitcher [view]="historyView() ?? (archived() ? 'archive' : view())"
+          [showHistory]="gitGraphAvailable" (viewSelected)="selectStoryView($event)"></div>
+        @if (historyOpen()) {
+          <label dpStorySearch label="Search loaded commits" placeholder="Search loaded commits…"
+            [query]="historyQuery()" (queryChange)="historyQuery.set($event)"
+            (keydown.enter)="historyGraph()?.searchEnter($event)"
+            (keydown.shift.enter)="historyGraph()?.searchEnter($event)"></label>
+        } @else {
+          <label dpStorySearch [query]="search()" (queryChange)="search.set($event)"></label>
+        }
       </div>
-      @if(store.loading()){
+      @if (historyOpen()) {
+        @defer (on immediate) {
+        <dp-git-graph #projectHistory class="fill-viewport" [projectName]="store.project()?.name || 'Repository'" [filters]="logFilters()" (filtersChange)="setLogFilters($event)" [readChanges]="readGitChanges"
+          [(branchesOpen)]="historyBranchesOpen" [readDiff]="readGitDiff"
+          [history]="gitGraphHistory()" [cardNumbers]="historyCards()" [query]="historyQuery()"
+          [loadingMore]="gitGraphLoadingMore()" [moreError]="gitGraphMoreError()"
+          (refresh)="refreshGitGraph()" (openCard)="openHistoryCard($event)"
+          (copyFeedback)="notify($event)" />
+        } @error { <p role="alert">Could not load History. Reload the page to try again.</p> }
+      } @else if(store.loading()){
       <div class="stories-loading" aria-busy="true">
         @if(view()==='board' && !archived()){
         <div class="board" [style.grid-template-columns]="boardColumns()" aria-hidden="true">
@@ -425,7 +434,7 @@
               }
             </select></label
           ><span dpStoryPriority class="list-priority" [priority]="item.priority" [showBars]="false"></span
-          ><span class="list-date">{{item.created_at | date:'MMM d, y'}}</span>
+          ><time class="list-date" [attr.datetime]="item.created_at">{{item.created_at | date:timestampFormats(item.created_at).date}}</time>
         </div>
         }@empty{
         <div dpStoryListEmpty [icon]="archived()?'archive':'list'"

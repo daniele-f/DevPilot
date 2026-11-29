@@ -75,7 +75,9 @@ export class ProjectPlanning {
       rs.release_id as release_id,w.item_id is not null as has_worktree
       from items i left join milestones m on m.id=i.milestone_id
       left join release_stories rs on rs.acceptance_id=i.acceptance_id
-      left join codex_worktrees w on w.item_id=i.id where i.project_id=?
+      left join codex_worktrees w on w.item_id=i.id
+        and (select workspace_mode from codex_runs where item_id=i.id order by rowid desc limit 1) is not 'direct'
+      where i.project_id=?
       order by i.lane_position,i.created_at,i.rowid`).all(projectId);
   }
 
@@ -275,8 +277,11 @@ export class ProjectPlanning {
         select ?,?,coalesce(max(number),0)+1,?,?,?,?,? from project_releases where project_id=?`)
         .run(row.token, projectId, branch, row.head, row.root, row.confirmed_notes, row.confirmed_at, projectId);
       const insert = this.db.prepare('insert into release_stories(release_id,position,acceptance_id,snapshot) values (?,?,?,?)');
-      draft.stories.forEach(({ ready, readiness, ...story }, position) =>
-        insert.run(row.token, position, story.acceptance_id, JSON.stringify(story)));
+      const markMerged = this.db.prepare("update codex_worktrees set status='merged' where item_id=? and root=? and review_head=? and status='accepted'");
+      draft.stories.forEach(({ ready, readiness, ...story }, position) => {
+        insert.run(row.token, position, story.acceptance_id, JSON.stringify(story));
+        if (story.head) markMerged.run(story.id, row.root, story.head);
+      });
       this.db.prepare('delete from release_drafts where token=?').run(row.token);
     });
     return this.release(row.token);

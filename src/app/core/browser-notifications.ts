@@ -23,6 +23,7 @@ const STORAGE_KEY = 'devpilot-browser-notifications';
 const CLAIMS_KEY = 'devpilot-browser-notification-claims';
 const CHANNEL_NAME = 'devpilot-browser-notifications';
 const CLAIM_TTL = 60 * 60 * 1000;
+const SAMPLE_CONFIRMATION_TIMEOUT = 5000;
 const notificationTitles: Record<BrowserNotificationKind, string> = {
   approval: 'Approval needed',
   question: 'Question from Codex',
@@ -49,11 +50,14 @@ export class BrowserNotifications {
   private readonly saved = signal<BrowserNotificationPreferences>(readPreferences());
   readonly preferences = this.saved.asReadonly();
   readonly permission = signal<BrowserNotificationPermission>(this.readPermission());
-  readonly status = computed(() => {
+  readonly permissionWarning = computed(() => {
     const permission = this.permission();
+    if (permission === 'unsupported' && globalThis.isSecureContext === false) {
+      return 'Browser notifications require HTTPS or a localhost address.';
+    }
     if (permission === 'unsupported') return 'Browser notifications are not supported in this browser.';
     if (permission === 'denied') return 'Browser notifications are blocked. Allow them in your browser settings, then try again.';
-    return permission === 'granted' ? 'Browser notifications are allowed.' : 'Permission will be requested when notifications are enabled.';
+    return '';
   });
   private readonly active = new Set<string>();
   private initialized = false;
@@ -69,7 +73,7 @@ export class BrowserNotifications {
   }
 
   private readPermission(): BrowserNotificationPermission {
-    if (typeof Notification === 'undefined') return 'unsupported';
+    if (globalThis.isSecureContext === false || typeof Notification === 'undefined') return 'unsupported';
     return Notification.permission;
   }
 
@@ -89,24 +93,34 @@ export class BrowserNotifications {
 
   setKindEnabled(kind: BrowserNotificationKind, enabled: boolean): void { this.save({ [kind]: enabled }); }
 
-  sendTest(kind: BrowserNotificationKind, report: (message: string) => void): void {
+  sendTest(report: (message: string) => void): void {
     const permission = this.readPermission();
     this.permission.set(permission);
     if (permission !== 'granted') {
-      report(this.status());
+      report(permission === 'default' ? 'Enable browser notifications and allow the browser prompt.' : this.permissionWarning());
       return;
     }
     if (!this.preferences().enabled) {
       report('Enable browser notifications to send a test.');
       return;
     }
-    const failed = () => report('The browser could not display the test notification.');
+    const bannerHelp = 'Check your system notification center and make sure banners are enabled for your browser.';
     try {
-      const notification = this.show(`Test: ${notificationTitles[kind]}`, { body: 'This is a sample from DevPilot.' });
-      notification.onerror = failed;
-      report('Test notification requested.');
+      const notification = this.show('Test notification', { body: 'This is a sample from DevPilot.', requireInteraction: true });
+      const confirmation = setTimeout(() => {
+        report(`The browser has not confirmed delivery. ${bannerHelp}`);
+      }, SAMPLE_CONFIRMATION_TIMEOUT);
+      notification.onshow = () => {
+        clearTimeout(confirmation);
+        report('');
+      };
+      notification.onerror = () => {
+        clearTimeout(confirmation);
+        this.permission.set(this.readPermission());
+        report(this.permissionWarning() || `The browser reported a delivery error. ${bannerHelp}`);
+      };
     } catch {
-      failed();
+      report('This browser could not start a notification from this tab. Try opening DevPilot in a desktop browser tab.');
     }
   }
 
@@ -115,18 +129,18 @@ export class BrowserNotifications {
     return () => { if (this.openCard === callback) this.openCard = null; };
   }
 
-  observe(entries: BrowserNotificationEntry[], hidden: boolean): void {
-    if (!entries.length) {
-      this.active.clear();
-      this.initialized = false;
-      return;
-    }
+  reset(): void {
+    this.active.clear();
+    this.initialized = false;
+  }
+
+  observe(entries: BrowserNotificationEntry[]): void {
     const current = new Set(entries.map(entry => `${entry.kind}:${entry.itemId}:${entry.version}`));
     if (!this.initialized) { this.initialized = true; this.active.clear(); current.forEach(key => this.active.add(key)); return; }
     const previous = new Set(this.active);
     this.active.clear();
     current.forEach(key => this.active.add(key));
-    if (!hidden || !this.saved().enabled || this.permission() !== 'granted') return;
+    if (!this.saved().enabled || this.readPermission() !== 'granted') return;
     for (const entry of entries) {
       const key = `${entry.kind}:${entry.itemId}:${entry.version}`;
       const previouslyActive = previous.has(key);

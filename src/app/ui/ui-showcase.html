@@ -27,6 +27,18 @@
         <dd class="sample"><button type="button" class="secondary" (click)="lastAction.set('Sample edit canceled.')">Cancel</button></dd>
       </div>
       <div class="example">
+        <dt>Toggle button</dt>
+        <dd>Use for an option that can be turned on or off independently.</dd>
+        <dd class="sample"><button type="button" class="secondary toggle-button"
+          [attr.aria-pressed]="sampleTogglePressed()" (click)="sampleTogglePressed.set(!sampleTogglePressed())">Questions</button></dd>
+      </div>
+      <div class="example">
+        <dt>Icon toggle</dt>
+        <dd>Use a checkmark and an X to show whether an option is on or off. Give the button an accessible name.</dd>
+        <dd class="sample"><button dpIconToggle label="Questions" [pressed]="sampleIconTogglePressed()"
+          (click)="sampleIconTogglePressed.set(!sampleIconTogglePressed())"></button></dd>
+      </div>
+      <div class="example">
         <dt>Danger</dt>
         <dd>Use for actions that discard work or remove data. Ask for confirmation when the action is hard to undo.</dd>
         <dd class="sample"><button type="button" class="danger" (click)="confirmationOpen.set(true)">Discard changes</button></dd>
@@ -80,6 +92,15 @@
     <h2 id="showcase-fields">Form controls</h2>
     <dl class="examples">
       <div class="example">
+        <dt>On/off controls</dt>
+        <dd class="sample"><a href="/ui-test">Compare on/off controls</a></dd>
+      </div>
+      <div class="example">
+        <dt>Switch</dt>
+        <dd>Use for a setting that takes effect as soon as it changes.</dd>
+        <dd class="sample"><label dpSwitch [(checked)]="sampleSwitchChecked">Show usage</label></dd>
+      </div>
+      <div class="example">
         <dt>Text field</dt>
         <dd>Use for short, single-line values such as story titles.</dd>
         <dd class="sample"><label>Story title <input type="text" value="Improve board navigation" /></label></dd>
@@ -111,6 +132,11 @@
         </dd>
       </div>
       <div class="example">
+        <dt>Implementation workspace</dt>
+        <dd>Choose the checkout before first implementation or after the worktree is merged.</dd>
+        <dd class="sample"><dp-codex-workspace-picker /></dd>
+      </div>
+      <div class="example">
         <dt>Codex model picker</dt>
         <dd>Use the compact picker when the model applies to messages from a story composer.</dd>
         <dd class="sample">
@@ -132,13 +158,6 @@
 
   <section aria-labelledby="showcase-board">
     <h2 id="showcase-board">Board controls</h2>
-    <div>
-      <button dpGitGraphToggle [expanded]="gitGraphOpen()" controls="showcase-git-graph"
-        (click)="gitGraphOpen.set(!gitGraphOpen())"></button>
-      <div id="showcase-git-graph" class="project-git-graph" [hidden]="!gitGraphOpen()">
-        @if (gitGraphOpen()) { <dp-git-graph [history]="sampleGitGraph" /> }
-      </div>
-    </div>
     <dl class="examples">
       <div class="example">
         <dt>Codex stats</dt>
@@ -149,9 +168,17 @@
       </div>
       <div class="example">
         <dt>View switcher</dt>
-        <dd>Use to switch between the status board, the story list, and the archive.</dd>
-        <dd class="sample sample-stack">
-          <div dpStoryViewSwitcher class="showcase-view-tabs" [view]="view()" (viewSelected)="view.set($event)"></div>
+        <dd>Use to switch between the status board, the story list, local Git history, and the archive.</dd>
+        <dd class="sample sample-stack" (keydown.escape)="sampleHistoryGraph()?.dismissSelection($event)">
+          <div class="view-toolbar showcase-view-toolbar">
+            <div dpStoryViewSwitcher class="showcase-view-tabs" [view]="view()" [showHistory]="true" (viewSelected)="view.set($event)"></div>
+            @if (view() === 'history') {
+              <label dpStorySearch label="Search loaded commits" placeholder="Search loaded commits…"
+                [query]="sampleHistoryQuery()" (queryChange)="sampleHistoryQuery.set($event)"
+                (keydown.enter)="sampleHistoryGraph()?.searchEnter($event)"
+                (keydown.shift.enter)="sampleHistoryGraph()?.searchEnter($event)"></label>
+            }
+          </div>
           @switch (view()) {
             @case ('board') {
               <article class="item-card">
@@ -160,6 +187,13 @@
             }
             @case ('list') {
               <p class="sample-result"><span class="item-code">#{{ sampleStory.card_number }}</span> {{ sampleStory.title }}</p>
+            }
+            @case ('history') {
+              <dp-git-graph [history]="filteredSampleGraph()" [filters]="sampleFilters()" (filtersChange)="sampleFilters.set($event)"
+                [readChanges]="sampleChanges" [readDiff]="sampleDiff" [cardNumbers]="sampleCardNumbers" [query]="sampleHistoryQuery()"
+                (refresh)="lastAction.set('Refreshed sample Git history.')"
+                (openCard)="lastAction.set('Opened sample story #' + $event + '.')"
+                (copyFeedback)="lastAction.set($event)" />
             }
             @case ('archive') {
               <p>No archived sample stories.</p>

@@ -52,7 +52,9 @@ import { StoryListEmpty } from './ui/story-list-empty';
 import { StoryPriority, StoryTypeSymbol } from './ui/story-indicators';
 import { CardReferenceTransition } from './ui/card-reference-transition';
 import { BrowserNotifications } from './core/browser-notifications';
-import { GitGraph, GitGraphToggle, type GitGraphPanelState } from './ui/git-graph';
+import { GitGraph, type GitGraphPanelState } from './ui/git-graph';
+import type { GitGraphPage, GitLogFilters } from './core/git-graph';
+import { GitHistoryCache } from './core/git-history-cache';
 import { ProjectPlanningPanel, type PlanningView } from './ui/project-planning';
 
 interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
@@ -71,7 +73,6 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     ItemPanel,
     ConnectionsPanel,
     GitGraph,
-    GitGraphToggle,
     SettingsPage,
     WorkflowSummary,
     PreviewBadge,
@@ -96,14 +97,6 @@ export class App {
   private readonly referenceTransition = inject(CardReferenceTransition);
   private readonly referenceHost = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
-  cardDateFormat(createdAt: string): 'HH:mm' | 'MMM d' {
-    const created = new Date(createdAt);
-    const today = new Date();
-    return created.getFullYear() === today.getFullYear()
-      && created.getMonth() === today.getMonth()
-      && created.getDate() === today.getDate() ? 'HH:mm' : 'MMM d';
-  }
-
   private readonly title = inject(Title);
   readonly previewContext = inject(PREVIEW_CONTEXT);
   readonly previewSourceStoryUrl = computed(() => {
@@ -131,7 +124,7 @@ export class App {
       else if (this.connectionProject()) { this.connectionsPanel()?.dismiss(event); }
       else if (this.mobileNav() && !this.panel() && !this.projectForm() && !this.connectionProject()) {
         event.preventDefault(); this.mobileNav.set(false);
-      }
+      } else this.historyGraph()?.dismissSelection(event);
       return;
     }
     if (event.key !== '?' || event.ctrlKey || event.altKey || event.metaKey || !this.auth?.user()) return;
@@ -189,12 +182,16 @@ export class App {
     try {
       const result = await this.codex!.workspaceAction!(run.item.id, 'merge', { approved: true, head: run.worktree!.review_head!, base: run.worktree!.review_base! });
       this.activityMergePhase.set(['accepted', 'merged'].includes(result.worktree?.status ?? '') ? 'success' : 'idle');
-      this.codexRuns.set(await this.codex!.overview!());
+      this.updateCodexRuns(await this.codex!.overview!());
       await this.store.refreshItems(true);
     } catch (error) {
       if (this.activityMergePhase() === 'pending') this.activityMergePhase.set('idle');
       this.activityError.set(message(error));
     } finally { this.activityApproval.set(''); }
+  }
+  private updateCodexRuns(runs: CodexOverview[]): void {
+    this.codexRuns.set(runs);
+    this.browserNotifications.observe(BrowserNotifications.entries(runs));
   }
   readonly attentionRequest = signal(0);
   readonly attentionOpening = signal(false);
@@ -218,7 +215,9 @@ export class App {
     } finally { this.attentionOpening.set(false); }
   }
   readonly auth = inject(AUTH);
-  protected readonly codexStatsVisibility = inject(SettingsPreferences).codexStatsVisibility;
+  private readonly preferences = inject(SettingsPreferences);
+  protected readonly codexStatsVisibility = this.preferences.codexStatsVisibility;
+  protected readonly timestampFormats = this.preferences.timestampFormats;
   protected readonly showCodexStats = computed(() =>
     this.auth.local && Object.values(this.codexStatsVisibility()).some(Boolean));
   private readonly repo = inject(REPOSITORY);
@@ -237,15 +236,72 @@ export class App {
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
   readonly signInPhase = signal<LoadingPhase>('idle');
   protected readonly gitGraphAvailable = !!this.codex?.gitGraph;
-  protected readonly gitGraphOpen = linkedSignal({
+  protected readonly historyView = linkedSignal({
     source: () => ({ projectId: this.store.projectId(), userId: this.accountId() }),
-    computation: () => false,
+    computation: (): 'history' | undefined => undefined,
   });
+  protected readonly historyOpen = computed(() => !!this.historyView());
+  protected readonly historyBranchesOpen = signal(false);
   protected readonly gitGraphHistory = signal<GitGraphPanelState>({ state: 'loading' });
+  protected readonly historyGraph = viewChild<GitGraph>('projectHistory');
+  protected readonly historyQuery = signal('');
+  protected readonly logFilters = linkedSignal((): GitLogFilters => {
+    this.store.projectId();
+    return {};
+  });
+  protected setLogFilters(filters: GitLogFilters): void {
+    this.logFilters.set(filters);
+    this.reloadGitGraph();
+  }
 
-  protected toggleGitGraph(): void {
-    if (!this.gitGraphOpen()) this.gitGraphHistory.set({ state: 'loading' });
-    this.gitGraphOpen.update(open => !open);
+  private reloadGitGraph(): void {
+    if (this.gitGraphHistory().state !== 'ready') {
+      this.resetGitGraph();
+      return;
+    }
+    this.gitGraphMoreError.set('');
+    this.gitGraphLoadingMore.set(true);
+    this.gitGraphRequest.set({ reload: true });
+  }
+  private readonly historyCache = computed(() => new GitHistoryCache(this.accountId(), this.store.projectId()));
+  protected readonly readGitChanges = (hash: string, signal: AbortSignal) => {
+    const project = this.store.projectId()!;
+    return this.historyCache().changes(hash, signal, () => this.codex!.gitChanges!(project, hash, signal));
+  };
+  protected readonly readGitDiff = (hash: string, file: string, signal: AbortSignal, full: boolean) => {
+    const project = this.store.projectId()!;
+    return this.historyCache().diff(hash, file, full, signal, () => this.codex!.gitFileDiff!(project, hash, file, signal, full));
+  };
+  private readonly gitGraphRequest = signal<{ page?: GitGraphPage; reload?: boolean }>({});
+  protected readonly gitGraphLoadingMore = signal(false);
+  protected readonly gitGraphMoreError = signal('');
+  protected readonly historyCards = computed(() =>
+    new Set(this.store.items().map(item => item.card_number).filter(number => number != null)),
+  );
+
+  protected refreshGitGraph(): void {
+    if (this.gitGraphHistory().state === 'loading' || this.gitGraphLoadingMore()) return;
+    this.reloadGitGraph();
+  }
+
+  private resetGitGraph(): void {
+    this.gitGraphHistory.set({ state: 'loading' });
+    this.gitGraphLoadingMore.set(false);
+    this.gitGraphMoreError.set('');
+    this.gitGraphRequest.set({});
+  }
+
+  protected loadMoreGitGraph(): void {
+    const history = this.gitGraphHistory();
+    if (history.state !== 'ready' || !history.nextPage || this.gitGraphLoadingMore()) return;
+    this.gitGraphMoreError.set('');
+    this.gitGraphLoadingMore.set(true);
+    this.gitGraphRequest.set({ page: history.nextPage });
+  }
+
+  protected openHistoryCard(cardNumber: number): void {
+    const item = this.store.items().find(candidate => candidate.card_number === cardNumber);
+    if (item) this.openItem(item);
   }
   readonly storyViews = signal<{ userId: string; projectId: string; events: StoryView[] } | null>(null);
   readonly reopening = signal(false);
@@ -291,6 +347,15 @@ export class App {
   readonly search = signal("");
 
   selectStoryView(view: StoryDisplayMode): void {
+    if (view === 'history') {
+      if (!this.gitGraphAvailable || view === this.historyView()) return;
+      this.historyQuery.set('');
+      this.resetGitGraph();
+      this.historyView.set(view);
+      this.archived.set(false);
+      return;
+    }
+    this.historyView.set(undefined);
     if (view !== 'archive') this.view.set(view);
     this.archived.set(view === 'archive');
   }
@@ -470,13 +535,45 @@ export class App {
   constructor() {
     effect(onCleanup => {
       const projectId = this.store.projectId();
-      if (!this.gitGraphOpen() || !projectId || !this.codex?.gitGraph) return;
+      if (!this.historyOpen() || !projectId || !this.codex?.gitGraph) return;
+      const { page, reload } = this.gitGraphRequest();
+      const previous = page ? untracked(this.gitGraphHistory) : null;
       const controller = new AbortController();
       onCleanup(() => controller.abort());
-      void this.codex.gitGraph(projectId, controller.signal).then(
-        result => { if (!controller.signal.aborted) this.gitGraphHistory.set(result); },
-        error => { if (!controller.signal.aborted) this.gitGraphHistory.set({ state: 'error', error: message(error) }); },
+      const filters = this.logFilters();
+      const fetchPage = (cursor?: GitGraphPage) => this.codex!.gitGraph!(projectId, controller.signal, cursor, filters);
+      const load = async () => {
+        let result = await fetchPage(page);
+        if (!reload || result.state !== 'ready' || !result.nextPage) return result;
+        // Swap all rows together so a selected commit on a later page stays visible.
+        const commits = [...result.commits];
+        while (result.nextPage) {
+          controller.signal.throwIfAborted();
+          result = await fetchPage(result.nextPage);
+          if (result.state !== 'ready') return result;
+          commits.push(...result.commits);
+        }
+        return { ...result, commits };
+      };
+      void load().then(
+        result => {
+          if (controller.signal.aborted) return;
+          this.gitGraphLoadingMore.set(false);
+          if (previous?.state !== 'ready') this.gitGraphHistory.set(result);
+          else if (result.state === 'ready') {
+            this.gitGraphHistory.set({ ...result, commits: [...previous.commits, ...result.commits] });
+          } else this.gitGraphMoreError.set('The local checkout is unavailable. Use Refresh to load history again.');
+        },
+        error => {
+          if (controller.signal.aborted) return;
+          this.gitGraphLoadingMore.set(false);
+          if (page || reload) this.gitGraphMoreError.set(message(error));
+          else this.gitGraphHistory.set({ state: 'error', error: message(error) });
+        },
       );
+    });
+    effect(() => {
+      if (this.historyView() === 'history' && !this.gitGraphMoreError()) this.loadMoreGitGraph();
     });
     this.destroyRef.onDestroy(this.browserNotifications.onCardOpen((itemId, projectId) => void this.openNotificationCard(itemId, projectId)));
     this.destroyRef.onDestroy(this.references.attach(this.referenceHost.nativeElement));
@@ -500,9 +597,6 @@ export class App {
           if (stopped) return;
           this.references.items.set([...currentItems, ...results.flatMap(result => result.status === 'fulfilled' ? result.value : [])]);
         });
-    });
-    effect(() => {
-      this.browserNotifications.observe(BrowserNotifications.entries(this.codexRuns()), document.visibilityState === 'hidden');
     });
     effect(() => {
       const userId = this.accountId();
@@ -535,6 +629,7 @@ export class App {
       const preview = this.previewContext();
       this.activityOpen.set(false);
       this.codexRuns.set([]);
+      this.browserNotifications.reset();
       this.codexSyncError.set('');
       if (!userId || !this.codex?.overview) return;
       let stopped = false;
@@ -543,7 +638,7 @@ export class App {
         try {
           const runs = await this.codex!.overview!();
           if (!stopped) {
-            this.codexRuns.set(runs);
+            this.updateCodexRuns(runs);
             this.codexSyncError.set('');
           }
         } catch (error) {
@@ -578,6 +673,7 @@ export class App {
       this.panelsReadyFor.set(null);
       this.accountMenuOpen.set(false);
       this.activityOpen.set(false);
+      this.historyBranchesOpen.set(false);
       this.shortcutsOpen.set(false);
       this.view.set('board');
       this.archived.set(false);
@@ -655,11 +751,16 @@ export class App {
       connectionProjectId: this.liveConnectionProject()?.id ?? null,
       activityOpen: this.activityOpen(), shortcutsOpen: this.shortcutsOpen(),
       view: this.view(), archived: this.archived(),
+      historyView: this.historyView(),
+      historyBranchesOpen: this.historyBranchesOpen(),
     });
   }
 
   async selectProject(id: string, fromReference = false): Promise<void> {
     if (!this.store.projects().some(project => project.id === id)) return;
+    if (id !== this.store.projectId()) {
+      this.historyBranchesOpen.set(false);
+    }
     if (!fromReference) this.clearReferenceNavigation();
     this.settingsOpen.set(false);
     this.connectionProject.set(null);
@@ -676,6 +777,8 @@ export class App {
         settingsSection: this.settingsOpen() ? this.settingsSection() : null,
         connectionProjectId: null, activityOpen: this.activityOpen(), shortcutsOpen: this.shortcutsOpen(),
         view: this.view(), archived: false,
+        historyView: id === this.store.projectId() ? this.historyView() : undefined,
+        historyBranchesOpen: this.historyBranchesOpen(),
       });
     }
     await this.store.selectProject(id);
@@ -716,6 +819,8 @@ export class App {
       if (saved.storyId && !story) return;
       this.view.set(saved.view);
       this.archived.set(saved.archived);
+      this.historyBranchesOpen.set(saved.historyBranchesOpen === true);
+      if (saved.historyView && saved.projectId) this.selectStoryView(saved.historyView);
       if (story) this.openItem(story);
       if (saved.settingsSection) this.openSettings(saved.settingsSection, saved.settingsProjectId ?? saved.projectId);
       const connection = this.store.projects().find(project => project.id === saved.connectionProjectId);
