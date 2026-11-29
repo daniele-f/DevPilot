@@ -302,7 +302,7 @@ export class CodexRuns {
         brainstorm_finished: brainstormFinished,
         approval: run?.pending.some(request => request.kind === 'approval') ?? false,
         preview: this.previews.state(row.id), worktree: run?.worktree ?? null };
-    }).filter(entry => ['starting','running','waiting','needs_input'].includes(entry.status)
+    }).filter(entry => ['starting','running','waiting','needs_input','failed'].includes(entry.status)
       || (entry.item.next_actor === 'user' && entry.item.status !== 'done' && (!entry.brainstorm_finished || entry.item.next_action))
       || entry.item.status === 'testing' || ['starting', 'running'].includes(entry.preview.status));
   }

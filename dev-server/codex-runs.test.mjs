@@ -43,11 +43,12 @@ test('run overview spans owned projects and excludes archived, superseded or fin
     assert.deepEqual(new Set(runs.overview('owner').map(run => run.item.id)), new Set([active.id, input.id]));
     const review = workspace.saveItem('owner', active.project_id, { title: 'Review without run', description: '', type: 'task', priority: 'medium', status: 'testing' });
     const action = workspace.saveItem('owner', active.project_id, { title: 'Action without run', description: '', type: 'task', priority: 'medium', status: 'todo', next_actor: 'user' });
-    const preview = add('owner', 'failed');
+    const preview = add('owner', 'running');
+    const failure = add('owner', 'failed');
     runs.previews.entries.set(preview.id, { status: 'running', url: 'http://127.0.0.1:4321' });
     runs.previews.entries.set(superseded.id, { status: 'stopped', url: '' });
     const entries = runs.overview('owner');
-    assert.deepEqual(new Set(entries.map(entry => entry.item.id)), new Set([active.id, input.id, review.id, action.id, preview.id]));
+    assert.deepEqual(new Set(entries.map(entry => entry.item.id)), new Set([active.id, input.id, review.id, action.id, preview.id, failure.id]));
     assert.equal(entries.find(entry => entry.item.id === preview.id).preview.url, 'http://127.0.0.1:4321');
     assert.equal(entries.find(entry => entry.item.id === review.id).status, null);
     assert.equal(entries.find(entry => entry.item.id === active.id).project_name, 'Project');
@@ -65,10 +66,11 @@ test('run overview spans owned projects and excludes archived, superseded or fin
     assert.equal(finishedPreview.preview.status, 'running');
     assert.equal(finishedPreview.status, null);
     assert.equal(finishedPreview.brainstorm_finished, true);
+    db.prepare("update codex_runs set status='running' where id=?").run(preview.id);
     for (const status of ['starting', 'stopping', 'stopped', 'failed', 'running']) {
       runs.previews.entries.set(preview.id, { status, url: '' });
-      assert.equal(runs.overview('owner').some(entry => entry.item.id === preview.id),
-        ['starting', 'running'].includes(status), `inactive agent with ${status} preview`);
+      assert.equal(runs.overview('owner').some(entry => entry.item.id === preview.id), true,
+        `failed run remains visible with ${status} preview`);
     }
     workspace.saveItem('owner', preview.project_id, { ...preview, status: 'done' }, preview.id);
     assert.ok(runs.overview('owner').some(entry => entry.item.id === preview.id), 'running preview remains accessible after completion');

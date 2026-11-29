@@ -238,7 +238,7 @@ export class LocalCodexRuns implements CodexClient {
               const brainstormFinished = Boolean(run?.brainstorm_finished);
               const status = brainstormFinished ? null : run?.status ?? null;
               const assignedAction = item.next_actor === 'user' && item.status !== 'done' && (!brainstormFinished || item.next_action);
-              return ['starting', 'running', 'waiting', 'needs_input'].includes(status ?? '') || ['starting', 'running'].includes(run?.preview?.status ?? '') || item.status === 'testing' || assignedAction
+              return ['starting', 'running', 'waiting', 'needs_input', 'failed'].includes(status ?? '') || ['starting', 'running'].includes(run?.preview?.status ?? '') || item.status === 'testing' || assignedAction
                 ? { item, project_name: project.name, status, brainstorm_finished: brainstormFinished, preview: run?.preview, worktree: run?.worktree, approval: run?.pending.some(request => request.kind === 'approval') ?? false } : null;
             } catch (error) {
               if (error instanceof LocalApiError && error.status === 404) return null;
