@@ -74,7 +74,7 @@ export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-perm
       <h2 id="notifications-title">Notifications</h2>
       <p class="muted">Get browser notifications for DevPilot activity while this app is open in a background tab. These preferences apply across all projects on this device.</p>
       <label><input #enabled type="checkbox" [checked]="browserNotifications.preferences().enabled"
-        (change)="toggleNotifications(enabled.checked)" /> Enable browser notifications</label>
+        (change)="toggleNotifications(enabled)" /> Enable browser notifications</label>
       <p class="settings-notice" role="status">{{ browserNotifications.status() }}</p>
       <fieldset aria-label="Notification types">
         @for (kind of notificationKinds; track kind.key) {
@@ -234,7 +234,8 @@ export class SettingsPage {
   readonly local = input(false);
   readonly refreshVersion = input(0);
 
-  async toggleNotifications(enabled: boolean): Promise<void> {
-    await this.browserNotifications.setEnabled(enabled);
+  async toggleNotifications(control: HTMLInputElement): Promise<void> {
+    await this.browserNotifications.setEnabled(control.checked);
+    control.checked = this.browserNotifications.preferences().enabled;
   }
 }

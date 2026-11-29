@@ -69,8 +69,10 @@ export class BrowserNotifications {
 
   async setEnabled(enabled: boolean): Promise<boolean> {
     if (!enabled) { this.save({ enabled: false }); return true; }
-    if (this.permission() === 'unsupported') { this.save({ enabled: false }); return false; }
-    if (this.permission() === 'default') {
+    const permission = this.readPermission();
+    this.permission.set(permission);
+    if (permission === 'unsupported') { this.save({ enabled: false }); return false; }
+    if (permission === 'default') {
       try { this.permission.set(await Notification.requestPermission()); }
       catch { this.permission.set('denied'); }
     }
@@ -135,7 +137,7 @@ export class BrowserNotifications {
   }
 
   static entries(runs: CodexOverview[]): BrowserNotificationEntry[] {
-    return runs.flatMap(run => {
+    return runs.flatMap<BrowserNotificationEntry>(run => {
       const item = run.item;
       const base = { itemId: item.id, projectId: item.project_id, version: `${item.updated_at}:${run.status}:${run.approval}` };
       if (run.approval) return [{ ...base, kind: 'approval' as const, title: 'Approval needed', body: `${item.title} is waiting for approval.` }];
