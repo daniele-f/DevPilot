@@ -51,6 +51,9 @@ export class BrowserNotifications {
   readonly permission = signal<BrowserNotificationPermission>(this.readPermission());
   readonly status = computed(() => {
     const permission = this.permission();
+    if (permission === 'unsupported' && globalThis.isSecureContext === false) {
+      return 'Browser notifications require HTTPS or a localhost address.';
+    }
     if (permission === 'unsupported') return 'Browser notifications are not supported in this browser.';
     if (permission === 'denied') return 'Browser notifications are blocked. Allow them in your browser settings, then try again.';
     return permission === 'granted' ? 'Browser notifications are allowed.' : 'Permission will be requested when notifications are enabled.';
@@ -69,7 +72,7 @@ export class BrowserNotifications {
   }
 
   private readPermission(): BrowserNotificationPermission {
-    if (typeof Notification === 'undefined') return 'unsupported';
+    if (globalThis.isSecureContext === false || typeof Notification === 'undefined') return 'unsupported';
     return Notification.permission;
   }
 
@@ -90,21 +93,25 @@ export class BrowserNotifications {
   setKindEnabled(kind: BrowserNotificationKind, enabled: boolean): void { this.save({ [kind]: enabled }); }
 
   sendTest(kind: BrowserNotificationKind, report: (message: string) => void): void {
+    const title = `Test: ${notificationTitles[kind]}`;
+    const reportSample = (message: string) => report(`${title}. ${message}`);
     const permission = this.readPermission();
     this.permission.set(permission);
     if (permission !== 'granted') {
-      report(this.status());
+      reportSample(permission === 'default' ? 'Enable browser notifications below and allow the browser prompt.' : this.status());
       return;
     }
     if (!this.preferences().enabled) {
-      report('Enable browser notifications to send a test.');
+      reportSample('Enable browser notifications below to send this sample.');
       return;
     }
-    const failed = () => report('The browser could not display the test notification.');
+    const bannerHelp = 'If you see no banner, check your notification center and browser or system notification settings.';
+    const failed = () => reportSample('The browser could not display this sample. Check its notification settings and try again.');
     try {
-      const notification = this.show(`Test: ${notificationTitles[kind]}`, { body: 'This is a sample from DevPilot.' });
+      const notification = this.show(title, { body: 'This is a sample from DevPilot.', requireInteraction: true });
+      notification.onshow = () => reportSample(`The browser reported showing this sample. ${bannerHelp}`);
       notification.onerror = failed;
-      report('Test notification requested.');
+      reportSample(`Sent to the browser. ${bannerHelp}`);
     } catch {
       failed();
     }
@@ -115,18 +122,18 @@ export class BrowserNotifications {
     return () => { if (this.openCard === callback) this.openCard = null; };
   }
 
-  observe(entries: BrowserNotificationEntry[], hidden: boolean): void {
-    if (!entries.length) {
-      this.active.clear();
-      this.initialized = false;
-      return;
-    }
+  reset(): void {
+    this.active.clear();
+    this.initialized = false;
+  }
+
+  observe(entries: BrowserNotificationEntry[]): void {
     const current = new Set(entries.map(entry => `${entry.kind}:${entry.itemId}:${entry.version}`));
     if (!this.initialized) { this.initialized = true; this.active.clear(); current.forEach(key => this.active.add(key)); return; }
     const previous = new Set(this.active);
     this.active.clear();
     current.forEach(key => this.active.add(key));
-    if (!hidden || !this.saved().enabled || this.permission() !== 'granted') return;
+    if (!this.saved().enabled || this.readPermission() !== 'granted') return;
     for (const entry of entries) {
       const key = `${entry.kind}:${entry.itemId}:${entry.version}`;
       const previouslyActive = previous.has(key);

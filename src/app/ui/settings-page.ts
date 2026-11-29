@@ -79,9 +79,9 @@ export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-perm
         }
       </fieldset>
       <p id="notification-test-help" class="muted">Enable browser notifications below, then send a sample from this tab.</p>
-      <div role="status">{{ notificationTestStatus() }}</div>
-      <p class="muted">Get browser notifications for DevPilot activity while this app is open in a background tab. These preferences apply across all projects on this device.</p>
-      <label><input #enabled type="checkbox" [checked]="browserNotifications.preferences().enabled"
+      <div role="status" [class.settings-notice]="notificationTestStatus()">{{ notificationTestStatus() }}</div>
+      <p class="muted">Get browser notifications for DevPilot activity whenever the app is open. These preferences apply across all projects on this device.</p>
+      <label class="notification-enable"><input #enabled type="checkbox" [checked]="browserNotifications.preferences().enabled"
         (change)="toggleNotifications(enabled)" /> Enable browser notifications</label>
       <p class="settings-notice" role="status">{{ browserNotifications.status() }}</p>
       <fieldset aria-label="Notification types">
@@ -117,6 +117,8 @@ export type SettingsSection = 'appearance' | 'notifications' | 'ai' | 'tool-perm
     p { line-height: 1.7; margin-bottom: 18px; overflow-wrap: anywhere; }
     fieldset { display: flex; flex-wrap: wrap; gap: 24px; border: 0; padding: 0; margin: 20px 0 0; }
     .notification-test-actions { gap: 8px; margin: 0 0 8px; }
+    .notification-enable { flex-direction: row; }
+    .notification-enable input { flex-shrink: 0; padding: 0; }
     legend { margin-bottom: 12px; font-weight: 500; }
     label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
     input { width: auto; margin: 0; accent-color: var(--accent); }
@@ -154,6 +156,7 @@ export class SettingsPage {
     { key: 'review', label: 'Cards ready for review', testLabel: 'Test ready for review' },
   ];
   protected readonly notificationTestStatus = signal('');
+  private notificationTestRequest = 0;
   protected readonly codexStatOptions = codexStatOptions;
 
   rememberInitialization(event: Event): void {
@@ -247,10 +250,14 @@ export class SettingsPage {
   readonly refreshVersion = input(0);
 
   protected sendTestNotification(kind: BrowserNotificationKind): void {
-    this.browserNotifications.sendTest(kind, status => this.notificationTestStatus.set(status));
+    const request = ++this.notificationTestRequest;
+    this.browserNotifications.sendTest(kind, status => {
+      if (request === this.notificationTestRequest) this.notificationTestStatus.set(status);
+    });
   }
 
   async toggleNotifications(control: HTMLInputElement): Promise<void> {
+    this.notificationTestRequest++;
     this.notificationTestStatus.set('');
     await this.browserNotifications.setEnabled(control.checked);
     control.checked = this.browserNotifications.preferences().enabled;

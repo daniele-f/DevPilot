@@ -184,12 +184,16 @@ export class App {
     try {
       const result = await this.codex!.workspaceAction!(run.item.id, 'merge', { approved: true, head: run.worktree!.review_head!, base: run.worktree!.review_base! });
       this.activityMergePhase.set(result.worktree?.status === 'merged' ? 'success' : 'idle');
-      this.codexRuns.set(await this.codex!.overview!());
+      this.updateCodexRuns(await this.codex!.overview!());
       await this.store.refreshItems(true);
     } catch (error) {
       if (this.activityMergePhase() === 'pending') this.activityMergePhase.set('idle');
       this.activityError.set(message(error));
     } finally { this.activityApproval.set(''); }
+  }
+  private updateCodexRuns(runs: CodexOverview[]): void {
+    this.codexRuns.set(runs);
+    this.browserNotifications.observe(BrowserNotifications.entries(runs));
   }
   readonly attentionRequest = signal(0);
   readonly attentionOpening = signal(false);
@@ -465,9 +469,6 @@ export class App {
         });
     });
     effect(() => {
-      this.browserNotifications.observe(BrowserNotifications.entries(this.codexRuns()), document.visibilityState === 'hidden');
-    });
-    effect(() => {
       const userId = this.accountId();
       if (!userId || this.panelsReadyFor() !== userId || this.store.loading() || this.store.error()) return;
       this.savePanelState(userId);
@@ -498,6 +499,7 @@ export class App {
       const preview = this.previewContext();
       this.activityOpen.set(false);
       this.codexRuns.set([]);
+      this.browserNotifications.reset();
       this.codexSyncError.set('');
       if (!userId || !this.codex?.overview) return;
       let stopped = false;
@@ -506,7 +508,7 @@ export class App {
         try {
           const runs = await this.codex!.overview!();
           if (!stopped) {
-            this.codexRuns.set(runs);
+            this.updateCodexRuns(runs);
             this.codexSyncError.set('');
           }
         } catch (error) {
