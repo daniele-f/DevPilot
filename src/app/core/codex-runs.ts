@@ -143,7 +143,6 @@ export interface CodexModel {
 }
 export interface TextRewriteSettings {
   automatic_rewriting: boolean;
-  restrict_title_rewrites?: boolean;
   require_approval?: boolean;
 }
 export interface CardRewrite {

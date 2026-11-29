@@ -212,9 +212,6 @@ export class Workspace {
       fail(404, "Item not found in project.");
     const actor = this.activityTransaction ? this.db.prepare('select actor from activity_context where id=1').get()?.actor : 'user';
     const fields = existing ? { ...existing, ...value } : value;
-    if (existing && actor === 'codex' && fields.title !== existing.title &&
-      this.db.prepare('select restrict_title_rewrites from codex_text_settings where project_id=?').get(projectId)?.restrict_title_rewrites === 1)
-      fields.title = existing.title;
     const v = draft(fields);
     // Preserve stored legacy titles verbatim on unrelated edits.
     v.title = existing && (fields.title === existing.title || v.title === existing.title)

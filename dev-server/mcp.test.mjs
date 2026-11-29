@@ -214,19 +214,15 @@ test("real MCP client discovers scoped tools, persists edits, denies cross-proje
       (await result(client, "list_items", { status: "todo" })).items[0].title,
       "Ready to build",
     );
-    await api(`/projects/${project.id}/codex/text-settings`, "PUT", {
-      automatic_rewriting: false,
-      restrict_title_rewrites: true,
-    });
-    const protectedEdit = await result(client, "update_item", {
+    const explicitEdit = await result(client, "update_item", {
       id: item.id,
-      title: "Ignored title",
+      title: "Revised title",
       description: "Replacement description",
       type: "feature",
     });
-    assert.equal(protectedEdit.title, "Ready to build");
-    assert.equal(protectedEdit.description, "Replacement description");
-    assert.equal(protectedEdit.type, "feature");
+    assert.equal(explicitEdit.title, "Revised title");
+    assert.equal(explicitEdit.description, "Replacement description");
+    assert.equal(explicitEdit.type, "feature");
     const newItem = await result(client, "create_item", { title: "AI-created story" });
     assert.equal(newItem.title, "AI-created story");
     const manualEdit = await api(`/projects/${project.id}/items/${newItem.id}`, "PATCH", { title: "Manually revised story" });
@@ -280,7 +276,7 @@ test("real MCP client discovers scoped tools, persists edits, denies cross-proje
     assert.equal((await result(restored, "get_item", { id: item.id })).notes[1].body, "Edited in app");
     assert.equal(
       (await result(restored, "list_items")).items.find(entry => entry.id === item.id).title,
-      "Ready to build",
+      "Revised title",
     );
     await api("/auth/login", "POST", { username: "dev", password: "dev" });
     assert.equal(

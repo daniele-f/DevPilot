@@ -27,7 +27,7 @@ test('rewrite HTTP API requires access and leaves card data, notes and run state
     assert.equal((await request(path, 'POST', { field: 'title', text: 'Draft' })).status, 409);
     assert.equal((await request(`/projects/${project.id}/codex`, 'PUT', { cwd: process.cwd() })).status, 200);
     assert.equal((await request(`/projects/${project.id}/codex/text-settings`, 'PUT', {
-      automatic_rewriting: true, restrict_title_rewrites: true,
+      automatic_rewriting: true,
     })).status, 200);
     for (const field of ['title', 'description', 'criterion', 'note']) {
       assert.deepEqual(await request(path, 'POST', { field, text: 'Draft' }), { status: 200, body: { text: 'Draft rewritten' } });

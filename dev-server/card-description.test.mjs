@@ -13,36 +13,33 @@ async function setup(t, automaticRewriting = true) {
   db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
   const workspace = new Workspace(db), runs = new CodexRuns(db, workspace);
   const project = workspace.createProject('owner', 'Project');
-  if (automaticRewriting) runs.textSettings('owner', project.id, { automatic_rewriting: true, restrict_title_rewrites: false, require_approval: false });
+  if (automaticRewriting) runs.textSettings('owner', project.id, { automatic_rewriting: true });
   const item = workspace.saveItem('owner', project.id, { title: 'Description', description: 'Keep CSV export.', type: 'task', priority: 'medium', status: 'in_progress' });
   const run = { userId: 'owner', itemId: item.id, cardSnapshot: { title: item.title, description: item.description, type: item.type } };
   return { workspace, runs, run, project, saved: () => workspace.item(item.id, 'owner') };
 }
 
-test('title restriction defaults off and permits replacement descriptions and type changes', async t => {
-  const { runs, run, project, saved } = await setup(t);
-  assert.equal(runs.textSettings('owner', project.id).restrict_title_rewrites, false);
-  runs.textSettings('owner', project.id, { automatic_rewriting: true, restrict_title_rewrites: true });
+test('automatic rewriting ignores suggested titles and updates descriptions and types', async t => {
+  const { runs, run, saved } = await setup(t);
   runs.applyCardUpdate(run, { title: 'Changed', description: 'Replacement', type: 'feature' });
   assert.equal(saved().title, 'Description');
   assert.equal(saved().type, 'feature');
   assert.equal(saved().description, 'Replacement');
 });
 
-test('title restriction preserves an existing title verbatim during automatic updates', async t => {
-  const { runs, run, workspace, project, saved } = await setup(t);
+test('automatic rewriting preserves a legacy title verbatim and accepts updates without a title', async t => {
+  const { runs, run, workspace, saved } = await setup(t);
   const original = '  legacy title  ';
   workspace.db.prepare('update items set title=? where id=?').run(original, run.itemId);
   run.cardSnapshot.title = original;
-  runs.textSettings('owner', project.id, { automatic_rewriting: true, restrict_title_rewrites: true });
-  runs.applyCardUpdate(run, { title: 'Changed', description: 'Replacement', type: 'feature' });
+  runs.applyCardUpdate(run, { description: 'Replacement', type: 'feature' });
   assert.equal(saved().title, original);
   assert.equal(saved().description, 'Replacement');
 });
 
 test('proposals survive manager recreation, preserve unrelated changes, and enforce access and card state', async t => {
   const { runs, run, workspace, project, saved } = await setup(t);
-  runs.textSettings('owner', project.id, { automatic_rewriting: true, require_approval: true, restrict_title_rewrites: true });
+  runs.textSettings('owner', project.id, { automatic_rewriting: true, require_approval: true });
   runs.applyCardUpdate(run, { title: 'Ignored', description: 'Replace CSV export.', type: 'feature' });
   const restored = new CodexRuns(workspace.db, workspace);
   const proposal = restored.cardRewrite('owner', run.itemId);
@@ -75,8 +72,10 @@ test('approval stages durable before/after, rejects, and approves only the lates
   assert.equal(saved().title, 'Description');
   const proposal = runs.cardRewrite('owner', run.itemId);
   assert.equal(proposal.before.title, 'Description');
-  assert.equal(proposal.after.title, 'Proposal');
+  assert.equal(proposal.after.title, 'Description');
   runs.applyCardUpdate(run, { ...update, title: 'New proposal' });
+  assert.equal(runs.cardRewrite('owner', run.itemId).id, proposal.id);
+  runs.applyCardUpdate(run, { ...update, description: 'New proposal.' });
   assert.throws(() => runs.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'approve' }), /changed|latest/i);
   let latest = runs.cardRewrite('owner', run.itemId);
   runs.cardRewrite('owner', run.itemId, { id: latest.id, decision: 'reject' });
@@ -85,16 +84,18 @@ test('approval stages durable before/after, rejects, and approves only the lates
   runs.applyCardUpdate(run, update);
   latest = runs.cardRewrite('owner', run.itemId);
   runs.cardRewrite('owner', run.itemId, { id: latest.id, decision: 'approve' });
-  assert.equal(saved().title, 'Proposal');
+  assert.equal(saved().title, 'Description');
+  assert.equal(saved().description, update.description);
   assert.equal(runs.cardRewrite('owner', run.itemId), null);
 });
 
-test('approval blocks concurrent text edits and enforces the current title restriction', async t => {
+test('approval blocks concurrent edits and legacy proposals that change the title', async t => {
   const { runs, run, workspace, project, saved } = await setup(t);
   runs.textSettings('owner', project.id, { automatic_rewriting: true, require_approval: true });
   runs.applyCardUpdate(run, { title: 'Proposal', description: 'Replacement', type: 'feature' });
   let proposal = runs.cardRewrite('owner', run.itemId);
-  runs.textSettings('owner', project.id, { automatic_rewriting: true, restrict_title_rewrites: true });
+  workspace.db.prepare('update codex_card_rewrites set after_text=? where id=?')
+    .run(JSON.stringify({ ...proposal.after, title: 'Legacy proposal title' }), proposal.id);
   assert.throws(() => runs.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'approve' }), /title/i);
   runs.cardRewrite('owner', run.itemId, { id: proposal.id, decision: 'reject' });
   runs.applyCardUpdate(run, { title: 'Description', description: 'Keep CSV export. More.', type: 'task' });
@@ -109,7 +110,7 @@ test('card updates record Codex before/after history and repeated values are no-
   const { workspace, runs, run, saved } = await setup(t);
   const update = { title: 'Improve card descriptions', description: 'Keep CSV export. Improve descriptions automatically.', type: 'feature' };
   runs.applyCardUpdate(run, update);
-  assert.equal(saved().title, update.title);
+  assert.equal(saved().title, 'Description');
   assert.equal(saved().description, update.description);
   assert.equal(saved().type, 'feature');
   const typeEdits = () => workspace.activity('owner', run.itemId, 'codex').filter(e => e.actor === 'codex' && e.field === 'type');
@@ -117,11 +118,11 @@ test('card updates record Codex before/after history and repeated values are no-
   assert.equal(typeEdits()[0].old_value, 'task');
   assert.equal(typeEdits()[0].new_value, 'feature');
   const edits = () => workspace.activity('owner', run.itemId, 'codex').filter(e => e.actor === 'codex' && ['title', 'description'].includes(e.field));
-  assert.equal(edits().length, 2);
+  assert.equal(edits().length, 1);
   assert.equal(edits().find(e => e.field === 'description').old_value, 'Keep CSV export.');
   assert.equal(edits().find(e => e.field === 'description').new_value, update.description);
   runs.applyCardUpdate(run, update);
-  assert.equal(edits().length, 2);
+  assert.equal(edits().length, 1);
   assert.equal(typeEdits().length, 1);
 });
 
@@ -137,7 +138,7 @@ test('type updates validate values and preserve concurrent user edits and legacy
   workspace.saveItem('owner', project.id, { type: 'bug' }, run.itemId);
   runs.applyCardUpdate(run, { title: 'New scope', description: 'Keep CSV export.', type: 'feature' });
   assert.equal(saved().type, 'bug');
-  assert.equal(saved().title, 'New scope');
+  assert.equal(saved().title, 'Description');
 });
 
 for (const protectedState of ['done', 'archived']) test(`type updates leave ${protectedState} cards unchanged`, async t => {
@@ -153,16 +154,16 @@ test('card updates preserve concurrent edits and reject invalid or empty replace
   const { workspace, runs, run, project, saved } = await setup(t);
   workspace.saveItem('owner', project.id, { description: 'User revised scope.' }, run.itemId);
   runs.applyCardUpdate(run, { title: 'Clear title', description: 'Stale scope.' });
-  assert.equal(saved().title, 'Clear title');
+  assert.equal(saved().title, 'Description');
   assert.equal(saved().description, 'User revised scope.');
   for (const update of [{ title: '', description: 'Valid' }, { title: 'Valid', description: '' }, { title: 'x'.repeat(201), description: 'Valid' }, { title: 'Valid', description: 'x'.repeat(20001) }]) {
     runs.applyCardUpdate(run, update);
-    assert.equal(saved().title, 'Clear title');
+    assert.equal(saved().title, 'Description');
     assert.equal(saved().description, 'User revised scope.');
   }
   workspace.saveItem('owner', project.id, { status: 'done' }, run.itemId);
   runs.applyCardUpdate(run, { title: 'Do not change', description: 'Do not change' });
-  assert.equal(saved().title, 'Clear title');
+  assert.equal(saved().title, 'Description');
 });
 
 test('text settings migrations preserve existing choices and default new rows to off', async t => {
@@ -176,29 +177,31 @@ test('text settings migrations preserve existing choices and default new rows to
   db.exec(await readFile(new URL('./migrations/035_card_rewrite_options.sql', import.meta.url), 'utf8'));
   db.exec("update codex_text_settings set description_additions_only=1, require_approval=1 where project_id='on';");
   db.exec(await readFile(new URL('./migrations/038_restrict_title_rewrites.sql', import.meta.url), 'utf8'));
+  db.exec(await readFile(new URL('./migrations/040_remove_title_rewrite_setting.sql', import.meta.url), 'utf8'));
   db.exec("insert into codex_text_settings(project_id) values('new');");
-  const settings = db.prepare('select automatic_rewriting, restrict_title_rewrites, require_approval from codex_text_settings where project_id=?');
-  assert.deepEqual({ ...settings.get('on') }, { automatic_rewriting: 1, restrict_title_rewrites: 1, require_approval: 1 });
+  const settings = db.prepare('select automatic_rewriting, require_approval from codex_text_settings where project_id=?');
+  assert.deepEqual({ ...settings.get('on') }, { automatic_rewriting: 1, require_approval: 1 });
   for (const id of ['off', 'new'])
-    assert.deepEqual({ ...settings.get(id) }, { automatic_rewriting: 0, restrict_title_rewrites: 0, require_approval: 0 });
+    assert.deepEqual({ ...settings.get(id) }, { automatic_rewriting: 0, require_approval: 0 });
   db.exec("delete from projects where id='on';");
   assert.equal(db.prepare("select count(*) as count from codex_text_settings where project_id='on'").get().count, 0);
 });
 
 test('automatic rewriting defaults off, can be disabled during a run, and can be restored', async t => {
   const { runs, run, project, saved } = await setup(t, false);
-  assert.deepEqual(runs.textSettings('owner', project.id), { automatic_rewriting: false, restrict_title_rewrites: false, require_approval: false });
+  assert.deepEqual(runs.textSettings('owner', project.id), { automatic_rewriting: false, require_approval: false });
   runs.applyCardUpdate(run, { title: 'Unwanted default', description: 'Unwanted default', type: 'bug' });
   assert.equal(saved().title, 'Description');
-  runs.textSettings('owner', project.id, { automatic_rewriting: true, restrict_title_rewrites: false, require_approval: false });
-  runs.textSettings('owner', project.id, { automatic_rewriting: false, restrict_title_rewrites: false, require_approval: false });
+  runs.textSettings('owner', project.id, { automatic_rewriting: true });
+  runs.textSettings('owner', project.id, { automatic_rewriting: false });
   runs.applyCardUpdate(run, { title: 'Unwanted title', description: 'Unwanted description', type: 'bug' });
   assert.equal(saved().title, 'Description');
   assert.equal(saved().description, 'Keep CSV export.');
   assert.equal(saved().type, 'task');
-  runs.textSettings('owner', project.id, { automatic_rewriting: true, restrict_title_rewrites: false, require_approval: false });
+  runs.textSettings('owner', project.id, { automatic_rewriting: true });
   runs.applyCardUpdate(run, { title: 'Wanted title', description: 'Wanted description', type: 'feature' });
-  assert.equal(saved().title, 'Wanted title');
+  assert.equal(saved().title, 'Description');
+  assert.equal(saved().description, 'Wanted description');
 });
 
 for (const mode of ['brainstorm', 'implementation']) for (const enabled of [true, false]) test(`${mode} ${enabled ? 'applies' : 'blocks'} card updates from progress and final messages`, async t => {
@@ -212,13 +215,13 @@ for (const mode of ['brainstorm', 'implementation']) for (const enabled of [true
     item: { type: 'agentMessage', phase, text: JSON.stringify(value) },
   } });
   message('commentary', { card_update: { title: 'Confirmed scope', description: 'Keep CSV export. Confirmed scope.', type: 'feature' } });
-  assert.equal(saved().title, enabled ? 'Confirmed scope' : 'Description');
+  assert.equal(saved().title, 'Description');
   assert.equal(saved().type, enabled ? 'feature' : 'task');
   message('final_answer', { outcome: 'needs_input', summary: 'Requirements confirmed.', card_update: {
     title: 'Final scope', description: 'Keep CSV export. Final confirmed scope.', type: 'bug',
   } });
   runs.event(run, { method: 'turn/completed', params: { turn: { status: 'completed' } } });
-  assert.equal(saved().title, enabled ? 'Final scope' : 'Description');
+  assert.equal(saved().title, 'Description');
   assert.equal(saved().description, enabled ? 'Keep CSV export. Final confirmed scope.' : 'Keep CSV export.');
   assert.equal(saved().type, enabled ? 'bug' : 'task');
   assert.equal(finished[1], 'needs_input');
