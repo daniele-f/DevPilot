@@ -11,6 +11,7 @@ import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode }
 import { BrandLoader } from './brand-loader';
 import { CodexStatusPill } from './codex-status-pill';
 import { CodexModelPicker } from './codex-model-picker';
+import { CodexWorkspacePicker } from './codex-workspace-picker';
 import { CODEX_RUNS, CodexClient } from '../core/codex-runs';
 import { CodexStats } from './codex-stats';
 import { CollapseToggle } from './collapse-toggle';
@@ -42,7 +43,7 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, BrandLoader, CodexModelPicker, CodexStats, CodexStatusPill,
+    ActivityTooltip, BoardCardContent, BrandLoader, CodexModelPicker, CodexWorkspacePicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
     GitGraph, GitGraphToggle, Icon, NoteContent, NoteMenu, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,

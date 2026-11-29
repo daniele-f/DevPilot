@@ -3,6 +3,7 @@ import { PreviewBadge } from './preview-badge';
 import { ErrorNotice } from './error-notice';
 import { RewriteText } from './rewrite-text';
 import { CodexModelPicker } from './codex-model-picker';
+import { CodexWorkspacePicker } from './codex-workspace-picker';
 import { QuickAccept } from "./quick-accept";
 import { CodexStatusPill } from './codex-status-pill';
 import { ConfirmationDialog } from './confirmation-dialog';
@@ -80,7 +81,7 @@ export interface ItemPanelPosition {
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [ContextStories, ForkStoryDialog, CardText, PreviewBadge, CdkScrollable, RewriteText, CodexModelPicker, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
+  imports: [ContextStories, ForkStoryDialog, CardText, PreviewBadge, CdkScrollable, RewriteText, CodexModelPicker, CodexWorkspacePicker, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
   template: `
     @if (forkOpen() && item(); as source) {
       <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
@@ -510,6 +511,9 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               @if (codexPanel(); as panel) {
                 @let showWorkAction = panel.run()?.status !== 'needs_input' || panel.run()?.brainstorm_finished;
                 @if (panel.client && (current.status === 'testing' || showWorkAction)) {
+                  @if (showWorkAction && panel.canChooseWorkspace()) {
+                    <dp-codex-workspace-picker [(mode)]="panel.workspaceMode" [disabled]="!panel.canStart()" />
+                  }
                   <div class="story-work-actions">
                     @if (current.status === 'testing') {
                       <button type="button" class="secondary" (click)="requestWork('brainstorm')"
