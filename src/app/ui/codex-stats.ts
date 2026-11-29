@@ -1,4 +1,5 @@
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { SettingsPreferences } from '../core/settings-preferences';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { type ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import { Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
@@ -144,7 +145,8 @@ export function collapsedRemainingPercent(value: number): number {
             <small class="reset-meta muted">
               @if (window.resetsAt) {
                 <span>{{ resetCountdown(window.resetsAt) }}</span>
-                <span>{{ window.resetsAt * 1000 | date:'MMM d, HH:mm' }}</span>
+                @let resetTimestamp = window.resetsAt * 1000;
+                <span>{{ resetTimestamp | date:timestampFormats(resetTimestamp).dateTime }}</span>
               }
               @else { Reset time unavailable }
             </small>
@@ -210,6 +212,7 @@ export function collapsedRemainingPercent(value: number): number {
   `,
 })
 export class CodexStats {
+  protected readonly timestampFormats = inject(SettingsPreferences).timestampFormats;
   private readonly client = inject(CODEX_RUNS, { optional: true });
   private readonly desktop = toSignal(inject(BreakpointObserver).observe('(min-width: 761px)'));
   readonly sample = input<boolean | 'weekly-only'>(false);

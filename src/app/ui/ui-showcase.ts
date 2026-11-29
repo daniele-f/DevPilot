@@ -1,4 +1,5 @@
 import { DOCUMENT } from '@angular/common';
+import type { GitGraphHistory, GitLogFilters } from '../core/git-graph';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { PRIORITIES, STATUSES, TYPES, visibleItems } from '../core/models';
@@ -11,6 +12,7 @@ import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode }
 import { BrandLoader } from './brand-loader';
 import { CodexStatusPill } from './codex-status-pill';
 import { CodexModelPicker } from './codex-model-picker';
+import { CodexWorkspacePicker } from './codex-workspace-picker';
 import { CODEX_RUNS, CodexClient } from '../core/codex-runs';
 import { CodexStats } from './codex-stats';
 import { CollapseToggle } from './collapse-toggle';
@@ -19,7 +21,7 @@ import { ContextStoryModePicker, type ContextStoryMode } from './context-story-m
 import { ContextStorySearch } from './context-story-search';
 import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
-import { GitGraph, GitGraphToggle, type GitGraphPanelState } from './git-graph';
+import { GitGraph } from './git-graph';
 import { NoteContent, jumpToNote } from './note-content';
 import { NoteMenu } from './note-menu';
 import { StoryCardSkeleton } from './story-card-skeleton';
@@ -42,10 +44,10 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, BrandLoader, CodexModelPicker, CodexStats, CodexStatusPill,
+    ActivityTooltip, BoardCardContent, BrandLoader, CodexModelPicker, CodexWorkspacePicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
-    GitGraph, GitGraphToggle, Icon, NoteContent, NoteMenu, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
+    GitGraph, Icon, NoteContent, NoteMenu, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, TimelineFilter, WorkflowSummary,
   ],
   providers: [
@@ -74,19 +76,41 @@ export class UiShowcase {
   readonly contextStoryMode = signal<ContextStoryMode | null>(null);
   readonly sampleSidebarCollapsed = signal(false);
   readonly view = signal<StoryDisplayMode>('board');
+  readonly sampleHistoryGraph = viewChild(GitGraph);
+  readonly sampleHistoryQuery = signal('');
   readonly query = signal('');
   readonly laneOpen = signal(true);
-  readonly gitGraphOpen = signal(false);
-  readonly sampleGitGraph: GitGraphPanelState = {
-    state: 'ready', hasMore: false,
+  readonly sampleCardNumbers = new Set([42]);
+  readonly sampleFilters = signal<GitLogFilters>({});
+  readonly sampleChanges = async () => ({ files: [{ status: 'M', path: 'src/app/board.ts' }] });
+  readonly sampleDiff = async (_hash: string, _file: string, _signal: AbortSignal, full: boolean) => ({
+    patch: (full ? '@@ -1,6 +1,6 @@\n // Board defaults\n \n' : '@@ -3,4 +3,4 @@\n')
+      + ' const page = 1;\n const limit = 20;\n \n-const view = "list";\n+const view = "board";\n',
+  });
+  readonly sampleGitGraph: Extract<GitGraphHistory, { state: 'ready' }> = {
+    state: 'ready', hasMore: false, currentBranch: 'main',
+    references: [
+      { name: 'main', hash: 'aa45121', kind: 'branch' },
+      { name: 'devpilot/sample-project/sample-story', hash: '7452d01', kind: 'branch' },
+    ],
     commits: [
-      { hash: 'aa45121', shortHash: 'aa45121', subject: 'Merge keyboard shortcuts', parents: ['ce020af', '7452d01'],
+      { hash: 'aa45121', shortHash: 'aa45121', committedAt: new Date().toISOString(), subject: 'Merge keyboard shortcuts', parents: ['ce020af', '7452d01'],
         labels: [{ name: 'main', base: true, cardNumber: null, title: null }] },
-      { hash: '7452d01', shortHash: '7452d01', subject: 'Add keyboard shortcuts to the board', parents: ['ce020af'],
+      { hash: '7452d01', shortHash: '7452d01', committedAt: '2026-01-16T14:30:00Z', subject: 'Add keyboard shortcuts to the board', parents: ['ce020af'],
         labels: [{ name: 'devpilot/sample-project/sample-story', base: false, cardNumber: 42, title: 'Add keyboard shortcuts to the board' }] },
-      { hash: 'ce020af', shortHash: 'ce020af', subject: 'Add the story board', parents: [], labels: [] },
+      { hash: 'ce020af', shortHash: 'ce020af', committedAt: '2026-01-15T12:00:00Z', subject: 'Add the story board', parents: [], labels: [] },
     ],
   };
+  readonly filteredSampleGraph = computed(() => {
+    const filters = this.sampleFilters();
+    const commits = this.sampleGitGraph.commits.map(commit => ({ ...commit, author: 'DevPilot', changedPaths: ['src/app/board.ts'] }));
+    const tip = this.sampleGitGraph.references?.find(ref => ref.kind + '/' + ref.name === filters.ref);
+    return { ...this.sampleGitGraph, commits: commits.filter((commit, index) =>
+      (!tip || index >= commits.findIndex(row => row.hash === tip.hash))
+      && (!filters.since || commit.committedAt.slice(0, 10) >= filters.since)
+      && (!filters.author || commit.author.includes(filters.author))
+      && (!filters.path || 'src/app/board.ts'.startsWith(filters.path))) };
+  });
   readonly priorities = PRIORITIES;
   readonly types = TYPES;
   readonly todo = STATUSES[2];

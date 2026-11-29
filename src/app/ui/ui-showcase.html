@@ -111,6 +111,11 @@
         </dd>
       </div>
       <div class="example">
+        <dt>Implementation workspace</dt>
+        <dd>Choose the checkout before first implementation or after the worktree is merged.</dd>
+        <dd class="sample"><dp-codex-workspace-picker /></dd>
+      </div>
+      <div class="example">
         <dt>Codex model picker</dt>
         <dd>Use the compact picker when the model applies to messages from a story composer.</dd>
         <dd class="sample">
@@ -132,13 +137,6 @@
 
   <section aria-labelledby="showcase-board">
     <h2 id="showcase-board">Board controls</h2>
-    <div>
-      <button dpGitGraphToggle [expanded]="gitGraphOpen()" controls="showcase-git-graph"
-        (click)="gitGraphOpen.set(!gitGraphOpen())"></button>
-      <div id="showcase-git-graph" class="project-git-graph" [hidden]="!gitGraphOpen()">
-        @if (gitGraphOpen()) { <dp-git-graph [history]="sampleGitGraph" /> }
-      </div>
-    </div>
     <dl class="examples">
       <div class="example">
         <dt>Codex stats</dt>
@@ -149,9 +147,17 @@
       </div>
       <div class="example">
         <dt>View switcher</dt>
-        <dd>Use to switch between the status board, the story list, and the archive.</dd>
-        <dd class="sample sample-stack">
-          <div dpStoryViewSwitcher class="showcase-view-tabs" [view]="view()" (viewSelected)="view.set($event)"></div>
+        <dd>Use to switch between the status board, the story list, local Git history, and the archive.</dd>
+        <dd class="sample sample-stack" (keydown.escape)="sampleHistoryGraph()?.dismissSelection($event)">
+          <div class="view-toolbar showcase-view-toolbar">
+            <div dpStoryViewSwitcher class="showcase-view-tabs" [view]="view()" [showHistory]="true" (viewSelected)="view.set($event)"></div>
+            @if (view() === 'history') {
+              <label dpStorySearch label="Search loaded commits" placeholder="Search loaded commits…"
+                [query]="sampleHistoryQuery()" (queryChange)="sampleHistoryQuery.set($event)"
+                (keydown.enter)="sampleHistoryGraph()?.searchEnter($event)"
+                (keydown.shift.enter)="sampleHistoryGraph()?.searchEnter($event)"></label>
+            }
+          </div>
           @switch (view()) {
             @case ('board') {
               <article class="item-card">
@@ -160,6 +166,13 @@
             }
             @case ('list') {
               <p class="sample-result"><span class="item-code">#{{ sampleStory.card_number }}</span> {{ sampleStory.title }}</p>
+            }
+            @case ('history') {
+              <dp-git-graph [history]="filteredSampleGraph()" [filters]="sampleFilters()" (filtersChange)="sampleFilters.set($event)"
+                [readChanges]="sampleChanges" [readDiff]="sampleDiff" [cardNumbers]="sampleCardNumbers" [query]="sampleHistoryQuery()"
+                (refresh)="lastAction.set('Refreshed sample Git history.')"
+                (openCard)="lastAction.set('Opened sample story #' + $event + '.')"
+                (copyFeedback)="lastAction.set($event)" />
             }
             @case ('archive') {
               <p>No archived sample stories.</p>

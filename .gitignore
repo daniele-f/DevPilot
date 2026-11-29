@@ -14,3 +14,4 @@ npm-audit.json
 .generated/
 .local/
 .codex-attachments/
+.idea/

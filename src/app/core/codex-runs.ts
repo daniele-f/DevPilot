@@ -1,7 +1,7 @@
 import { InjectionToken } from '@angular/core';
 import { LocalApi, LocalApiError } from './local';
 import { Item, Project } from './models';
-import type { GitGraphHistory } from './git-graph';
+import type { GitGraphHistory, GitGraphPage, GitLogFilters, GitFileChange } from './git-graph';
 
 export interface CodexQuestion {
   id: string;
@@ -32,6 +32,7 @@ export interface CodexAttention {
   options: { label: string; value: string }[];
 }
 export type CodexAttentionAction = 'approve_proposal' | 'retry' | 'recover_session' | 'finish_brainstorm' | 'stop_brainstorm' | 'resolve_conflicts';
+export type CodexWorkspaceMode = 'worktree' | 'direct';
 export interface BrainstormThread {
   id: string;
   note_id: string | null;
@@ -41,6 +42,7 @@ export interface BrainstormThread {
 }
 export interface CodexRun {
   worktree?: CardWorktree | null;
+  workspace_mode?: CodexWorkspaceMode | null;
   preview?: { status: 'stopped' | 'starting' | 'running' | 'stopping' | 'failed'; url: string; error: string };
   brainstorm_thread_id?: string | null;
   brainstorm_finished?: number;
@@ -108,7 +110,9 @@ export interface CodexHostStats {
 }
 
 export interface CodexClient {
-  gitGraph?(projectId: string, signal: AbortSignal): Promise<GitGraphHistory>;
+  gitChanges?(projectId: string, hash: string, signal: AbortSignal): Promise<{ files: GitFileChange[] }>;
+  gitFileDiff?(projectId: string, hash: string, file: string, signal: AbortSignal, full?: boolean): Promise<{ patch: string }>;
+  gitGraph?(projectId: string, signal: AbortSignal, page?: GitGraphPage, filters?: GitLogFilters): Promise<GitGraphHistory>;
   models?(projectId: string): Promise<CodexModel[]>;
   modelPreference?(scope: 'projects' | 'items', id: string, value?: string | null): Promise<{ model: string | null }>;
   statsUsage?(signal: AbortSignal): Promise<CodexUsage | null>;
@@ -128,7 +132,7 @@ export interface CodexClient {
   config(projectId: string): Promise<{ cwd: string }>;
   configure(projectId: string, cwd: string): Promise<{ cwd: string }>;
   state(itemId: string): Promise<CodexRun | null>;
-  start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<CodexRun>;
+  start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction, workspaceMode?: CodexWorkspaceMode): Promise<CodexRun>;
   reply(itemId: string, value: { request_id: string | number; decision?: 'accept' | 'acceptRemembered' | 'decline'; answers?: Record<string, string> }): Promise<CodexRun>;
   stop(itemId: string): Promise<CodexRun>;
 }
@@ -153,8 +157,17 @@ export class LocalCodexRuns implements CodexClient {
   private readonly storyModelSaves = new Map<string, Promise<{ model: string | null }>>();
 
   constructor(private readonly api: LocalApi) {}
-  gitGraph(projectId: string, signal: AbortSignal): Promise<GitGraphHistory> {
-    return this.api.call(`/projects/${encodeURIComponent(projectId)}/git-graph`, 'GET', undefined, signal);
+  gitChanges(projectId: string, hash: string, signal: AbortSignal): Promise<{ files: GitFileChange[] }> {
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/git-graph?commit=${encodeURIComponent(hash)}`, 'GET', undefined, signal);
+  }
+  gitFileDiff(projectId: string, hash: string, file: string, signal: AbortSignal, full = false): Promise<{ patch: string }> {
+    const query = new URLSearchParams({ commit: hash, file });
+    if (full) query.set('context', 'full');
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/git-graph?${query}`, 'GET', undefined, signal);
+  }
+  gitGraph(projectId: string, signal: AbortSignal, page?: GitGraphPage, filters?: GitLogFilters): Promise<GitGraphHistory> {
+    const query = '?' + new URLSearchParams({ ...filters, ...(page ? { offset: String(page.offset), snapshot: page.snapshot } : {}) });
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/git-graph${query}`, 'GET', undefined, signal);
   }
   models(projectId: string): Promise<CodexModel[]> {
     const cached = this.modelCatalogs.get(projectId);
@@ -259,10 +272,14 @@ export class LocalCodexRuns implements CodexClient {
   config(projectId: string): Promise<{ cwd: string }> { return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex`); }
   configure(projectId: string, cwd: string): Promise<{ cwd: string }> { return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex`, 'PUT', { cwd }); }
   state(itemId: string): Promise<CodexRun | null> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`); }
-  async start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<CodexRun> {
+  async start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction, workspaceMode?: CodexWorkspaceMode): Promise<CodexRun> {
     const pending = this.storyModelSaves.get(itemId);
     if (pending) await pending;
-    return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`, 'POST', { ...(mode ? { mode } : {}), ...(action ? { action } : {}), ...(message?.trim() ? { message: message.trim() } : {}) });
+    return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`, 'POST', {
+      ...(mode ? { mode } : {}), ...(action ? { action } : {}),
+      ...(workspaceMode ? { workspace_mode: workspaceMode } : {}),
+      ...(message?.trim() ? { message: message.trim() } : {}),
+    });
   }
   reply(itemId: string, value: { request_id: string | number; decision?: 'accept' | 'acceptRemembered' | 'decline'; answers?: Record<string, string> }): Promise<CodexRun> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/reply`, 'POST', value); }
   stop(itemId: string): Promise<CodexRun> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/stop`, 'POST', {}); }

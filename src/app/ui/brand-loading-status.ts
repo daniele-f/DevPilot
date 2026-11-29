@@ -10,7 +10,7 @@ export type LoadingPhase = 'idle' | 'pending' | 'success';
   styles: `
     :host { display: contents; pointer-events: none; }
     :host(.loading-visible) { display: block; }
-    :host(.session-loading) .loading-status, :host(.signin-loading) .loading-status {
+    :host(.session-loading) .loading-status, :host(.signin-loading) .loading-status, :host(.centered-loading) .loading-status {
       flex-direction: column; text-align: center;
     }
     :host(.signin-loading) .loading-status { position: relative; }
