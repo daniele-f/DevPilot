@@ -27,6 +27,18 @@
         <dd class="sample"><button type="button" class="secondary" (click)="lastAction.set('Sample edit canceled.')">Cancel</button></dd>
       </div>
       <div class="example">
+        <dt>Toggle button</dt>
+        <dd>Use for an option that can be turned on or off independently.</dd>
+        <dd class="sample"><button type="button" class="secondary toggle-button"
+          [attr.aria-pressed]="sampleTogglePressed()" (click)="sampleTogglePressed.set(!sampleTogglePressed())">Questions</button></dd>
+      </div>
+      <div class="example">
+        <dt>Icon toggle</dt>
+        <dd>Use a checkmark and an X to show whether an option is on or off. Give the button an accessible name.</dd>
+        <dd class="sample"><button dpIconToggle label="Questions" [pressed]="sampleIconTogglePressed()"
+          (click)="sampleIconTogglePressed.set(!sampleIconTogglePressed())"></button></dd>
+      </div>
+      <div class="example">
         <dt>Danger</dt>
         <dd>Use for actions that discard work or remove data. Ask for confirmation when the action is hard to undo.</dd>
         <dd class="sample"><button type="button" class="danger" (click)="confirmationOpen.set(true)">Discard changes</button></dd>
@@ -79,6 +91,15 @@
   <section aria-labelledby="showcase-fields">
     <h2 id="showcase-fields">Form controls</h2>
     <dl class="examples">
+      <div class="example">
+        <dt>On/off controls</dt>
+        <dd class="sample"><a href="/ui-test">Compare on/off controls</a></dd>
+      </div>
+      <div class="example">
+        <dt>Switch</dt>
+        <dd>Use for a setting that takes effect as soon as it changes.</dd>
+        <dd class="sample"><label dpSwitch [(checked)]="sampleSwitchChecked">Show usage</label></dd>
+      </div>
       <div class="example">
         <dt>Text field</dt>
         <dd>Use for short, single-line values such as story titles.</dd>

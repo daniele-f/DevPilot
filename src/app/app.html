@@ -107,8 +107,8 @@
       <h1>Settings</h1>
       <nav aria-label="Settings sections">
         <button type="button" [class.selected]="settingsSection() === 'appearance'" [attr.aria-current]="settingsSection() === 'appearance' ? 'location' : null" aria-controls="settings-appearance" (click)="scrollSettings('appearance')">Appearance</button>
-        <button type="button" [class.selected]="settingsSection() === 'notifications'" [attr.aria-current]="settingsSection() === 'notifications' ? 'location' : null" aria-controls="settings-notifications" (click)="scrollSettings('notifications')">Notifications</button>
         <button type="button" [class.selected]="settingsSection() === 'ai'" [attr.aria-current]="settingsSection() === 'ai' ? 'location' : null" aria-controls="settings-ai" (click)="scrollSettings('ai')">AI connections</button>
+        <button type="button" [class.selected]="settingsSection() === 'notifications'" [attr.aria-current]="settingsSection() === 'notifications' ? 'location' : null" aria-controls="settings-notifications" (click)="scrollSettings('notifications')">Notifications</button>
         <button type="button" [class.selected]="settingsSection() === 'tool-permissions'" [attr.aria-current]="settingsSection() === 'tool-permissions' ? 'location' : null" aria-controls="settings-tool-permissions" (click)="scrollSettings('tool-permissions')">Tool permissions</button>
       </nav>
     </section>

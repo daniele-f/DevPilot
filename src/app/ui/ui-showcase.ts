@@ -21,12 +21,14 @@ import { ContextStoryModePicker, type ContextStoryMode } from './context-story-m
 import { ContextStorySearch } from './context-story-search';
 import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
+import { IconToggle } from './icon-toggle';
 import { GitGraph } from './git-graph';
 import { NoteContent, jumpToNote } from './note-content';
 import { NoteMenu } from './note-menu';
 import { StoryCardSkeleton } from './story-card-skeleton';
 import { StoryListEmpty } from './story-list-empty';
 import { StoryPriority, StoryTypeLabel } from './story-indicators';
+import { SwitchControl } from './switch-control';
 import { TimelineFilter } from './timeline-filter';
 import { WorkflowSummary } from './workflow-summary';
 
@@ -47,8 +49,8 @@ function createDemoTimelinePreferences() {
     ActivityTooltip, BoardCardContent, BrandLoader, CodexModelPicker, CodexWorkspacePicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
-    GitGraph, Icon, NoteContent, NoteMenu, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
-    StoryViewSwitcher, TimelineFilter, WorkflowSummary,
+    GitGraph, Icon, IconToggle, NoteContent, NoteMenu, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
+    StoryViewSwitcher, SwitchControl, TimelineFilter, WorkflowSummary,
   ],
   providers: [
     { provide: TimelinePreferences, useFactory: createDemoTimelinePreferences },
@@ -71,6 +73,9 @@ export class UiShowcase {
   private readonly sectionNav = viewChild.required<ElementRef<HTMLElement>>('sectionNav');
   readonly sectionLinkBase: string;
   readonly lastAction = signal('');
+  readonly sampleTogglePressed = signal(true);
+  readonly sampleIconTogglePressed = signal(true);
+  readonly sampleSwitchChecked = signal(true);
   readonly confirmationOpen = signal(false);
   protected readonly showLoaderPath = signal(false);
   readonly contextStoryMode = signal<ContextStoryMode | null>(null);
@@ -183,12 +188,5 @@ export class UiShowcase {
     this.sectionLinkBase = location ? location.pathname + location.search : '/ui-showcase';
     inject(Title).setTitle('UI Component Showcase · DevPilot');
     inject(Meta).addTag({ name: 'robots', content: 'noindex' });
-    try {
-      if (document.defaultView?.localStorage.getItem('devpilot-theme') === 'light') {
-        document.documentElement.dataset['theme'] = 'light';
-      }
-    } catch {
-      // Use the default theme if storage is unavailable.
-    }
   }
 }
