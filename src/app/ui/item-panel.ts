@@ -252,11 +252,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           <dp-markdown-field label="Description">
           <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description" [confirmedText]="confirmedAiDescription()"
             [generateTitle]="!draft.title.trim()" (acceptedTitle)="acceptGeneratedTitle($event)"
-            [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="acceptDescriptionRewrite($event)"><span class="quick-accept-field"><textarea dpTextareaFit
-              #descriptionFit="textareaFit" [collapseAfter]="item() ? 8 : 0" [collapseKey]="item()?.id ?? null"
-              dpRichMarkdown [richMarkdownKey]="item()?.id ?? 'new'"
-              [class.description-with-toggle]="descriptionFit.collapsible()"
-              [class.description-collapsed]="descriptionFit.collapsible() && !descriptionFit.expanded()"
+            [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="acceptDescriptionRewrite($event)"><span class="quick-accept-field"><textarea dpRichMarkdown
+              [richMarkdownKey]="item()?.id ?? 'new'" [richMarkdownCollapsible]="!!item()"
               [attr.cdkFocusInitial]="!item() ? '' : null"
               id="item-description"
               name="description" dpQuickAccept (quickAccept)="item() ? saveFields(['description']) : save()"
@@ -267,13 +264,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               [disabled]="busy() || saving() || !!codexPanel()?.working()"
             ></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
           </dp-rewrite-text>
-          @if (descriptionFit.collapsible()) {
-            <button type="button" class="description-toggle" (click)="descriptionFit.toggle()"
-              aria-controls="item-description" [attr.aria-expanded]="descriptionFit.expanded()"
-              [attr.aria-label]="descriptionFit.expanded() ? 'Collapse description' : 'Expand description'">
-              <dp-icon [name]="descriptionFit.expanded() ? 'chevron-up' : 'chevron-down'" />
-            </button>
-          }
           </dp-markdown-field>
           @if (item()) {
             @if (draft.description !== item()?.description) {
@@ -1261,16 +1251,17 @@ export class ItemPanel implements OnInit, OnChanges {
     if (!event.cancelable) return;
 
     if (!outsideContent) {
-      if (!(target instanceof HTMLTextAreaElement)
-        || !target.matches('textarea.description-collapsed')) return;
+      const description = target instanceof Element
+        ? target.closest<HTMLElement>('.rich-markdown-container.description-collapsed') : null;
+      if (!description) return;
       const atBoundary = event.deltaY > 0
-        ? target.scrollTop + target.clientHeight >= target.scrollHeight - 1
-        : target.scrollTop <= 1;
+        ? description.scrollTop + description.clientHeight >= description.scrollHeight - 1
+        : description.scrollTop <= 1;
       if (!atBoundary) return;
     }
 
     // Header, footer and backdrop gestures have no native path to the story.
-    // Also release gestures latched to a collapsed textarea at its boundary.
+    // Also release gestures latched to a collapsed description at its boundary.
     event.preventDefault();
     const lineHeight = Number.parseFloat(getComputedStyle(
       target instanceof Element ? target : root,

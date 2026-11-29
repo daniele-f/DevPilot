@@ -1680,16 +1680,29 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .description-label > .quick-accept-field {
     margin-left: 0;
   }
-  .description-editor textarea.description-with-toggle {
-    transition: height 220ms ease-in-out;
+  .rich-markdown-container.description-scrollport {
+    box-sizing: border-box;
+    overflow: hidden;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--muted) var(--input);
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+  }
+  .description-scrollport > .rich-markdown-input {
+    border: 0;
+    border-radius: 0;
+  }
+  .description-scrollport.description-with-toggle {
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
   }
-  .description-editor textarea.description-collapsed {
-    overscroll-behavior-y: auto;
-    scrollbar-color: var(--muted) var(--input);
+  @media (prefers-reduced-motion: no-preference) {
+    .description-scrollport.description-with-toggle { transition: height 220ms ease-in-out; }
   }
-  .description-editor .quick-accept-field:has(> textarea.description-collapsed)::after {
+  .description-scrollport.description-collapsed { overflow-y: auto; }
+  .quick-accept-field:has(> .description-collapsed)::after {
     content: "";
     position: absolute;
     left: 1px;
@@ -1898,7 +1911,6 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .codex-composer dp-rewrite-text :is(.note-composer > textarea, .quick-accept-field > textarea, .rich-markdown-input) {
     padding-bottom: 28px;
   }
-  dp-markdown-field .description-toggle { display: none; }
   .rich-markdown-container { width: 100%; min-width: 0; }
   .rich-markdown-text-drop-caret { position: fixed; width: 2px; background: var(--accent); pointer-events: none; z-index: 10000; }
   /* Attachment thumbnails live in the shared row below these fields. Keep
@@ -1924,6 +1936,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .rich-markdown-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .rich-markdown-input[contenteditable="false"] { opacity: .65; }
   .description-editor .rich-markdown-input { min-height: 180px; }
+  .description-scrollport > .rich-markdown-input:focus-visible { outline-offset: -3px; }
   .criterion-editor .rich-markdown-input { min-height: 64px; padding-bottom: 10px; }
   .rich-markdown-input > :first-child { margin-top: 0; }
   .rich-markdown-input > :last-child { margin-bottom: 0; }

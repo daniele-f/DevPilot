@@ -116,6 +116,16 @@
         <dt>Text area</dt>
         <dd>Use for longer, plain-text input such as a short explanation or feedback.</dd>
         <dd class="sample"><label>Feedback <textarea rows="3" placeholder="Describe what happened"></textarea></label></dd>
+        <dt>Collapsible Markdown description</dt>
+        <dd>Use for long descriptions on saved cards.</dd>
+        <dd class="sample description-editor">
+          <dp-markdown-field label="Description">
+            <span class="quick-accept-field">
+              <textarea dpRichMarkdown [richMarkdownCollapsible]="true" [value]="sampleDescription"
+                aria-label="Description"></textarea>
+            </span>
+          </dp-markdown-field>
+        </dd>
       </div>
       <div class="example">
         <dt>Select</dt>

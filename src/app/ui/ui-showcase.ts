@@ -23,6 +23,8 @@ import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
 import { IconToggle } from './icon-toggle';
 import { GitGraph } from './git-graph';
+import { MarkdownField } from './markdown-field';
+import { RichMarkdownEditor } from './rich-markdown-editor';
 import { NoteContent, jumpToNote } from './note-content';
 import { NoteMenu } from './note-menu';
 import { StoryCardSkeleton } from './story-card-skeleton';
@@ -49,7 +51,8 @@ function createDemoTimelinePreferences() {
     ActivityTooltip, BoardCardContent, BrandLoader, CodexModelPicker, CodexWorkspacePicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
-    GitGraph, Icon, IconToggle, NoteContent, NoteMenu, ProjectSummary, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
+    GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
+    StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, SwitchControl, TimelineFilter, WorkflowSummary,
   ],
   providers: [
@@ -120,6 +123,17 @@ export class UiShowcase {
   readonly types = TYPES;
   readonly todo = STATUSES[2];
   readonly timeline = inject(TimelinePreferences);
+  readonly sampleDescription = [
+    'Use the **keyboard** to move between board lanes.',
+    'Tab moves to the next lane control.',
+    'Enter opens the focused card.',
+    'Escape returns to the board.',
+    'Selecting a card opens its description.',
+    'Long descriptions open with a six-line preview.',
+    'The chevron expands the editor.',
+    'You can scroll inside the preview.',
+    'The full description stays editable.',
+  ].join('\n');
   readonly sampleNote = '**Keyboard review**\n\n- Use Tab to reach the lane controls.\n- Use Enter to open a story.';
   readonly sampleQuote = '> **Me** [Original note](#story-note-showcase-original "user 2026-01-15T12:00:00Z")\n>\n> Keyboard review. Use Tab to reach the lane controls.';
   readonly sampleQuotedReply = this.sampleQuote + '\n\nI’ll check the board shortcuts next.';
