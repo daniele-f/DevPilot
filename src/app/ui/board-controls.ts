@@ -35,6 +35,10 @@ export class StoryViewSwitcher {
     <dp-icon name="search" />
     <input type="search" [attr.aria-label]="label()" [placeholder]="placeholder()"
       [ngModel]="query()" (ngModelChange)="queryChange.emit($event)" />
+    @if (query()) {
+      <button type="button" class="search-clear" aria-label="Clear search" title="Clear search"
+        (click)="queryChange.emit('')"><dp-icon name="close" /></button>
+    }
   `,
 })
 export class StorySearch {
