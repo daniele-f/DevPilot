@@ -175,6 +175,7 @@ export function collapsedRemainingPercent(value: number): number {
     .stats-ring-wrap { position: relative; display: none; width: 26px; height: 26px; }
     .stats-ring-value {
       position: absolute; inset: 0; display: grid; place-items: center;
+      color: var(--muted);
       font-size: 10px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
     }
     @media (min-width: 761px) {
