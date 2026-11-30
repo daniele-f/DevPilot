@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmdirSync, realpathSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readFileSync, rmdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { acceptedRef, git } from './card-worktrees.mjs';
@@ -11,6 +11,52 @@ const commitOptions = ['-c', 'user.name=DevPilot', '-c', 'user.email=devpilot@lo
 const draftRef = token => 'refs/devpilot/releases/' + token;
 const localReceiver = 'git -c core.hooksPath=/dev/null -c core.longpaths=true ' +
   '-c receive.denyCurrentBranch=updateInstead -c receive.denyNonFastForwards=true receive-pack';
+
+function versionParts(version) {
+  if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
+    fail(409, 'Use a major.minor.patch version in the DevPilot package manifest before preparing the release.');
+  const parts = version.split('.').map(Number);
+  if (!parts.every(Number.isSafeInteger)) fail(409, 'A release version component is too large.');
+  return parts;
+}
+
+function prepareVersion(path, previousVersion) {
+  const manifestPath = join(path, 'package.json');
+  const lockPath = join(path, 'package-lock.json');
+  // Match the DevPilot application in the combined tree, including forks and local clones.
+  let manifest;
+  if (lstatSync(manifestPath, { throwIfNoEntry: false })?.isFile()) {
+    const markers = ['dev-server/project-planning.mjs', 'scripts/verify-production.mjs'];
+    const tracked = git(path, 'ls-files', '-z', '--', ...markers).split('\0');
+    if (markers.every(file => tracked.includes(file))) {
+      const candidate = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      if (candidate?.name === 'devpilot') manifest = candidate;
+    }
+  }
+
+  let parts = previousVersion ? versionParts(previousVersion) : null;
+  if (manifest) {
+    const packageParts = versionParts(manifest.version);
+    const difference = parts?.findIndex((part, index) => part !== packageParts[index]);
+    if (!parts || (difference >= 0 && packageParts[difference] > parts[difference])) parts = packageParts;
+  }
+  if (!parts) return '0.1.0';
+  if (!Number.isSafeInteger(++parts[2])) fail(409, 'The patch version cannot be incremented.');
+  const version = parts.join('.');
+
+  if (manifest) {
+    if (!lstatSync(lockPath, { throwIfNoEntry: false })?.isFile())
+      fail(409, 'Restore DevPilot’s package-lock.json before preparing the release.');
+    const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+    if (lock?.name !== manifest.name || lock.packages?.['']?.name !== manifest.name)
+      fail(409, 'Regenerate DevPilot’s package-lock.json before preparing the release.');
+    manifest.version = lock.version = lock.packages[''].version = version;
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+    writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n');
+    git(path, 'add', '--', 'package.json', 'package-lock.json');
+  }
+  return version;
+}
 
 function ancestor(root, before, after) {
   return !git(root, 'rev-list', '--max-count=1', before, '--not', after);
@@ -82,7 +128,7 @@ export class ProjectPlanning {
   }
 
   release(id) {
-    const release = this.db.prepare(`select id,number,branch,commit_hash as "commit",notes,published_at
+    const release = this.db.prepare(`select id,number,version,branch,commit_hash as "commit",notes,published_at
       from project_releases where id=?`).get(id);
     return { ...release, stories: this.db.prepare('select snapshot from release_stories where release_id=? order by position')
       .all(id).map(row => JSON.parse(row.snapshot)) };
@@ -100,9 +146,9 @@ export class ProjectPlanning {
       ...storySnapshot(story), status: story.status, archived_at: story.archived_at, release_id: story.release_id,
     }));
     const row = recover ? this.draft(projectId) : null;
-    const draft = row ? JSON.parse(row.snapshot).draft : null;
-    return { milestones, stories, releases, draft: recoveryProblem && draft
-      ? { ...draft, ready: false, problem: recoveryProblem } : draft };
+    const draft = row ? { version: null, ...JSON.parse(row.snapshot).draft } : null;
+    const problem = recoveryProblem || (draft?.ready && !draft.version ? 'Refresh the batch to assign a release version.' : null);
+    return { milestones, stories, releases, draft: problem && draft ? { ...draft, ready: false, problem } : draft };
   }
 
   milestones(userId, projectId) {
@@ -139,7 +185,7 @@ export class ProjectPlanning {
     return { base, path: worktree ? worktree[0].slice('worktree '.length) : null };
   }
 
-  combine(root, base, stories, token) {
+  combine(root, base, stories, token, previousVersion) {
     const parent = mkdtempSync(join(tmpdir(), 'devpilot-release-'));
     const path = join(parent, 'batch');
     let added = false;
@@ -169,11 +215,12 @@ export class ProjectPlanning {
           return conflict;
         }
       }
+      const version = prepareVersion(path, previousVersion);
       git(path, ...commitOptions, 'commit', '--allow-empty', '-m',
         `Publish ${stories.length} DevPilot ${stories.length === 1 ? 'story' : 'stories'}`, '-m', 'DevPilot release ' + token);
       head = git(path, 'rev-parse', 'HEAD');
       git(root, 'update-ref', draftRef(token), head);
-      return { head };
+      return { head, version };
     } finally {
       if (added) git(root, 'worktree', 'remove', '--force', path);
       rmdirSync(parent);
@@ -186,7 +233,7 @@ export class ProjectPlanning {
     const token = randomUUID();
     const { source, in_progress } = this.batch(projectId);
     let root = this.codex.config(userId, projectId).cwd || null;
-    let base = null, head = null, problem = null, conflict = null;
+    let base = null, head = null, version = null, problem = null, conflict = null;
     try {
       if (!root) fail(409, 'Set the project’s local Git folder before publishing.');
       root = realpathSync(git(root, 'rev-parse', '--show-toplevel'));
@@ -201,12 +248,14 @@ export class ProjectPlanning {
     });
     if (!problem && stories.length && stories.every(story => story.ready)) {
       try {
-        const result = this.combine(root, base, stories, token);
-        if (result.head) head = result.head;
+        const previous = this.db.prepare(`select version from project_releases where project_id=?
+          and version is not null order by number desc limit 1`).get(projectId);
+        const result = this.combine(root, base, stories, token, previous?.version);
+        if (result.head) ({ head, version } = result);
         else conflict = result;
       } catch (error) { problem = error.message; }
     }
-    const draft = { token, branch, stories, in_progress, ready: !!head, problem, conflict,
+    const draft = { token, branch, stories, in_progress, ready: !!head, version, problem, conflict,
       notes: stories.map(story => '- ' + story.title.replace(/\s+/g, ' ')).join('\n') };
     const previous = this.workspace.asActor('user', () => {
       this.recover(projectId);
@@ -273,9 +322,9 @@ export class ProjectPlanning {
   record(projectId, row) {
     const { draft } = JSON.parse(row.snapshot);
     this.workspace.asActor('user', () => {
-      this.db.prepare(`insert into project_releases(id,project_id,number,branch,commit_hash,root,notes,published_at)
-        select ?,?,coalesce(max(number),0)+1,?,?,?,?,? from project_releases where project_id=?`)
-        .run(row.token, projectId, branch, row.head, row.root, row.confirmed_notes, row.confirmed_at, projectId);
+      this.db.prepare(`insert into project_releases(id,project_id,number,version,branch,commit_hash,root,notes,published_at)
+        select ?,?,coalesce(max(number),0)+1,?,?,?,?,?,? from project_releases where project_id=?`)
+        .run(row.token, projectId, draft.version ?? null, branch, row.head, row.root, row.confirmed_notes, row.confirmed_at, projectId);
       const insert = this.db.prepare('insert into release_stories(release_id,position,acceptance_id,snapshot) values (?,?,?,?)');
       const markMerged = this.db.prepare("update codex_worktrees set status='merged' where item_id=? and root=? and review_head=? and status='accepted'");
       draft.stories.forEach(({ ready, readiness, ...story }, position) => {
@@ -295,7 +344,8 @@ export class ProjectPlanning {
       return this.release(value.token);
     const row = this.draft(projectId);
     if (!row?.head || value.token !== row.token) fail(409, 'Refresh and review the release batch before publishing.');
-    const { source } = JSON.parse(row.snapshot);
+    const { source, draft } = JSON.parse(row.snapshot);
+    if (!draft.version) fail(409, 'Refresh the batch to assign a release version.');
     if (JSON.stringify(source) !== JSON.stringify(this.batch(projectId).source))
       fail(409, 'The release batch changed. Refresh and review it before publishing.');
     const validateTarget = () => {

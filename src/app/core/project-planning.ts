@@ -25,6 +25,7 @@ export interface CurrentPlanningStory extends PlanningStory {
 export interface ProjectRelease {
   id: string;
   number: number;
+  version: string | null;
   branch: string;
   commit: string;
   notes: string;
@@ -35,6 +36,7 @@ export interface ProjectRelease {
 export interface ReleasePreview {
   token: string;
   branch: string;
+  version: string | null;
   stories: (PlanningStory & { ready: boolean; readiness: string })[];
   in_progress: number;
   ready: boolean;
