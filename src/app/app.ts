@@ -13,6 +13,7 @@ import {
 import { BoardKeyboard } from './ui/board-keyboard';
 import { Component, HostListener, Injector, afterEveryRender, afterNextRender, computed, effect, inject, linkedSignal, signal, viewChild } from "@angular/core";
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
+import { AI_CONNECTIONS } from './core/connections';
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
 import { CdkDragDrop, CdkDragEnter, DragDropModule } from "@angular/cdk/drag-drop";
@@ -234,6 +235,13 @@ export class App {
     computation: () => 'stories',
   });
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
+  private readonly connections = inject(AI_CONNECTIONS, { optional: true });
+  private readonly hasAiConnection = linkedSignal({
+    source: () => ({ accountId: this.accountId(), projectId: this.store.projectId() }),
+    computation: (): boolean | null => null,
+  });
+  protected readonly showAiSetupShortcut = computed(() =>
+    !!this.connections && (this.previewContext() !== null || this.hasAiConnection() === false));
   readonly signInPhase = signal<LoadingPhase>('idle');
   protected readonly gitGraphAvailable = !!this.codex?.gitGraph;
   protected readonly historyView = linkedSignal({
@@ -431,6 +439,11 @@ export class App {
     if (this.store.projects().some(project => project.id === projectId)) this.showSettings(section, projectId);
   }
 
+  protected openAiSetup(projectId: string): void {
+    if (!this.previewContext()) this.preferences.setInitializationExpanded(true);
+    this.openProjectSettings(projectId, 'ai');
+  }
+
   private showSettings(section: SettingsSection, projectId: string | null): void {
     this.closeAccountMenu(false);
     this.clearSettingsLink(section === 'tool-permissions' ? projectId : null, true);
@@ -479,32 +492,15 @@ export class App {
     this.mobileNav.set(false);
     this.sidebarCollapsed.set(this.wasSidebarCollapsed);
     afterNextRender(() => {
-      if (!projectId) this.positionSettingsExit();
       for (const { element, top, left } of this.projectScrollElements) element.scrollTo({ top, left, behavior: 'instant' });
       this.projectScrollElements = [];
       document.querySelector('.workspace-content')?.scrollTo({ top: this.projectScroll.content, behavior: 'instant' });
       window.scrollTo({ left: this.projectScroll.x, top: this.projectScroll.y, behavior: 'instant' });
       const mobileTrigger = document.querySelector<HTMLElement>('.topbar .mobile-only');
-      const projectTrigger = projectId === this.store.projectId() ? document.getElementById('project-settings-trigger') : null;
-      const target = projectTrigger ?? (mobileTrigger?.getClientRects().length ? mobileTrigger : document.getElementById('account-trigger'));
+      const projectTrigger = projectId ? document.getElementById('project-settings-trigger-' + projectId) : null;
+      const target = mobileTrigger?.getClientRects().length ? mobileTrigger : projectTrigger ?? document.getElementById('account-trigger');
       target?.focus({ preventScroll: true });
     }, { injector: this.injector });
-  }
-  private positionSettingsExit(): void {
-    if (!this.sidebarCollapsed() || !window.matchMedia('(min-width: 761px)').matches) return;
-    const heading = document.querySelector<HTMLElement>('.sidebar-settings h1');
-    const avatar = document.querySelector<HTMLElement>('#account-trigger .user-avatar');
-    const parent = heading?.offsetParent;
-    if (!heading || !avatar || !(parent instanceof HTMLElement) || !heading.offsetWidth || !heading.offsetHeight) return;
-    // Use layout offsets: the heading's bounding rect already includes its exit transform.
-    const origin = parent.getBoundingClientRect();
-    const target = avatar.getBoundingClientRect();
-    const scale = Math.min(1, target.width / heading.offsetWidth, target.height / heading.offsetHeight);
-    const x = target.left + (target.width - heading.offsetWidth * scale) / 2 - origin.left - heading.offsetLeft;
-    const y = target.top + (target.height - heading.offsetHeight * scale) / 2 - origin.top - heading.offsetTop;
-    heading.style.setProperty('--settings-exit-x', `${x}px`);
-    heading.style.setProperty('--settings-exit-y', `${y}px`);
-    heading.style.setProperty('--settings-exit-scale', String(scale));
   }
   readonly theme = signal<"dark" | "light">("dark");
   readonly panel = signal<{ item: Item | null; status: Status; milestoneId?: string } | null>(null);
@@ -626,6 +622,22 @@ export class App {
       if (this.settingsOpen() && this.settingsProjectId() && !this.settingsProject() && !this.store.busy() && !this.store.loading()) {
         untracked(() => this.closeSettings());
       }
+    });
+    effect(onCleanup => {
+      const userId = this.accountId();
+      const projectId = this.store.projectId();
+      const connections = this.connections;
+      if (!userId || !projectId || !connections || this.settingsOpen() || this.previewContext()) return;
+      this.store.refreshVersion();
+      let current = true;
+      onCleanup(() => { current = false; });
+      void connections.list(projectId).then(entries => {
+        if (current && this.accountId() === userId && this.store.projectId() === projectId) {
+          this.hasAiConnection.set(entries.some(entry => entry.revoked_at === null));
+        }
+      }).catch(() => {
+        // A failed lookup does not establish that the project has no connection.
+      });
     });
     effect(() => {
       const project = this.store.project();
@@ -1096,6 +1108,7 @@ export class App {
     this.projectForm.set(mode);
   }
   async saveProject(): Promise<void> {
+    if (this.store.busy()) return;
     this.error.set("");
     try {
       const mode = this.projectForm();

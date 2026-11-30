@@ -10,10 +10,12 @@ import { FormsModule } from '@angular/forms';
 import { IconToggle } from './icon-toggle';
 import { SwitchControl } from './switch-control';
 import { BrowserNotifications, type BrowserNotificationKind } from '../core/browser-notifications';
+import { CardText } from './card-references';
+import { PREVIEW_CONTEXT } from '../core/preview-context';
 
 @Component({
   selector: 'dp-settings-page',
-  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, IconToggle, SwitchControl],
+  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, IconToggle, SwitchControl, CardText],
   template: `
     <div class="settings-options">
     @if (!projectScope()) {
@@ -80,14 +82,12 @@ import { BrowserNotifications, type BrowserNotificationKind } from '../core/brow
       <div class="notification-test-status" role="status" [class.settings-notice]="notificationTestStatus()">{{ notificationTestStatus() }}</div>
     </section>
     } @else if (project(); as selected) {
+    <header class="page-heading project-settings-heading">
+      <h1><dp-card-text [text]="selected.name" [links]="false" /></h1>
+    </header>
     <section id="settings-general" class="settings-section" aria-labelledby="general-title">
       <h2 id="general-title" tabindex="-1">General</h2>
       <button type="button" class="secondary" [disabled]="busy()" (click)="projectAction.emit('rename')">Rename project</button>
-      <section class="settings-subsection" aria-labelledby="project-delete-title">
-        <h3 id="project-delete-title">Delete project</h3>
-        <p class="muted">Permanently remove this project, its stories and notes.</p>
-        <button type="button" class="danger" [disabled]="busy()" (click)="projectAction.emit('delete')">Delete project</button>
-      </section>
     </section>
     <section id="settings-ai" class="settings-section" aria-labelledby="ai-title">
       <h2 id="ai-title" tabindex="-1">AI connections</h2>
@@ -102,12 +102,16 @@ import { BrowserNotifications, type BrowserNotificationKind } from '../core/brow
         </section>
         <section class="settings-subsection" aria-labelledby="ai-initialization-title">
           <h3 id="ai-initialization-title">Initialization</h3>
-          <details [open]="preferences.initializationExpanded()" (toggle)="rememberInitialization($event)">
-            <summary>Setup guide</summary>
-            <div class="settings-subsection-content">
-              <dp-connections [inline]="true" [project]="selected" [refreshVersion]="refreshVersion()" />
-            </div>
-          </details>
+          @if (previewContext(); as preview) {
+            <p class="settings-notice">To view active connections or connect AI, <a [href]="preview.mainUrl">open the main workspace</a>.</p>
+          } @else {
+            <details [open]="preferences.initializationExpanded()" (toggle)="rememberInitialization($event)">
+              <summary>Setup guide</summary>
+              <div class="settings-subsection-content">
+                <dp-connections [inline]="true" [project]="selected" [refreshVersion]="refreshVersion()" />
+              </div>
+            </details>
+          }
         </section>
       }
     </section>
@@ -120,6 +124,11 @@ import { BrowserNotifications, type BrowserNotificationKind } from '../core/brow
         <dp-project-tool-permissions [projectId]="selected.id" />
       }
     </section>
+    <section class="settings-section" aria-labelledby="project-delete-title">
+      <h2 id="project-delete-title">Delete project</h2>
+      <p class="muted">Permanently remove this project, its stories and notes.</p>
+      <button type="button" class="danger" [disabled]="busy()" (click)="projectAction.emit('delete')">Delete project</button>
+    </section>
     }
     </div>
   `,
@@ -127,6 +136,7 @@ import { BrowserNotifications, type BrowserNotificationKind } from '../core/brow
     :host { display: block; min-height: 100%; }
     h2 { margin: 0 0 16px; font-size: 20px; }
     .settings-options { min-width: 0; width: 100%; max-width: 1902px; padding: calc(var(--settings-top-spacing, 37px) + 2px) 8px 2px 2px; }
+    .project-settings-heading { margin-block-end: 24px; overflow-wrap: anywhere; }
     .settings-section { padding: 24px; margin-bottom: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
     p { line-height: 1.7; margin-bottom: 18px; overflow-wrap: anywhere; }
     fieldset { display: flex; flex-wrap: wrap; gap: 24px; border: 0; padding: 0; margin: 20px 0 0; }
@@ -169,6 +179,7 @@ export class SettingsPage {
   readonly projectAction = output<'rename' | 'delete'>();
 
   readonly preferences = inject(SettingsPreferences);
+  protected readonly previewContext = inject(PREVIEW_CONTEXT);
   protected readonly dateFormatOptions = dateFormatOptions;
   protected readonly timeFormatOptions = timeFormatOptions;
   readonly browserNotifications = inject(BrowserNotifications);

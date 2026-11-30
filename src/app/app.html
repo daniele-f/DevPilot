@@ -80,20 +80,26 @@
       </button>
     </div>
     <nav class="project-nav" aria-label="Projects">
-      @for(p of store.projects();track p.id){<button
-        [class.selected]="!settingsOpen() && p.id===store.projectId()"
-        [attr.aria-label]="p.name"
-        [attr.aria-current]="!settingsOpen() && p.id===store.projectId() ? 'page' : null"
-        [title]="p.name"
-        (click)="selectProject(p.id)"
-        [disabled]="store.busy()"
-      >
-        <span class="project-folder"><dp-icon name="folder" /></span><span class="project-name"><dp-card-text [text]="p.name" [links]="false" /></span>
-        <span class="project-shortname" aria-hidden="true">{{(p.name | markdownLabel).slice(0,2).toUpperCase()}}</span
-        >@if(p.id===store.projectId()){<span class="project-active-dot"></span
-        >}</button
-      >}@empty{
-      <p class="sidebar-empty">Your next project starts here.</p>
+      @for (p of store.projects(); track p.id) {
+        <div class="project-nav-row">
+          <button type="button" class="project-select"
+            [class.selected]="!settingsOpen() && p.id === store.projectId()"
+            [attr.aria-label]="p.name"
+            [attr.aria-current]="!settingsOpen() && p.id === store.projectId() ? 'page' : null"
+            [title]="p.name" (click)="selectProject(p.id)" [disabled]="store.busy()">
+            <span class="project-folder"><dp-icon name="folder" /></span>
+            <span class="project-name"><dp-card-text [text]="p.name" [links]="false" /></span>
+            <span class="project-shortname" aria-hidden="true">{{(p.name | markdownLabel).slice(0, 2).toUpperCase()}}</span>
+            @if (p.id === store.projectId()) { <span class="project-active-dot"></span> }
+          </button>
+          <button [id]="'project-settings-trigger-' + p.id" type="button" class="icon-button project-settings-button"
+            [attr.aria-label]="'Project Settings for ' + (p.name | markdownLabel)" title="Project Settings"
+            (click)="openProjectSettings(p.id)" [disabled]="store.busy() || store.loading()">
+            <dp-icon name="gear" />
+          </button>
+        </div>
+      } @empty {
+        <p class="sidebar-empty">Your next project starts here.</p>
       }
     </nav>
     <button
@@ -107,7 +113,7 @@
     </div>
     <section class="sidebar-settings" [attr.inert]="!settingsOpen() ? '' : null" [attr.aria-label]="settingsTitle() + ' navigation'">
       <button id="settings-back" type="button" class="settings-back" (click)="closeSettings()">&larr; Go back</button>
-      <h1>{{ settingsTitle() }}</h1>
+      <h1 [attr.role]="settingsProjectId() ? 'presentation' : null">{{ settingsTitle() }}</h1>
       <nav aria-label="Settings sections">
         @for (section of settingsSections(); track section.id) {
           <button type="button" [class.selected]="settingsSection() === section.id"
@@ -204,16 +210,13 @@
           <h1><dp-card-text [text]="project.name" /><span class="project-badge">PROJECT</span></h1>
         </div>
         <div class="heading-actions">
+          @if (showAiSetupShortcut()) {
+            <button type="button" class="secondary" aria-describedby="ai-setup-shortcut-hint"
+              (click)="openAiSetup(project.id)" [disabled]="store.busy() || store.loading()">
+              <dp-icon name="link" /> Connect AI
+            </button>
+          }
           <button
-            id="project-settings-trigger"
-            type="button"
-            class="icon-button"
-            aria-label="Project Settings"
-            title="Project Settings"
-            (click)="openProjectSettings(project.id)"
-          >
-            <dp-icon name="settings" /></button
-          ><button
             class="primary"
             (click)="openItem()"
             [disabled]="store.busy() || store.loading()"
@@ -222,6 +225,11 @@
           </button>
         </div>
       </div>
+      @if (showAiSetupShortcut()) {
+        <p id="ai-setup-shortcut-hint" class="muted ai-setup-shortcut-hint">
+          {{previewContext() ? 'Connect AI from the main workspace.' : 'After connecting, manage AI connections in Project Settings.'}}
+        </p>
+      }
       <div dpProjectSummary [activeCount]="active().length" [completedCount]="done()" [progress]="progress()"></div>
       @if(planningAvailable) {
         <nav class="view-toolbar" aria-label="Project views">
@@ -503,6 +511,7 @@
   <dialog dpModalDialog
     class="project-modal"
     aria-labelledby="project-dialog-title"
+    aria-describedby="project-dialog-description"
     [attr.closedby]="store.busy() ? 'none' : 'closerequest'"
     (cancel)="$event.stopPropagation(); store.busy() && $event.preventDefault()"
     (close)="projectForm.set(null)"
@@ -521,7 +530,7 @@
     <h2 id="project-dialog-title">
       {{mode==='create'?'A new place to build.':mode==='rename'?'Rename project':'Delete this project?'}}
     </h2>
-    <p>
+    <p id="project-dialog-description">
       {{mode==='delete'?'This permanently deletes the project, all its stories,
       and all notes. This cannot be undone.':mode==='rename'?'Choose a new name. Renaming keeps its existing stories and notes.':'Give your project a name. You can rename it later.'}}
     </p>
@@ -532,8 +541,10 @@
           [(ngModel)]="deleteName"
           required
           autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
           [disabled]="store.busy()"
-          autofocus /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
+          /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
       >}@else{<label
         >Project name<span class="quick-accept-field"><input
           name="name"
@@ -550,6 +561,7 @@
         <button
           type="button"
           class="secondary"
+          [attr.autofocus]="mode === 'delete' ? '' : null"
           (click)="projectForm.set(null)"
           [disabled]="store.busy()"
         >

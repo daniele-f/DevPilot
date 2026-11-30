@@ -470,7 +470,7 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .criterion-editor textarea { display:block; width:100%; font-size: 15px; line-height:1.6; }
   .acceptance-row > .icon-button { flex-shrink:0; }
   .add-criterion { font-size: 15px; margin-top:3px; }
-  .project-nav > button > .project-shortname {
+  .project-select > .project-shortname {
     display: none;
   }
   .workspace-label {
@@ -519,35 +519,69 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     overflow-y: auto;
     margin-top: 10px;
   }
-  .project-nav > button {
+  .project-nav-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    margin: 3px 0;
+  }
+  .project-select {
     display: flex;
     align-items: center;
     gap: 10px;
     padding: 11px 12px;
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     border-radius: 6px;
-    margin: 3px 0;
     text-align: left;
     color: var(--muted);
     font-size: 15px;
+  }
+  .project-nav-row > .project-select {
+    margin-inline-end: var(--project-settings-space, 36px);
+  }
+  .project-settings-button {
+    position: absolute;
+    inset-inline-end: 0;
+    opacity: var(--project-settings-opacity, 1);
+    scale: var(--project-settings-scale, 1);
+    pointer-events: var(--project-settings-pointer, auto);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .project-nav-row:not(:hover, :has(:focus-visible)) {
+      --project-settings-space: 0px;
+      --project-settings-opacity: 0;
+      --project-settings-scale: .75;
+      --project-settings-pointer: none;
+      --project-select-scale: 1;
+      --project-select-padding: 12px 4px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .project-nav-row > .project-select {
+      transition: margin-inline-end 160ms ease, padding 160ms ease, scale 160ms ease;
+    }
+    .project-settings-button {
+      transition: opacity 160ms ease, scale 160ms ease;
+    }
   }
   .project-folder {
     display: inline-flex;
     flex-shrink: 0;
   }
-  .project-nav > button > .project-name {
+  .project-select > .project-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .project-nav > button.selected {
+  .project-select.selected {
     background: var(--raised);
     color: var(--text);
   }
-  .project-nav > button.selected dp-icon {
+  .project-select.selected dp-icon {
     color: var(--accent);
   }
-  .project-nav > button:hover {
+  .project-select:hover {
     background: var(--hover);
   }
   .project-active-dot {
@@ -577,15 +611,39 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   }
   .sidebar-normal { display: flex; flex-direction: column; flex: 1; min-height: 0; opacity: 1; transition: opacity 180ms ease 280ms; }
   .show-settings .sidebar-normal { opacity: 0; pointer-events: none; transition-delay: 0ms; }
-  .sidebar-settings { position: absolute; top: 96px; left: 18px; right: 18px; visibility: hidden; pointer-events: none; transition: visibility 0s 550ms; }
-  .sidebar-settings h1 { margin: 22px 8px; font-size: 28px; opacity: 0; transform: translateY(calc(100dvh - 230px)); transition: transform 500ms cubic-bezier(.22,.7,.2,1), opacity 180ms 300ms; }
-  .sidebar-settings h1 { width: max-content; max-width: calc(100% - 16px); transform-origin: left center; }
-  .sidebar-settings .settings-back { padding: 8px; color: var(--muted); }
-  .sidebar-settings nav { display: grid; gap: 8px; padding-left: 12px; }
+  .sidebar-settings {
+    --settings-nav-top: 96px;
+    --settings-back-height: 36px;
+    --settings-title-gap: 22px;
+    position: absolute;
+    top: var(--settings-nav-top);
+    left: 18px;
+    right: 18px;
+    visibility: hidden;
+    pointer-events: none;
+    transition: visibility 0s 550ms;
+  }
+  .sidebar-settings h1 {
+    margin: var(--settings-title-gap) 8px;
+    font-size: 28px;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    opacity: 0;
+    transform: translateY(max(0px, calc(60dvh - var(--settings-nav-top) - var(--settings-back-height) - var(--settings-title-gap) - 50%)));
+    transition: transform 500ms cubic-bezier(.22,.7,.2,1), opacity 180ms 320ms;
+  }
+  .sidebar-settings .settings-back {
+    padding: 8px;
+    line-height: calc(var(--settings-back-height) - 16px);
+    white-space: nowrap;
+    color: var(--muted);
+    transform: translateY(calc(var(--settings-back-height) + var(--settings-title-gap)));
+  }
+  .sidebar-settings nav { display: grid; gap: 8px; padding-left: 12px; transform: translateY(-18px); }
   .sidebar-settings nav button { padding: 12px; text-align: left; border-radius: 8px; color: var(--muted); }
   .sidebar-settings nav button:hover { color: var(--text); background: var(--hover); }
   .sidebar-settings nav button.selected { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--panel)); }
-  .sidebar-settings nav, .sidebar-settings .settings-back { opacity: 0; transform: translateY(-18px); transition: opacity 150ms, transform 180ms; }
+  .sidebar-settings nav, .sidebar-settings .settings-back { opacity: 0; transition: opacity 150ms, transform 180ms; }
   .show-settings .sidebar-settings { visibility: visible; pointer-events: auto; transition-delay: 0ms; }
   .show-settings .sidebar-settings h1 { transform: translateY(0); opacity: 1; transition: transform 500ms cubic-bezier(.22,.7,.2,1), opacity 100ms; }
   .show-settings .sidebar-settings nav, .show-settings .settings-back { opacity: 1; transform: translateY(0); transition-delay: 350ms; }
@@ -839,6 +897,11 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   }
   .heading-actions > .primary {
     margin-left: 12px;
+  }
+  .ai-setup-shortcut-hint {
+    margin-top: 8px;
+    text-align: end;
+    font-size: 13px;
   }
   .danger-hover:not(:disabled):hover {
     color: var(--error);
@@ -2350,11 +2413,6 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     }
   }
   @media (min-width: 761px) {
-    /* Fit the outgoing title inside the collapsed profile avatar. */
-    .sidebar-collapsed .sidebar-settings h1 {
-      transform-origin: left top;
-      transform: translate(var(--settings-exit-x, 0px), var(--settings-exit-y, calc(100dvh - 230px))) scale(var(--settings-exit-scale, .2));
-    }
     .sidebar-collapsed .sidebar {
       width: 72px;
       min-width: 72px;
@@ -2391,14 +2449,29 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
       padding: 0;
       justify-content: center;
     }
-    .sidebar-collapsed .project-nav > button {
+    .sidebar-collapsed .project-select {
       padding: 12px 4px;
       justify-content: center;
     }
-    .sidebar-collapsed .project-nav > button > .project-shortname {
+    .sidebar-collapsed .project-nav-row > .project-select {
+      margin-inline-end: 0;
+      padding: var(--project-select-padding, 16px 12px 8px 4px);
+      scale: var(--project-select-scale, .9);
+      transform-origin: center bottom;
+    }
+    .sidebar-collapsed .project-select > .project-shortname {
       display: inline;
       font-size: 14px;
       font-weight: 600;
+    }
+    .sidebar-collapsed .project-settings-button {
+      inset-block-start: 0;
+      width: 24px;
+      height: 24px;
+    }
+    .sidebar-collapsed .project-settings-button dp-icon {
+      width: 14px;
+      height: 14px;
     }
     .sidebar-collapsed .sidebar-utility,
     .sidebar-collapsed .account {
