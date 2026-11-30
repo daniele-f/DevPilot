@@ -102,18 +102,25 @@ function checklistChanges(before: unknown, after: unknown) {
   };
 }
 
-function checklistStatus(entry: AcceptanceCriterion): string {
-  return entry.completed ? 'checked' : 'unchecked';
+export function activityChecklistItems(event: Activity): AcceptanceCriterion[] {
+  if (event.field !== 'acceptance_criteria') return [];
+  const changes = checklistChanges(event.old_value, event.new_value);
+  if (!changes) return [];
+  const { toggled, relabeled, added } = changes;
+  const checker = event.actor === 'system' ? undefined : event.actor;
+  const withChecker = (entry: AcceptanceCriterion): AcceptanceCriterion =>
+    entry.completed && !entry.checked_by && checker ? { ...entry, checked_by: checker } : entry;
+  return [
+    ...toggled.map(withChecker),
+    ...relabeled.map(pair => pair.before.completed !== pair.after.completed ? withChecker(pair.after) : pair.after),
+    ...added.map(withChecker),
+  ];
 }
 
 function checklistAction(changes: ReturnType<typeof checklistChanges>): string {
   const fallback = 'changed the acceptance checklist';
   if (!changes) return fallback;
   const { toggled, relabeled, added, removed } = changes;
-  if (toggled.length === 1 && !relabeled.length && !added.length && !removed.length) {
-    const entry = toggled[0];
-    return `${checklistStatus(entry)} “${entry.text}”`;
-  }
   const stateChanges = [...toggled, ...relabeled.filter(pair => pair.before.completed !== pair.after.completed)
     .map(pair => pair.after)];
   const checked = stateChanges.filter(entry => entry.completed).length;
@@ -133,6 +140,7 @@ function checklistAction(changes: ReturnType<typeof checklistChanges>): string {
 export interface ActivityDiffLine {
   kind: 'context' | 'removed' | 'added';
   text: string;
+  parts?: { text: string; changed: boolean }[];
 }
 
 /** Plain text only: activity values can contain user-authored Markdown or HTML. */
@@ -145,63 +153,96 @@ export function activityDetails(event: Activity): { summary: string; lines: Acti
   if (event.kind === 'note_deleted') {
     return { summary, lines: activityValue(event.old_value, null).split(/\r?\n/).map(text => ({ kind: 'removed', text })) };
   }
-  if (event.field === 'acceptance_criteria') {
-    const changes = checklistChanges(event.old_value, event.new_value);
-    if (changes) return { summary, lines: checklistDetails(changes) };
-  }
-  return { summary, lines: diffLines(activityValue(event.old_value, event.field), activityValue(event.new_value, event.field)) };
+  if (event.field === 'acceptance_criteria') return { summary, lines: [] };
+  const isDescription = event.field === 'description';
+  const toLines = (value: unknown) => isDescription && (value == null || value === '')
+    ? [] : activityValue(value, event.field).split(/\r?\n/);
+  const lines = diffTextParts(toLines(event.old_value), toLines(event.new_value));
+  if (isDescription) highlightDescriptionChanges(lines);
+  return { summary, lines };
 }
 
-function checklistDetails({ toggled, relabeled, added, removed }: NonNullable<ReturnType<typeof checklistChanges>>): ActivityDiffLine[] {
-  if (toggled.length === 1 && !relabeled.length && !added.length && !removed.length) return [];
-  const lines: ActivityDiffLine[] = toggled.map(entry => ({
-    kind: 'context',
-    text: `${entry.completed ? 'Checked' : 'Unchecked'} “${entry.text}”`,
-  }));
-  for (const pair of relabeled) {
-    lines.push({ kind: 'removed', text: checklistValue(pair.before) }, { kind: 'added', text: checklistValue(pair.after) });
+function highlightDescriptionChanges(lines: ActivityDiffLine[]): void {
+  let start = 0;
+  for (let end = 0; end <= lines.length; end++) {
+    if (end < lines.length && lines[end].kind !== 'context') continue;
+    if (start < end) highlightDescriptionBlock(lines.slice(start, end));
+    start = end + 1;
   }
-  lines.push(...removed.map(entry => ({ kind: 'removed' as const, text: checklistValue(entry) })),
-    ...added.map(entry => ({ kind: 'added' as const, text: checklistValue(entry) })));
-  return lines;
 }
 
-function diffLines(before: string, after: string): ActivityDiffLine[] {
-  const oldLines = before.split(/\r?\n/), newLines = after.split(/\r?\n/);
+function highlightDescriptionBlock(lines: ActivityDiffLine[]): void {
+  const tokensFor = (kind: 'removed' | 'added') => lines.filter(line => line.kind === kind).flatMap(line =>
+    Array.from(line.text.matchAll(/#\d+|[\p{L}\p{N}\p{M}_]+(?:['’\-][\p{L}\p{N}\p{M}_]+)*|\S/gu),
+      match => ({ line, start: match.index, text: match[0] })));
+  const before = tokensFor('removed'), after = tokensFor('added');
+  const changes = diffTextParts(before.map(token => token.text), after.map(token => token.text), 'skip');
+  if (!changes.length) return;
+  const offsets = new Map<ActivityDiffLine, number>();
+  let oldIndex = 0, newIndex = 0;
+  for (const change of changes) {
+    if (change.kind === 'context') {
+      oldIndex++;
+      newIndex++;
+      continue;
+    }
+    const { line, start, text } = change.kind === 'removed' ? before[oldIndex++] : after[newIndex++];
+    const offset = offsets.get(line) ?? 0;
+    const parts = line.parts ??= [];
+    const between = line.text.slice(offset, start);
+    const previous = parts.at(-1);
+    if (previous?.changed && !between.trim()) {
+      previous.text += between + text;
+    } else {
+      if (between) parts.push({ text: between, changed: false });
+      parts.push({ text, changed: true });
+    }
+    offsets.set(line, start + text.length);
+  }
+  for (const line of lines) {
+    const parts = line.parts ??= [];
+    const trailing = line.text.slice(offsets.get(line) ?? 0);
+    if (trailing) parts.push({ text: trailing, changed: false });
+  }
+}
+
+function diffTextParts(oldParts: string[], newParts: string[], onLimit: 'show-all' | 'skip' = 'show-all'): ActivityDiffLine[] {
   const lines: ActivityDiffLine[] = [];
   let start = 0;
-  while (start < oldLines.length && start < newLines.length && oldLines[start] === newLines[start]) {
-    lines.push({ kind: 'context', text: oldLines[start++] });
+  while (start < oldParts.length && start < newParts.length && oldParts[start] === newParts[start]) {
+    lines.push({ kind: 'context', text: oldParts[start++] });
   }
-  let oldEnd = oldLines.length, newEnd = newLines.length;
-  while (oldEnd > start && newEnd > start && oldLines[oldEnd - 1] === newLines[newEnd - 1]) {
+  let oldEnd = oldParts.length, newEnd = newParts.length;
+  while (oldEnd > start && newEnd > start && oldParts[oldEnd - 1] === newParts[newEnd - 1]) {
     oldEnd--; newEnd--;
   }
   const oldCount = oldEnd - start, newCount = newEnd - start;
-  // Bound the comparison work for very long descriptions; preserve all text in the fallback.
-  if (oldCount * newCount > 250_000) {
-    lines.push(...oldLines.slice(start, oldEnd).map(text => ({ kind: 'removed' as const, text })),
-      ...newLines.slice(start, newEnd).map(text => ({ kind: 'added' as const, text })));
+  // Fall back to line-level changes when a word comparison would be too large.
+  const overLimit = oldCount * newCount > 250_000;
+  if (overLimit && onLimit === 'skip') return [];
+  if (!oldCount || !newCount || overLimit) {
+    for (let i = start; i < oldEnd; i++) lines.push({ kind: 'removed', text: oldParts[i] });
+    for (let i = start; i < newEnd; i++) lines.push({ kind: 'added', text: newParts[i] });
   } else {
     const lengths = Array.from({ length: oldCount + 1 }, () => new Uint32Array(newCount + 1));
     for (let i = oldCount - 1; i >= 0; i--) {
       for (let j = newCount - 1; j >= 0; j--) {
-        lengths[i][j] = oldLines[start + i] === newLines[start + j]
+        lengths[i][j] = oldParts[start + i] === newParts[start + j]
           ? lengths[i + 1][j + 1] + 1 : Math.max(lengths[i + 1][j], lengths[i][j + 1]);
       }
     }
     let i = 0, j = 0;
     while (i < oldCount || j < newCount) {
-      if (i < oldCount && j < newCount && oldLines[start + i] === newLines[start + j]) {
-        lines.push({ kind: 'context', text: oldLines[start + i++] }); j++;
+      if (i < oldCount && j < newCount && oldParts[start + i] === newParts[start + j]) {
+        lines.push({ kind: 'context', text: oldParts[start + i++] }); j++;
       } else if (i < oldCount && (j === newCount || lengths[i + 1][j] >= lengths[i][j + 1])) {
-        lines.push({ kind: 'removed', text: oldLines[start + i++] });
+        lines.push({ kind: 'removed', text: oldParts[start + i++] });
       } else {
-        lines.push({ kind: 'added', text: newLines[start + j++] });
+        lines.push({ kind: 'added', text: newParts[start + j++] });
       }
     }
   }
-  lines.push(...oldLines.slice(oldEnd).map(text => ({ kind: 'context' as const, text })));
+  for (let i = oldEnd; i < oldParts.length; i++) lines.push({ kind: 'context', text: oldParts[i] });
   return lines;
 }
 
@@ -215,18 +256,5 @@ function activityValue(value: unknown, field: string | null): string {
   if (field === 'status') {
     return STATUSES.find(status => status.id === value)?.label ?? String(value);
   }
-  if (field === 'acceptance_criteria' && Array.isArray(value)) {
-    if (!value.length) return '(empty checklist)';
-    return value.map(entry => {
-      if (entry && typeof entry === 'object' && typeof entry.text === 'string') {
-        return checklistValue(entry);
-      }
-      return JSON.stringify(entry);
-    }).join('\n');
-  }
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
-}
-
-function checklistValue(entry: AcceptanceCriterion): string {
-  return `${entry.completed ? '[x]' : '[ ]'} ${entry.text}`;
 }
