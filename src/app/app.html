@@ -320,6 +320,7 @@
       } @else if(view()==='board' && !archived()){
       <div class="board" dpBoardKeyboard cdkDropListGroup [style.grid-template-columns]="boardColumns()">
         @for(status of statuses;track status.id){
+        @let count = column(status.id).length;
         <section class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)" [style.--column-color]="status.color"
           cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true"
           cdkDropListElementContainer=".column-items" (cdkDropListEntered)="appendLanePlaceholder($event)"
@@ -328,7 +329,7 @@
             <h2>
               <i class="status-dot" [style.background]="status.color"></i
               >{{status.label}}<span class="count"
-                >{{column(status.id).length > 99 ? '99+' : column(status.id).length}}</span
+                >{{laneCollapsed(status.id) && count > 99 ? '99+' : count}}</span
               >
             </h2>
             <button dpCollapseToggle class="lane-toggle"
