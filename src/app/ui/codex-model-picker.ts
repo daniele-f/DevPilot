@@ -27,8 +27,8 @@ import { ErrorNotice } from './error-notice';
       @if (preview()) {
         <small class="muted">The preview offers sample models and saves changes here only.</small>
       }
-      @if (loadingModels()) { <small class="muted" role="status">Loading models…</small> }
-      @if (saving()) { <small class="muted" role="status">Saving model…</small> }
+      @if (loadingModels()) { <small class="muted" role="status">Loading models<span class="loading-dots" aria-hidden="true">…</span></small> }
+      @if (saving()) { <small class="muted" role="status">Saving model<span class="loading-dots" aria-hidden="true">…</span></small> }
       @if (error()) { <dp-error-notice context="Couldn’t load or save the model preference." [error]="error()" /> }
       @if (catalogError()) {
         <dp-error-notice context="Couldn’t load available models." [error]="catalogError()" />

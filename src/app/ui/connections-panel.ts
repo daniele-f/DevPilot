@@ -122,7 +122,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
             </button>
           </header>
           @if (loading()) {
-            <p class="muted" role="status">Loading connections…</p>
+            <p class="muted" role="status">Loading connections<span class="loading-dots" aria-hidden="true">…</span></p>
           }
           @for (connection of connections(); track connection.id) {
             <article class="connection-row">

@@ -187,7 +187,7 @@
         [project]="settingsProject()" [projects]="store.projects()" [busy]="store.busy() || store.loading()"
         (projectChanged)="selectSettingsProject($event)" [local]="auth.local" [refreshVersion]="store.refreshVersion()" />
       } @loading (after 100ms) {
-        <p class="muted" role="status">Loading Settings…</p>
+        <p class="muted" role="status">Loading Settings<span class="loading-dots" aria-hidden="true">…</span></p>
       } @error {
         <dp-error-notice error="Settings could not load. Reload the page and try again." />
       }
@@ -253,7 +253,7 @@
                 (showView)="projectView.set($event)" (openStory)="openPlanningStory($event)"
                 (addIdea)="openItem(null, 'ideas', $event)" (published)="store.refreshItems(true)" />
               } @loading (after 100ms) {
-                <p class="muted" role="status">Loading project planning…</p>
+                <p class="muted" role="status">Loading project planning<span class="loading-dots" aria-hidden="true">…</span></p>
               } @error {
                 <dp-error-notice error="Project planning could not load. Reload the page and try again." />
               }
@@ -477,7 +477,7 @@
   (closed)="connectionProject.set(null)"
 />}
 } @loading (after 100ms) {
-  <div class="toast" role="status">Loading connections…</div>
+  <div class="toast" role="status"><span>Loading connections<span class="loading-dots" aria-hidden="true">…</span></span></div>
 } @error {
   @if (liveConnectionProject()) {
   <div class="toast"><dp-error-notice error="Connections could not load. Reload the page and try again." /><button type="button" class="secondary" (click)="connectionProject.set(null)">Close connections</button></div>
@@ -516,7 +516,7 @@
 </dp-item-panel>}
 }
 } @loading (after 100ms) {
-  <div class="toast" role="status">Loading story editor…</div>
+  <div class="toast" role="status"><span>Loading story editor<span class="loading-dots" aria-hidden="true">…</span></span></div>
 } @error {
   @if (panel()) {
   <div class="toast"><dp-error-notice error="The story editor could not load. Reload the page and try again." /><button type="button" class="secondary" (click)="closeItem()">Close story editor</button></div>
@@ -581,8 +581,11 @@
           [class]="mode==='delete'?'danger':'primary'"
           [disabled]="store.busy() || (mode==='delete' ? deleteName!==store.project()?.name : !projectName.trim())"
         >
-          {{store.busy()?'Saving…':mode==='delete'?'Delete
-          project':mode==='create'?'Create project':'Save name'}}
+          @if (store.busy()) {
+            <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span>
+          } @else {
+            {{ mode === 'delete' ? 'Delete project' : mode === 'create' ? 'Create project' : 'Save name' }}
+          }
         </button>
       </footer>
     </form>
