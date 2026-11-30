@@ -91,6 +91,7 @@ export class ActivityTooltip {
     if (event.kind === 'preview') return event.field === 'failed';
     if (event.kind === 'created') return false;
     if (event.kind === 'note_deleted' || event.kind === 'note_edited') return true;
+    if (event.field === 'acceptance_criteria') return this.details().lines.length > 0;
     return !['next_actor', 'status', 'archived_at', 'type'].includes(event.field ?? '');
   });
   readonly details = computed(() => activityDetails(this.activity()));

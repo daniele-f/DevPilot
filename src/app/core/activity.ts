@@ -61,49 +61,71 @@ export function activityAction(event: Activity): string {
     const value = activityValue(event.new_value, 'type');
     return `changed the type to ${value.charAt(0).toUpperCase()}${value.slice(1)}`;
   }
-  if (event.field === 'acceptance_criteria') return checklistAction(event.old_value, event.new_value);
-  const field = event.field === 'acceptance_criteria' ? 'acceptance checklist' : (event.field ?? 'story').replaceAll('_', ' ');
+  if (event.field === 'acceptance_criteria') return checklistAction(checklistChanges(event.old_value, event.new_value));
+  const field = (event.field ?? 'story').replaceAll('_', ' ');
   return `changed the ${field}`;
 }
 
-function checklistAction(before: unknown, after: unknown): string {
-  const fallback = 'changed the acceptance checklist';
+function checklistChanges(before: unknown, after: unknown) {
   const isChecklist = (value: unknown): value is AcceptanceCriterion[] => Array.isArray(value) &&
     value.every(entry => entry && typeof entry.text === 'string' && typeof entry.completed === 'boolean');
   // Older activities may represent an empty checklist as null.
   before ??= [];
   after ??= [];
-  if (!isChecklist(before) || !isChecklist(after)) return fallback;
+  if (!isChecklist(before) || !isChecklist(after)) return null;
+
   const unmatched = [...before];
-  const added: AcceptanceCriterion[] = [];
-  let labels = 0, checked = 0, unchecked = 0;
-  const compareState = (oldEntry: AcceptanceCriterion, newEntry: AcceptanceCriterion) => {
-    if (oldEntry.completed !== newEntry.completed) {
-      if (newEntry.completed) checked++;
-      else unchecked++;
-    }
+  // Match all unchanged entries first so duplicate labels can be reordered safely.
+  const changed = after.filter(entry => {
+    const index = unmatched.findIndex(old => old.text === entry.text && old.completed === entry.completed);
+    if (index < 0) return true;
+    unmatched.splice(index, 1);
+    return false;
+  });
+  const toggled: AcceptanceCriterion[] = [];
+  const added = changed.filter(entry => {
+    const index = unmatched.findIndex(old => old.text === entry.text);
+    if (index < 0) return true;
+    unmatched.splice(index, 1);
+    toggled.push(entry);
+    return false;
+  });
+  const relabeled = added.slice(0, unmatched.length).map((entry, index) => ({
+    before: unmatched[index],
+    after: entry,
+  }));
+  return {
+    toggled,
+    relabeled,
+    added: added.slice(relabeled.length),
+    removed: unmatched.slice(relabeled.length),
   };
-  for (const entry of after) {
-    // Prefer an exact match so reordering duplicate labels does not imply state changes.
-    let index = unmatched.findIndex(old => old.text === entry.text && old.completed === entry.completed);
-    if (index < 0) index = unmatched.findIndex(old => old.text === entry.text);
-    if (index < 0) added.push(entry);
-    else compareState(unmatched.splice(index, 1)[0], entry);
+}
+
+function checklistStatus(entry: AcceptanceCriterion): string {
+  return entry.completed ? 'checked' : 'unchecked';
+}
+
+function checklistAction(changes: ReturnType<typeof checklistChanges>): string {
+  const fallback = 'changed the acceptance checklist';
+  if (!changes) return fallback;
+  const { toggled, relabeled, added, removed } = changes;
+  if (toggled.length === 1 && !relabeled.length && !added.length && !removed.length) {
+    const entry = toggled[0];
+    return `${checklistStatus(entry)} “${entry.text}”`;
   }
-  const paired = Math.min(unmatched.length, added.length);
-  for (let index = 0; index < paired; index++) {
-    labels++;
-    compareState(unmatched[index], added[index]);
-  }
+  const stateChanges = [...toggled, ...relabeled.filter(pair => pair.before.completed !== pair.after.completed)
+    .map(pair => pair.after)];
+  const checked = stateChanges.filter(entry => entry.completed).length;
   const clauses: string[] = [];
   const append = (verb: string, count: number, noun = 'item') => {
     if (count) clauses.push(`${verb} ${count} acceptance checklist ${noun}${count === 1 ? '' : 's'}`);
   };
-  append('added', added.length - paired);
-  append('removed', unmatched.length - paired);
-  append('changed', labels, 'label');
+  append('added', added.length);
+  append('removed', removed.length);
+  append('changed', relabeled.length, 'label');
   append('checked', checked);
-  append('unchecked', unchecked);
+  append('unchecked', stateChanges.length - checked);
   if (!clauses.length) return fallback;
   return clauses.length === 1 ? clauses[0] : `${clauses.slice(0, -1).join(', ')} and ${clauses.at(-1)}`;
 }
@@ -123,7 +145,25 @@ export function activityDetails(event: Activity): { summary: string; lines: Acti
   if (event.kind === 'note_deleted') {
     return { summary, lines: activityValue(event.old_value, null).split(/\r?\n/).map(text => ({ kind: 'removed', text })) };
   }
+  if (event.field === 'acceptance_criteria') {
+    const changes = checklistChanges(event.old_value, event.new_value);
+    if (changes) return { summary, lines: checklistDetails(changes) };
+  }
   return { summary, lines: diffLines(activityValue(event.old_value, event.field), activityValue(event.new_value, event.field)) };
+}
+
+function checklistDetails({ toggled, relabeled, added, removed }: NonNullable<ReturnType<typeof checklistChanges>>): ActivityDiffLine[] {
+  if (toggled.length === 1 && !relabeled.length && !added.length && !removed.length) return [];
+  const lines: ActivityDiffLine[] = toggled.map(entry => ({
+    kind: 'context',
+    text: `${entry.completed ? 'Checked' : 'Unchecked'} “${entry.text}”`,
+  }));
+  for (const pair of relabeled) {
+    lines.push({ kind: 'removed', text: checklistValue(pair.before) }, { kind: 'added', text: checklistValue(pair.after) });
+  }
+  lines.push(...removed.map(entry => ({ kind: 'removed' as const, text: checklistValue(entry) })),
+    ...added.map(entry => ({ kind: 'added' as const, text: checklistValue(entry) })));
+  return lines;
 }
 
 function diffLines(before: string, after: string): ActivityDiffLine[] {
@@ -179,10 +219,14 @@ function activityValue(value: unknown, field: string | null): string {
     if (!value.length) return '(empty checklist)';
     return value.map(entry => {
       if (entry && typeof entry === 'object' && typeof entry.text === 'string') {
-        return `${entry.completed ? '[x]' : '[ ]'} ${entry.text}`;
+        return checklistValue(entry);
       }
       return JSON.stringify(entry);
     }).join('\n');
   }
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+}
+
+function checklistValue(entry: AcceptanceCriterion): string {
+  return `${entry.completed ? '[x]' : '[ ]'} ${entry.text}`;
 }
