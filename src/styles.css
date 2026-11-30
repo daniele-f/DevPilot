@@ -935,7 +935,15 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     color: var(--dim);
     font-size: 14px;
   }
-  .view-toolbar > .search-box { margin-inline-start: auto; }
+  .view-toolbar > .search-box,
+  .view-toolbar > .view-search-actions { margin-inline-start: auto; }
+  .view-search-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 100%;
+  }
+  .view-search-actions > .search-box { min-width: 0; }
   .search-box input {
     flex: 1 1 auto;
     min-width: 0;
@@ -2561,6 +2569,15 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     .search-box {
       order: -1;
       margin-bottom: 4px;
+    }
+    .view-search-actions {
+      order: -1;
+      width: 100%;
+      margin-bottom: 4px;
+    }
+    .view-search-actions > .search-box {
+      order: 0;
+      margin-bottom: 0;
     }
     .search-box input {
       font-size: 15px;

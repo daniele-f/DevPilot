@@ -32,6 +32,19 @@ export class StoryViewSwitcher {
 }
 
 @Component({
+  selector: 'button[dpReopenLastStory]',
+  imports: [Icon],
+  host: {
+    type: 'button',
+    class: 'icon-button',
+    'aria-label': 'Reopen last story',
+    title: 'Reopen the last story you viewed',
+  },
+  template: '<dp-icon name="activity" />',
+})
+export class ReopenLastStoryButton {}
+
+@Component({
   selector: 'label[dpStorySearch]',
   imports: [FormsModule, Icon],
   host: { class: 'search-box' },

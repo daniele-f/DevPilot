@@ -8,7 +8,7 @@ import { DETAILS_SEPARATOR } from '../core/error-info';
 import { TimelinePreferences } from '../core/timeline-preferences';
 import { ActivityTooltip } from './activity-tooltip';
 import { BoardCardContent } from './board-card-content';
-import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './board-controls';
+import { ProjectSummary, ReopenLastStoryButton, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './board-controls';
 import { BrandLoader } from './brand-loader';
 import { CodexStatusPill } from './codex-status-pill';
 import { CodexModelPicker } from './codex-model-picker';
@@ -52,7 +52,7 @@ function createDemoTimelinePreferences() {
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
     GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
-    StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
+    ReopenLastStoryButton, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, SwitchControl, TimelineFilter, WorkflowSummary,
   ],
   providers: [

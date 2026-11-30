@@ -45,7 +45,7 @@ import { DestroyRef, ElementRef, untracked } from '@angular/core';
 import { CardReferences, CardText, MarkdownLabel } from './ui/card-references';
 import { CardReferencePreview } from './ui/card-reference-preview';
 import { BoardCardContent } from './ui/board-card-content';
-import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './ui/board-controls';
+import { ProjectSummary, ReopenLastStoryButton, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './ui/board-controls';
 import { CollapseToggle } from './ui/collapse-toggle';
 import { StoryCardSkeleton } from './ui/story-card-skeleton';
 import { StoryListEmpty } from './ui/story-list-empty';
@@ -87,6 +87,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     StoryCardSkeleton,
     StoryListEmpty,
     StoryPriority,
+    ReopenLastStoryButton,
     StorySearch,
     StoryTypeSymbol,
     StoryViewSwitcher,
