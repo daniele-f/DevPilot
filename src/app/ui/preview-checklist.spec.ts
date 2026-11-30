@@ -1,10 +1,18 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, expect, it, vi } from 'vitest';
+import { AUTH } from '../core/auth';
 import { PREVIEW_CHECKLIST, PREVIEW_CONTEXT, PreviewChecklistValue } from '../core/preview-context';
 import { PreviewChecklist } from './preview-checklist';
 
-afterEach(() => { TestBed.resetTestingModule(); vi.restoreAllMocks(); vi.useRealTimers(); });
+const showPopoverDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'showPopover');
+afterEach(() => {
+  TestBed.resetTestingModule();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  if (showPopoverDescriptor) Object.defineProperty(HTMLElement.prototype, 'showPopover', showPopoverDescriptor);
+  else Reflect.deleteProperty(HTMLElement.prototype, 'showPopover');
+});
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -18,13 +26,14 @@ const initial: PreviewChecklistValue = {
 };
 
 async function setup() {
-  vi.spyOn(HTMLElement.prototype, 'showPopover').mockImplementation(() => {});
+  Object.defineProperty(HTMLElement.prototype, 'showPopover', { configurable: true, value: vi.fn() });
   const first = deferred<PreviewChecklistValue>();
   const second = deferred<PreviewChecklistValue>();
   const update = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
   const read = vi.fn().mockResolvedValue(initial);
   const context = signal({ cardNumber: 1, cardTitle: 'Source', mainUrl: 'http://localhost' });
   TestBed.configureTestingModule({ imports: [PreviewChecklist], providers: [
+    { provide: AUTH, useValue: { user: signal(null) } },
     { provide: PREVIEW_CONTEXT, useValue: context },
     { provide: PREVIEW_CHECKLIST, useValue: { read, update } },
   ] });

@@ -1,17 +1,17 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { QuickAccept } from './quick-accept';
 
 @Component({
   imports: [QuickAccept],
   template: `<form dpQuickAccept (submit)="recordSubmission($event)">
-    <textarea></textarea><button [disabled]="disabled">Confirm</button>
+    <textarea></textarea><button [disabled]="disabled()">Confirm</button>
   </form><textarea dpQuickAccept (quickAccept)="recordSave()"></textarea>`,
 })
 class Host {
   submissions = 0;
   saves = 0;
-  disabled = false;
+  readonly disabled = signal(false);
 
   recordSubmission(event: Event): void {
     event.preventDefault();
@@ -46,7 +46,7 @@ describe('QuickAccept', () => {
 
   it('respects a disabled submit button', () => {
     const { fixture, host, fields, press } = setup();
-    host.disabled = true;
+    host.disabled.set(true);
     fixture.detectChanges();
     press(fields[0], { ctrlKey: true });
     expect(host.submissions).toBe(0);

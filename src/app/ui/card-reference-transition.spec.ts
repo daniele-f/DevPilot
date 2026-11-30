@@ -42,7 +42,8 @@ it('keeps an inert copy during both directions and uses matching reversed motion
     expect(document.querySelectorAll('.card-transition-underlay')).toHaveLength(direction === 'forward' ? 1 : 0);
     target.remove();
   }
-  const calls = animation.mock.calls as unknown as [Keyframe[], KeyframeAnimationOptions][];
+  const calls = (animation.mock.calls as unknown as [Keyframe[], KeyframeAnimationOptions][])
+    .filter(([frames]) => frames.every(frame => typeof frame['transform'] === 'string' && frame['transform'].startsWith('translateX(')));
   expect(calls).toHaveLength(2);
   expect(calls[1][0]).toEqual([...calls[0][0]].reverse());
   expect(calls[0][1]).toEqual(calls[1][1]);

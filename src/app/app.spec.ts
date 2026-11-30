@@ -1,9 +1,10 @@
 import { CODEX_RUNS, CodexClient, CodexRun } from "./core/codex-runs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { provideZonelessChangeDetection, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { App } from "./app";
 import { AUTH } from "./core/auth";
+import { AI_CONNECTIONS } from './core/connections';
 import { REPOSITORY, Repository } from "./core/repository";
 import { Item, ItemDraft } from "./core/models";
 import { ItemPanel } from "./ui/item-panel";
@@ -16,9 +17,41 @@ import { installNativeDialogStub } from '../testing/native-dialog';
 
 installNativeDialogStub();
 
+if (!HTMLElement.prototype.scrollTo) {
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+    configurable: true,
+    value(this: HTMLElement, options: ScrollToOptions) {
+      this.scrollLeft = options.left ?? this.scrollLeft;
+      this.scrollTop = options.top ?? this.scrollTop;
+    },
+  });
+}
+if (!HTMLElement.prototype.scrollIntoView) {
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value() {} });
+}
+
+function stubMatchMedia(reducedMotion: boolean): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: reducedMotion && query === '(prefers-reduced-motion: reduce)',
+    media: query,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+  }));
+}
+
+beforeEach(() => {
+  stubMatchMedia(true);
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    disconnect() {}
+  });
+});
+
 afterEach(() => {
-  vi.unstubAllGlobals();
   TestBed.resetTestingModule();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   localStorage.removeItem("devpilot-sidebar-collapsed");
   localStorage.removeItem("devpilot-collapsed-lanes");
   localStorage.removeItem('devpilot-panels:u1');
@@ -36,7 +69,7 @@ const item: Item = {
   created_at: "2026-11-11",
   updated_at: "2026-11-11",
 };
-async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient) {
+async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient, waitForLoad = true) {
   const user = signal({ id: "u1", email: "test@example.invalid" });
   const repo = {
     projects: async () => [
@@ -55,6 +88,7 @@ async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient) {
         useValue: { user, ready: signal(true), recovery: signal(false) },
       },
       { provide: REPOSITORY, useValue: repo },
+      { provide: AI_CONNECTIONS, useValue: { list: async () => [], serverUrl: async () => 'http://localhost/mcp' } },
       ...(codex ? [{ provide: CODEX_RUNS, useValue: codex }] : []),
       {
         provide: InteractivityChecker,
@@ -63,9 +97,30 @@ async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient) {
     ],
   }).compileComponents();
   const fixture = TestBed.createComponent(App);
+  const workspaceLoads = vi.spyOn(fixture.componentInstance, 'loadWorkspace');
   fixture.detectChanges();
   await fixture.whenStable();
-  return { fixture, user, app: fixture.componentInstance };
+  const waitForWorkspace = async () => {
+    await fixture.whenStable();
+    await workspaceLoads.mock.results.at(-1)?.value;
+    await fixture.whenStable();
+  };
+  const waitForReference = async () => {
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(fixture.componentInstance.referenceNavigating()).toBe(false));
+    await fixture.whenStable();
+  };
+  if (waitForLoad) await waitForWorkspace();
+  return { fixture, user, app: fixture.componentInstance, waitForWorkspace, waitForReference };
+}
+
+async function openNoteActions(note: HTMLElement): Promise<HTMLButtonElement[]> {
+  note.querySelector<HTMLButtonElement>('[aria-label="Note actions"]')!.click();
+  return vi.waitFor(() => {
+    const menu = document.querySelector('.note-menu');
+    expect(menu).not.toBeNull();
+    return Array.from(menu!.querySelectorAll<HTMLButtonElement>('button'));
+  });
 }
 
 describe('story panel Escape dismissal', () => {
@@ -349,25 +404,25 @@ describe('linked-card back navigation', () => {
 
   it('keeps nested reference visits separate and returns through them in order', async () => {
     const third = { ...linked, id: 'third', card_number: 10000029 };
-    const { fixture, app } = await setup({ items: async () => [item, linked, third] });
+    const { fixture, app, waitForReference } = await setup({ items: async () => [item, linked, third] });
     const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
     app.openItem(item);
     await fixture.whenStable();
     const originalPanel = panel();
     TestBed.inject(CardReferences).requested.next(linked);
-    await fixture.whenStable();
+    await waitForReference();
     expect(app.panel()?.item?.id).toBe(linked.id);
     expect(panel()).not.toBe(originalPanel);
     expect(panel().referenceEntry()).toBe(true);
     expect(fixture.nativeElement.querySelector('[aria-label="Back to previous story"]')).not.toBeNull();
     TestBed.inject(CardReferences).requested.next(third);
-    await fixture.whenStable();
+    await waitForReference();
     app.backToReference();
-    await fixture.whenStable();
+    await waitForReference();
     expect(app.panel()?.item?.id).toBe(linked.id);
     expect(panel().referenceEntry()).toBe(false);
     app.backToReference();
-    await fixture.whenStable();
+    await waitForReference();
     expect(app.panel()?.item?.id).toBe(item.id);
     expect(app.referenceHistory()).toHaveLength(0);
     expect(panel().canGoBack()).toBe(false);
@@ -376,12 +431,12 @@ describe('linked-card back navigation', () => {
   });
 
   it('keeps the current card and history when Back is cancelled, then returns after discard', async () => {
-    const { fixture, app } = await setup({ items: async () => [item, linked] });
+    const { fixture, app, waitForReference } = await setup({ items: async () => [item, linked] });
     const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
     app.openItem(item);
     await fixture.whenStable();
     TestBed.inject(CardReferences).requested.next(linked);
-    await fixture.whenStable();
+    await waitForReference();
     panel().draft.title = 'Unsaved edit';
     app.backToReference();
     expect(panel().confirmation()?.action).toBe('reference');
@@ -390,17 +445,17 @@ describe('linked-card back navigation', () => {
     expect(app.referenceHistory()).toHaveLength(1);
     app.backToReference();
     panel().discardConfirmed();
-    await fixture.whenStable();
+    await waitForReference();
     expect(app.panel()?.item?.id).toBe(item.id);
     expect(app.referenceHistory()).toHaveLength(0);
   });
 
   it('retains the current card if its previous card was removed', async () => {
-    const { fixture, app } = await setup({ items: async () => [item, linked] });
+    const { fixture, app, waitForReference } = await setup({ items: async () => [item, linked] });
     app.openItem(item);
     await fixture.whenStable();
     TestBed.inject(CardReferences).requested.next(linked);
-    await fixture.whenStable();
+    await waitForReference();
     app.store.items.set([linked]);
     app.backToReference();
     await fixture.whenStable();
@@ -473,7 +528,7 @@ describe('panel restoration after reload', () => {
     app.openItem();
     app.showProjectForm('delete');
     await fixture.whenStable();
-    expect(readPanelState('u1')).toEqual({ ...saved, storyId: null });
+    expect(readPanelState('u1')).toEqual({ ...saved, storyId: null, settingsProjectId: 'p1' });
     fixture.destroy();
     TestBed.resetTestingModule();
     const reloaded = await setup();
@@ -533,11 +588,11 @@ describe('panel restoration after reload', () => {
     writePanelState('u1', saved);
     let finish!: (items: Item[]) => void;
     const loading = new Promise<Item[]>(resolve => { finish = resolve; });
-    const { app, fixture } = await setup({ items: () => loading });
+    const { app, waitForWorkspace } = await setup({ items: () => loading }, undefined, false);
     expect(app.store.loading()).toBe(true);
     expect(readPanelState('u1')).toEqual(saved);
     finish([item]);
-    await fixture.whenStable();
+    await waitForWorkspace();
     expect(app.panel()?.item?.id).toBe('i1');
   });
 
@@ -546,11 +601,11 @@ describe('panel restoration after reload', () => {
     let finish!: (items: Item[]) => void;
     const loading = new Promise<Item[]>(resolve => { finish = resolve; });
     let calls = 0;
-    const { app, user, fixture } = await setup({ items: () => ++calls === 1 ? loading : Promise.resolve([item]) });
+    const { app, user, fixture, waitForWorkspace } = await setup({ items: () => ++calls === 1 ? loading : Promise.resolve([item]) }, undefined, false);
     user.set({ id: 'u2', email: 'other@example.invalid' });
     await fixture.whenStable();
     finish([item]);
-    await fixture.whenStable();
+    await waitForWorkspace();
     expect(app.panel()).toBeNull();
     expect(readPanelState('u1')).toEqual(saved);
     expect(readPanelState('u2')?.storyId).toBeNull();
@@ -559,16 +614,19 @@ describe('panel restoration after reload', () => {
   it('restores and resumes saving panels after retrying a failed startup load', async () => {
     writePanelState('u1', saved);
     let attempts = 0;
-    const { app, fixture } = await setup({ projects: async () => {
+    const { app, fixture, waitForWorkspace } = await setup({ projects: async () => {
       if (++attempts === 1) throw new Error('Temporarily unavailable');
       return [{ id: 'p1', owner_id: 'u1', name: 'DevPilot', created_at: '' }];
     } });
     expect(app.store.error()).toBeTruthy();
     expect(readPanelState('u1')).toEqual(saved);
-    const retry = fixture.nativeElement.querySelector('.error-banner button.secondary') as HTMLButtonElement;
+    const retry = fixture.nativeElement.querySelector('.error-banner > button.secondary') as HTMLButtonElement;
     expect(retry).toBeTruthy();
     retry.click();
-    await fixture.whenStable();
+    await waitForWorkspace();
+    expect(attempts).toBe(2);
+    expect(app.store.error()).toBe('');
+    expect(readPanelState('u1')?.storyId).toBe('i1');
     expect(app.panel()?.item?.id).toBe('i1');
     app.closeItem();
     await fixture.whenStable();
@@ -671,10 +729,10 @@ describe("collapsible lanes", () => {
 
 describe("workspace session lifecycle", () => {
   it("remembers either scroll direction across cards without cancelling on board scrolling", async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+    const nextItem = { ...item, id: 'another-card' };
     let finishNotes!: () => void;
-    const { fixture, app } = await setup({ notes: async id => {
-      if (id === 'another-card') await new Promise<void>(resolve => { finishNotes = resolve; });
+    const { fixture, app } = await setup({ items: async () => [item, nextItem], notes: async id => {
+      if (id === nextItem.id) await new Promise<void>(resolve => { finishNotes = resolve; });
       return [];
     } });
     const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
@@ -689,7 +747,7 @@ describe("workspace session lifecycle", () => {
       board.dispatchEvent(new Event('wheel', { bubbles: true }));
       board.dispatchEvent(new Event('scroll', { bubbles: true }));
       board.dispatchEvent(new Event('touchmove', { bubbles: true }));
-      app.openItem({ ...item, id: 'another-card' });
+      app.openItem(nextItem);
       await fixture.whenStable();
       expect(panel().autoScroll()).toBe(direction);
       const root = panel().scrollArea()!.nativeElement;
@@ -774,7 +832,7 @@ describe("workspace session lifecycle", () => {
     fixture.detectChanges();
     expect(control('top')?.getAttribute('aria-pressed')).toBe('true');
     expect(control('bottom')?.getAttribute('aria-pressed')).toBe('false');
-    root.dispatchEvent(new Event('wheel'));
+    root.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 1 }));
     fixture.detectChanges();
     expect(control('top')?.classList.contains('active')).toBe(false);
     expect(panel.autoScroll()).toBeNull();
@@ -802,7 +860,8 @@ describe("workspace session lifecycle", () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(root.scrollTop).toBe(1200);
-    root.dispatchEvent(new Event('touchmove'));
+    root.dispatchEvent(new TouchEvent('touchstart', { touches: [{ clientY: 100 } as Touch] }));
+    root.dispatchEvent(new TouchEvent('touchmove', { touches: [{ clientY: 150 } as Touch] }));
     root.scrollTop = 100;
     notes = [...notes, { ...notes[0], id: 'n3', body: 'Another note' }];
     await panel.loadNotes(true);
@@ -819,7 +878,9 @@ describe("workspace session lifecycle", () => {
     root.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }));
     expect(panel.autoScroll()).toBeNull();
     panel.startAutoScroll('bottom');
-    root.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    Object.defineProperty(root, 'clientWidth', { configurable: true, value: 380 });
+    vi.spyOn(root, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 400));
+    root.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', clientX: 395 }));
     expect(panel.autoScroll()).toBeNull();
   });
   it("only releases a scroll arrow for opposite-direction page and boundary keys, including footer focus", async () => {
@@ -1033,21 +1094,26 @@ describe("workspace session lifecycle", () => {
     app.openItem(original);
     await fixture.whenStable();
     const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
-    const pending = vi.spyOn(panel, 'fieldImagesPending').mockReturnValue(true);
+    const imagesPending = signal(true);
+    const pending = vi.spyOn(panel, 'fieldImagesPending').mockImplementation(imagesPending);
     await panel.checkCriterion(0, true);
     expect(panel.draft.acceptance_criteria![0].completed).toBe(false);
     expect(saved).toHaveLength(0);
     fixture.detectChanges();
-    expect((fixture.nativeElement.querySelector('[name="criterionChecked0"]') as HTMLInputElement).disabled).toBe(true);
-    pending.mockReturnValue(false);
-    fixture.detectChanges();
-    (fixture.nativeElement.querySelector('[name="criterionChecked0"]') as HTMLInputElement).click();
+    const checkbox = () => fixture.nativeElement.querySelector('[aria-label="Accept: First result"]') as HTMLInputElement;
+    expect(checkbox().disabled).toBe(true);
+    imagesPending.set(false);
     await fixture.whenStable();
+    expect(checkbox().disabled).toBe(false);
+    checkbox().click();
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].acceptance_criteria).toEqual([
       { text: 'First result', completed: true, checked_by: 'user' }, original.acceptance_criteria![1],
     ]);
-    (fixture.nativeElement.querySelector('[name="criterionChecked0"]') as HTMLInputElement).click();
     await fixture.whenStable();
+    expect(checkbox().checked).toBe(true);
+    checkbox().click();
+    await vi.waitFor(() => expect(saved).toHaveLength(2));
     expect(saved[1].acceptance_criteria).toEqual(original.acceptance_criteria);
     expect(original.acceptance_criteria![0].completed).toBe(false);
     pending.mockRestore();
@@ -1104,8 +1170,9 @@ describe("workspace session lifecycle", () => {
       ).value,
     ).toBe("testing");
   });
-  it("shows a validation message for a whitespace-only new item", async () => {
-    const { fixture, app } = await setup();
+  it("asks for a title before saving a whitespace-only new item", async () => {
+    const saveItem = vi.fn();
+    const { fixture, app } = await setup({ saveItem });
     app.openItem();
     await fixture.whenStable();
     const panel = fixture.debugElement.query(By.directive(ItemPanel))
@@ -1113,9 +1180,8 @@ describe("workspace session lifecycle", () => {
     panel.draft.title = "   ";
     panel.save();
     await fixture.whenStable();
-    expect(
-      fixture.nativeElement.querySelector('[role="alert"]')?.textContent,
-    ).toContain("required");
+    expect(panel.missingTitle()).toBe(true);
+    expect(saveItem).not.toHaveBeenCalled();
   });
   it("keeps an open draft when the same user receives refreshed session metadata", async () => {
     const { fixture, user, app } = await setup();
@@ -1158,10 +1224,14 @@ describe("workspace session lifecycle", () => {
     expect(notes[0].textContent).toContain("Codex");
     expect(notes[1].textContent).toContain("Me");
     expect(notes[2].textContent).toContain("Unknown");
-    expect(notes[0].querySelectorAll("button").length).toBe(0);
-    expect(notes[1].querySelector('[aria-label="Edit note"]')).not.toBeNull();
-    expect(notes[1].querySelector('[aria-label="Remove note"]')).not.toBeNull();
-    expect(notes[2].querySelectorAll("button").length).toBe(0);
+    for (const [index, note] of notes.entries()) {
+      const labels = (await openNoteActions(note)).map(button => button.textContent?.trim());
+      expect(labels).toContain('Copy note text');
+      expect(labels.includes('Edit note')).toBe(index === 1);
+      expect(labels.includes('Remove note')).toBe(index === 1);
+      note.querySelector<HTMLButtonElement>('[aria-label="Note actions"]')!.click();
+      await fixture.whenStable();
+    }
   });
   it("keeps failed note edits, saves replacements and confirms removal", async () => {
     let note = { id: "n1", item_id: item.id, body: "Original", author: "user" as const, created_at: "2026-11-11" };
@@ -1190,14 +1260,18 @@ describe("workspace session lifecycle", () => {
     expect(panel.editingNote()).toBeNull();
     expect(fixture.nativeElement.querySelector(".note p").textContent).toBe("Edited note");
     vi.stubGlobal("confirm", () => { throw new Error("Browser confirmation must not be used"); });
-    (fixture.nativeElement.querySelector('[aria-label="Remove note"]') as HTMLButtonElement).click();
+    const openRemoval = async () => {
+      const actions = await openNoteActions(fixture.nativeElement.querySelector('.note'));
+      actions.find(button => button.textContent?.trim() === 'Remove note')!.click();
+    };
+    await openRemoval();
     await fixture.whenStable();
     expect(panel.notes().length).toBe(1);
     expect(fixture.nativeElement.querySelector(".note-confirmation")).not.toBeNull();
     (fixture.nativeElement.querySelector(".note-confirmation .text-button") as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector(".note-confirmation")).toBeNull();
-    (fixture.nativeElement.querySelector('[aria-label="Remove note"]') as HTMLButtonElement).click();
+    await openRemoval();
     await fixture.whenStable();
     offline = true;
     await panel.removeNote(note);
@@ -1315,11 +1389,11 @@ describe("workspace session lifecycle", () => {
     fixture.detectChanges();
     send.click();
     await fixture.whenStable();
-    expect(start).toHaveBeenCalledWith(item.id, 'Approved, use the Brainstorm lane.');
+    expect(start).toHaveBeenCalledWith(item.id, 'Approved, use the Brainstorm lane.', undefined, undefined);
     expect(fixture.nativeElement.querySelector('.codex-followup')).toBeNull();
   });
   it("approves a proposal without typing a reply", async () => {
-    const run: CodexRun = { id: 'run1', status: 'needs_input', cwd: 'C:/project', thread_id: 'thread1', summary: 'Approve the proposed workflow?', pending: [] };
+    const run: CodexRun = { id: 'run1', status: 'needs_input', cwd: 'C:/project', thread_id: 'thread1', summary: 'Approve the proposed workflow?', pending: [], attention: { kind: 'proposal', options: [] } };
     const start = vi.fn(async () => ({ ...run, status: 'running' as const }));
     const client: CodexClient = {
       config: async () => ({ cwd: 'C:/project' }), configure: async () => ({ cwd: 'C:/project' }),
@@ -1329,10 +1403,10 @@ describe("workspace session lifecycle", () => {
     app.openItem(item);
     await fixture.whenStable();
     const button = fixture.nativeElement.querySelector('.codex-approve-proposal') as HTMLButtonElement;
-    expect(button.disabled).toBe(false);
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
     button.click();
     await fixture.whenStable();
-    expect(start).toHaveBeenCalledWith(item.id, 'I approve the proposal in your last message. Continue with the agreed next step.');
+    expect(start).toHaveBeenCalledWith(item.id, '', undefined, 'approve_proposal');
     expect(fixture.nativeElement.querySelector('.codex-followup')).toBeNull();
   });
   it("sends the message after an asynchronous image upload on the first request", async () => {
@@ -1384,6 +1458,7 @@ describe("workspace session lifecycle", () => {
     await panel.addNote();
     expect(requests).toEqual([]);
     panel.noteBody = "Please continue";
+    await fixture.whenStable();
     await panel.requestWork();
     expect(panel.noteBody).toBe("Please continue");
     expect(panel.codexPanel()?.error()).toBe("Start failed");

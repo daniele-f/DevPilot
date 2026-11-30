@@ -11,7 +11,10 @@ function mount(content: string) {
   document.body.append(element);
   editor = new Editor({ element, extensions: richMarkdownExtensions(), content, contentType: 'markdown' });
   vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({ pos: 3, inside: 0, affinity: 0 });
-  vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue([new DOMRect(10, 10, 100, 20)] as unknown as DOMRectList);
+  const createRange = document.createRange.bind(document);
+  vi.spyOn(document, 'createRange').mockImplementation(() => Object.assign(createRange(), {
+    getClientRects: () => [new DOMRect(10, 10, 100, 20)] as unknown as DOMRectList,
+  }));
   return editor;
 }
 
