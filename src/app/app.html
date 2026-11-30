@@ -22,12 +22,12 @@
 } @else if (!auth.user() || auth.recovery()) {
 <dp-auth (signInPhase)="signInPhase.set($event)" />
 } @else {
-<dp-preview-status [attr.inert]="panel() || liveConnectionProject() || activityOpen() ? '' : null" [workspace]="previewWorkspace" />
+<dp-preview-status [attr.inert]="panel() || activityOpen() ? '' : null" [workspace]="previewWorkspace" />
 @if (!panel()) {
-<dp-preview-checklist [attr.inert]="liveConnectionProject() || activityOpen() ? '' : null" [sidePanelOpen]="previewChecklistSidePanelOpen()" />
+<dp-preview-checklist [attr.inert]="activityOpen() ? '' : null" [sidePanelOpen]="previewChecklistSidePanelOpen()" />
 }
-<a class="skip-link" href="#workspace-content" [inert]="!!panel() || !!liveConnectionProject() || activityOpen()">Skip to workspace</a>
-<div class="app-shell" [inert]="!!panel() || !!liveConnectionProject() || activityOpen()" [class.preview-active]="previewContext() !== null"
+<a class="skip-link" href="#workspace-content" [inert]="!!panel() || activityOpen()">Skip to workspace</a>
+<div class="app-shell" [inert]="!!panel() || activityOpen()" [class.preview-active]="previewContext() !== null"
   [class.sidebar-collapsed]="sidebarIsCollapsed()">
   @if(mobileNav() && !settingsOpen()){<button
     class="nav-backdrop"
@@ -80,20 +80,26 @@
       </button>
     </div>
     <nav class="project-nav" aria-label="Projects">
-      @for(p of store.projects();track p.id){<button
-        [class.selected]="!settingsOpen() && p.id===store.projectId()"
-        [attr.aria-label]="p.name"
-        [attr.aria-current]="!settingsOpen() && p.id===store.projectId() ? 'page' : null"
-        [title]="p.name"
-        (click)="selectProject(p.id)"
-        [disabled]="store.busy()"
-      >
-        <span class="project-folder"><dp-icon name="folder" /></span><span class="project-name"><dp-card-text [text]="p.name" [links]="false" /></span>
-        <span class="project-shortname" aria-hidden="true">{{(p.name | markdownLabel).slice(0,2).toUpperCase()}}</span
-        >@if(p.id===store.projectId()){<span class="project-active-dot"></span
-        >}</button
-      >}@empty{
-      <p class="sidebar-empty">Your next project starts here.</p>
+      @for (p of store.projects(); track p.id) {
+        <div class="project-nav-row">
+          <button type="button" class="project-select"
+            [class.selected]="!settingsOpen() && p.id === store.projectId()"
+            [attr.aria-label]="p.name"
+            [attr.aria-current]="!settingsOpen() && p.id === store.projectId() ? 'page' : null"
+            [title]="p.name" (click)="selectProject(p.id)" [disabled]="store.busy()">
+            <span class="project-folder"><dp-icon name="folder" /></span>
+            <span class="project-name"><dp-card-text [text]="p.name" [links]="false" /></span>
+            <span class="project-shortname" aria-hidden="true">{{(p.name | markdownLabel).slice(0, 2).toUpperCase()}}</span>
+            @if (p.id === store.projectId()) { <span class="project-active-dot"></span> }
+          </button>
+          <button [id]="'project-settings-trigger-' + p.id" type="button" class="icon-button project-settings-button"
+            [attr.aria-label]="'Project Settings for ' + (p.name | markdownLabel)" title="Project Settings"
+            (click)="openProjectSettings(p.id)" [disabled]="store.busy() || store.loading()">
+            <dp-icon name="gear" />
+          </button>
+        </div>
+      } @empty {
+        <p class="sidebar-empty">Your next project starts here.</p>
       }
     </nav>
     <button
@@ -105,14 +111,15 @@
     </button>
 
     </div>
-    <section class="sidebar-settings" [attr.inert]="!settingsOpen() ? '' : null" aria-label="Settings navigation">
+    <section class="sidebar-settings" [attr.inert]="!settingsOpen() ? '' : null" [attr.aria-label]="settingsTitle() + ' navigation'">
       <button id="settings-back" type="button" class="settings-back" (click)="closeSettings()">&larr; Go back</button>
-      <h1>Settings</h1>
+      <h1 [attr.role]="settingsProjectId() ? 'presentation' : null">{{ settingsTitle() }}</h1>
       <nav aria-label="Settings sections">
-        <button type="button" [class.selected]="settingsSection() === 'appearance'" [attr.aria-current]="settingsSection() === 'appearance' ? 'location' : null" aria-controls="settings-appearance" (click)="scrollSettings('appearance')">Appearance</button>
-        <button type="button" [class.selected]="settingsSection() === 'ai'" [attr.aria-current]="settingsSection() === 'ai' ? 'location' : null" aria-controls="settings-ai" (click)="scrollSettings('ai')">AI connections</button>
-        <button type="button" [class.selected]="settingsSection() === 'notifications'" [attr.aria-current]="settingsSection() === 'notifications' ? 'location' : null" aria-controls="settings-notifications" (click)="scrollSettings('notifications')">Notifications</button>
-        <button type="button" [class.selected]="settingsSection() === 'tool-permissions'" [attr.aria-current]="settingsSection() === 'tool-permissions' ? 'location' : null" aria-controls="settings-tool-permissions" (click)="scrollSettings('tool-permissions')">Tool permissions</button>
+        @for (section of settingsSections(); track section.id) {
+          <button type="button" [class.selected]="settingsSection() === section.id"
+            [attr.aria-current]="settingsSection() === section.id ? 'location' : null"
+            [attr.aria-controls]="'settings-' + section.id" (click)="scrollSettings(section.id)">{{ section.label }}</button>
+        }
       </nav>
     </section>
     <div class="account-controls">
@@ -151,7 +158,7 @@
         ><span class="desktop-only">Workspace</span
         ><span class="breadcrumb-slash desktop-only">/</span
         ><dp-icon [name]="settingsOpen() ? 'settings' : 'folder'" /><strong
-          ><dp-card-text [text]="settingsOpen() ? 'Settings' : store.project()?.name || 'Projects'" [links]="false" /></strong
+          ><dp-card-text [text]="settingsOpen() ? settingsProject()?.name || settingsTitle() : store.project()?.name || 'Projects'" [links]="false" /></strong
         ><dp-preview-badge />
       </div>
       <div class="activity-control">
@@ -183,11 +190,14 @@
       </div>
       } @if(settingsOpen()){
       @defer (on immediate) {
-      <dp-settings-page #settingsPage (sectionChanged)="settingsSection.set($event)" [initialSection]="settingsInitialSection()" [theme]="theme()" (themeChanged)="theme.set($event)"
-        [project]="settingsProject()" [projects]="store.projects()" [busy]="store.busy() || store.loading()"
-        (projectChanged)="selectSettingsProject($event)" [local]="auth.local" [refreshVersion]="store.refreshVersion()" />
+        @for (projectId of [settingsProjectId()]; track projectId) {
+          <dp-settings-page #settingsPage (sectionChanged)="settingsSection.set($event)" [initialSection]="settingsInitialSection()"
+            [theme]="theme()" (themeChanged)="theme.set($event)" [projectScope]="projectId !== null"
+            [project]="settingsProject()" [busy]="store.busy() || store.loading()"
+            (projectAction)="showProjectForm($event, projectId)" [local]="auth.local" [refreshVersion]="store.refreshVersion()" />
+        }
       } @loading (after 100ms) {
-        <p class="muted" role="status">Loading Settings<span class="loading-dots" aria-hidden="true">…</span></p>
+        <p class="muted" role="status">Loading {{ settingsTitle() }}<span class="loading-dots" aria-hidden="true">…</span></p>
       } @error {
         <dp-error-notice error="Settings could not load. Reload the page and try again." />
       }
@@ -200,30 +210,13 @@
           <h1><dp-card-text [text]="project.name" /><span class="project-badge">PROJECT</span></h1>
         </div>
         <div class="heading-actions">
-          @if(auth.local){<button
-            class="secondary"
-            (click)="connectionProject.set(project)"
-            [disabled]="store.busy()"
-          >
-            <dp-icon name="link" /> Connect AI</button
-          >}
+          @if (showAiSetupShortcut()) {
+            <button type="button" class="secondary" aria-describedby="ai-setup-shortcut-hint"
+              (click)="openAiSetup(project.id)" [disabled]="store.busy() || store.loading()">
+              <dp-icon name="link" /> Connect AI
+            </button>
+          }
           <button
-            class="icon-button"
-            aria-label="Rename project"
-            title="Rename project"
-            (click)="showProjectForm('rename')"
-            [disabled]="store.busy()"
-          >
-            <dp-icon name="settings" /></button
-          ><button
-            class="icon-button danger-hover"
-            aria-label="Delete project"
-            title="Delete project"
-            (click)="showProjectForm('delete')"
-            [disabled]="store.busy()"
-          >
-            <dp-icon name="close" /></button
-          ><button
             class="primary"
             (click)="openItem()"
             [disabled]="store.busy() || store.loading()"
@@ -232,6 +225,11 @@
           </button>
         </div>
       </div>
+      @if (showAiSetupShortcut()) {
+        <p id="ai-setup-shortcut-hint" class="muted ai-setup-shortcut-hint">
+          {{previewContext() ? 'Connect AI from the main workspace.' : 'After connecting, manage AI connections in Project Settings.'}}
+        </p>
+      }
       <div dpProjectSummary [activeCount]="active().length" [completedCount]="done()" [progress]="progress()"></div>
       @if(planningAvailable) {
         <nav class="view-toolbar" aria-label="Project views">
@@ -262,18 +260,20 @@
         }
       } @else {
       <div class="view-toolbar">
-        <button type="button" class="text-button" (click)="reopenLastStory()"
-          [disabled]="!lastStory() || reopening() || store.busy() || store.loading()">Reopen last story</button>
         <div dpStoryViewSwitcher [view]="historyView() ?? (archived() ? 'archive' : view())"
           [showHistory]="gitGraphAvailable" (viewSelected)="selectStoryView($event)"></div>
-        @if (historyOpen()) {
-          <label dpStorySearch label="Search loaded commits" placeholder="Search loaded commits…"
-            [query]="historyQuery()" (queryChange)="historyQuery.set($event)"
-            (keydown.enter)="historyGraph()?.searchEnter($event)"
-            (keydown.shift.enter)="historyGraph()?.searchEnter($event)"></label>
-        } @else {
-          <label dpStorySearch [query]="search()" (queryChange)="search.set($event)"></label>
-        }
+        <div class="view-search-actions">
+          <button dpReopenLastStory (click)="reopenLastStory()"
+            [disabled]="!lastStory() || reopening() || store.busy() || store.loading()"></button>
+          @if (historyOpen()) {
+            <label dpStorySearch label="Search loaded commits" placeholder="Search loaded commits…"
+              [query]="historyQuery()" (queryChange)="historyQuery.set($event)"
+              (keydown.enter)="historyGraph()?.searchEnter($event)"
+              (keydown.shift.enter)="historyGraph()?.searchEnter($event)"></label>
+          } @else {
+            <label dpStorySearch [query]="search()" (queryChange)="search.set($event)"></label>
+          }
+        </div>
       </div>
       @if (historyOpen()) {
         @defer (on immediate) {
@@ -322,6 +322,7 @@
       } @else if(view()==='board' && !archived()){
       <div class="board" dpBoardKeyboard cdkDropListGroup [style.grid-template-columns]="boardColumns()">
         @for(status of statuses;track status.id){
+        @let count = column(status.id).length;
         <section class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)" [style.--column-color]="status.color"
           cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true"
           cdkDropListElementContainer=".column-items" (cdkDropListEntered)="appendLanePlaceholder($event)"
@@ -330,7 +331,7 @@
             <h2>
               <i class="status-dot" [style.background]="status.color"></i
               >{{status.label}}<span class="count"
-                >{{column(status.id).length > 99 ? '99+' : column(status.id).length}}</span
+                >{{laneCollapsed(status.id) && count > 99 ? '99+' : count}}</span
               >
             </h2>
             <button dpCollapseToggle class="lane-toggle"
@@ -470,19 +471,6 @@
     </div>
   </main>
 </div>
-@defer (when liveConnectionProject()) {
-@if(liveConnectionProject();as connectedProject){<dp-connections
-  [project]="connectedProject"
-  [refreshVersion]="store.refreshVersion()"
-  (closed)="connectionProject.set(null)"
-/>}
-} @loading (after 100ms) {
-  <div class="toast" role="status"><span>Loading connections<span class="loading-dots" aria-hidden="true">…</span></span></div>
-} @error {
-  @if (liveConnectionProject()) {
-  <div class="toast"><dp-error-notice error="Connections could not load. Reload the page and try again." /><button type="button" class="secondary" (click)="connectionProject.set(null)">Close connections</button></div>
-  }
-}
 @defer (when panel()) {
 @for (visit of [referencePanelKey()]; track visit) {
 @if(panel();as current){<dp-item-panel #itemPanel
@@ -512,7 +500,7 @@
   (archived)="archiveItem()"
   (deleted)="deleteItem()"
 >
-  <dp-preview-checklist [attr.inert]="liveConnectionProject() || activityOpen() ? '' : null" [sidePanelOpen]="!itemPanel.fullscreen()" />
+  <dp-preview-checklist [attr.inert]="activityOpen() ? '' : null" [sidePanelOpen]="!itemPanel.fullscreen()" />
 </dp-item-panel>}
 }
 } @loading (after 100ms) {
@@ -526,6 +514,7 @@
   <dialog dpModalDialog
     class="project-modal"
     aria-labelledby="project-dialog-title"
+    aria-describedby="project-dialog-description"
     [attr.closedby]="store.busy() ? 'none' : 'closerequest'"
     (cancel)="$event.stopPropagation(); store.busy() && $event.preventDefault()"
     (close)="projectForm.set(null)"
@@ -544,19 +533,21 @@
     <h2 id="project-dialog-title">
       {{mode==='create'?'A new place to build.':mode==='rename'?'Rename project':'Delete this project?'}}
     </h2>
-    <p>
+    <p id="project-dialog-description">
       {{mode==='delete'?'This permanently deletes the project, all its stories,
       and all notes. This cannot be undone.':mode==='rename'?'Choose a new name. Renaming keeps its existing stories and notes.':'Give your project a name. You can rename it later.'}}
     </p>
     <form dpQuickAccept (ngSubmit)="saveProject()">
       @if(mode==='delete'){<label
-        >Type “{{store.project()?.name}}” to confirm<span class="quick-accept-field"><input
+        >Type “{{projectFormTarget()?.name}}” to confirm<span class="quick-accept-field"><input
           name="confirm"
           [(ngModel)]="deleteName"
           required
           autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
           [disabled]="store.busy()"
-          autofocus /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
+          /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
       >}@else{<label
         >Project name<span class="quick-accept-field"><input
           name="name"
@@ -573,13 +564,14 @@
         <button
           type="button"
           class="secondary"
+          [attr.autofocus]="mode === 'delete' ? '' : null"
           (click)="projectForm.set(null)"
           [disabled]="store.busy()"
         >
           Cancel</button
         ><button
           [class]="mode==='delete'?'danger':'primary'"
-          [disabled]="store.busy() || (mode==='delete' ? deleteName!==store.project()?.name : !projectName.trim())"
+          [disabled]="store.busy() || (mode !== 'create' && !projectFormTarget()) || (mode==='delete' ? deleteName!==projectFormTarget()?.name : !projectName.trim())"
         >
           @if (store.busy()) {
             <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span>
@@ -592,7 +584,7 @@
   </dialog>
 }
 @if (codexSyncError()) {
-  <div class="codex-attention-toast" [inert]="!!panel() || !!liveConnectionProject() || activityOpen()">
+  <div class="codex-attention-toast" [inert]="!!panel() || activityOpen()">
     <dp-error-notice [error]="codexSyncError()" />
     @if (previewSourceStoryUrl(); as sourceStoryUrl) {
       <a class="secondary" [href]="sourceStoryUrl">Open source story</a>
