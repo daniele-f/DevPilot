@@ -168,6 +168,27 @@ export class UiShowcase {
     old_value: 'Add board shortcuts',
     new_value: this.sampleStory.title,
   };
+  readonly sampleDescriptionActivity: Activity = {
+    ...this.sampleActivity,
+    id: 'sample-description-activity',
+    field: 'description',
+    old_value: 'Let people move betwen lanes and open stories.',
+    new_value: 'Let people move between lanes and open focused stories.',
+  };
+  readonly sampleChecklistActivity: Activity = {
+    ...this.sampleActivity,
+    id: 'sample-checklist-activity',
+    actor: 'codex',
+    field: 'acceptance_criteria',
+    old_value: [
+      { text: 'Reach the lane controls with Tab', completed: false },
+      { text: 'Open a focused story with Enter', completed: true, checked_by: 'user' },
+    ],
+    new_value: [
+      { text: 'Reach the lane controls with Tab', completed: true, checked_by: 'codex' },
+      { text: 'Open a focused story with Enter', completed: false },
+    ],
+  };
   readonly sampleResults = computed(() => visibleItems([this.sampleStory], false, this.query()));
   readonly checklist = signal([
     { text: 'Reach the lane controls with Tab', completed: true },
