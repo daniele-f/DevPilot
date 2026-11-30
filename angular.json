@@ -50,6 +50,11 @@
               ]
             },
             "development": {
+              "index": { "input": "src/index.development.html", "output": "index.html" },
+              "assets": [
+                { "glob": "**/*", "input": "public" },
+                { "glob": "favicon-development.svg", "input": "src", "output": "/" }
+              ],
               "optimization": false,
               "sourceMap": true,
               "extractLicenses": false
