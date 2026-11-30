@@ -7,7 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 test("parallel consent tabs share a browser binding without invalidating earlier forms", async () => {
   const server = await startLocalServer({ databasePath: ":memory:", port: 0 });
@@ -86,8 +86,10 @@ test("SDK OAuth discovery and edit tools work across an API restart", async () =
   } finally {
     await client?.close();
     await server.close();
-    assert.ok(resolve(directory).startsWith(resolve(tmpdir()) + "\\") && directory.includes("devpilot-oauth-"));
-    await rm(directory, { recursive: true, force: true });
+    const cleanupTarget = resolve(directory);
+    assert.equal(dirname(cleanupTarget), resolve(tmpdir()));
+    assert.match(basename(cleanupTarget), /^devpilot-oauth-/);
+    await rm(cleanupTarget, { recursive: true, force: true });
   }
 });
 
