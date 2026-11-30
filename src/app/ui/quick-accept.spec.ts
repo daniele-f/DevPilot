@@ -4,14 +4,23 @@ import { QuickAccept } from './quick-accept';
 
 @Component({
   imports: [QuickAccept],
-  template: `<form dpQuickAccept (submit)="$event.preventDefault(); submissions++">
+  template: `<form dpQuickAccept (submit)="recordSubmission($event)">
     <textarea></textarea><button [disabled]="disabled">Confirm</button>
-  </form><textarea dpQuickAccept (quickAccept)="saves++"></textarea>`,
+  </form><textarea dpQuickAccept (quickAccept)="recordSave()"></textarea>`,
 })
 class Host {
   submissions = 0;
   saves = 0;
   disabled = false;
+
+  recordSubmission(event: Event): void {
+    event.preventDefault();
+    this.submissions++;
+  }
+
+  recordSave(): void {
+    this.saves++;
+  }
 }
 
 describe('QuickAccept', () => {
