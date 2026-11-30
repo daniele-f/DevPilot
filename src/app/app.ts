@@ -6,7 +6,10 @@ import type { ActivityGroup } from './ui/activity-drawer';
 import { QuickAccept } from "./ui/quick-accept";
 import { ConfirmationOptions } from './ui/confirmation-options';
 import { NoteDrafts } from './core/note-drafts';
-import { readPanelState, writePanelState } from './core/panel-state';
+import {
+  globalSettingsSections, isProjectSettingsSection, projectSettingsSections, readPanelState, writePanelState,
+  type GlobalSettingsSection, type ProjectSettingsSection, type SettingsSection,
+} from './core/panel-state';
 import { BoardKeyboard } from './ui/board-keyboard';
 import { Component, HostListener, Injector, afterEveryRender, afterNextRender, computed, effect, inject, linkedSignal, signal, viewChild } from "@angular/core";
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
@@ -19,7 +22,6 @@ import { REPOSITORY, StoryView } from "./core/repository";
 import {
   Item,
   ItemDraft,
-  Project,
   STATUSES,
   Status,
   visibleItems,
@@ -29,8 +31,7 @@ import { startLiveBoard } from "./core/live-board";
 import { Icon } from "./ui/icon";
 import { AuthPanel } from "./ui/auth-panel";
 import { ItemPanel, type ItemPanelContent, type ItemPanelPosition } from "./ui/item-panel";
-import { ConnectionsPanel } from "./ui/connections-panel";
-import { SettingsPage, type SettingsSection } from "./ui/settings-page";
+import { SettingsPage } from "./ui/settings-page";
 import { SettingsPreferences } from './core/settings-preferences';
 import { WorkflowSummary } from "./ui/workflow-summary";
 import { PreviewBadge } from './ui/preview-badge';
@@ -72,7 +73,6 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     BrandLoadingStatus,
     AuthPanel,
     ItemPanel,
-    ConnectionsPanel,
     GitGraph,
     SettingsPage,
     WorkflowSummary,
@@ -123,8 +123,7 @@ export class App {
       else if (this.projectForm()) { event.preventDefault(); if (!this.store.busy()) this.projectForm.set(null); }
       else if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
       else if (this.panel()) { this.itemPanel()?.onEscape(event); }
-      else if (this.connectionProject()) { this.connectionsPanel()?.dismiss(event); }
-      else if (this.mobileNav() && !this.panel() && !this.projectForm() && !this.connectionProject()) {
+      else if (this.mobileNav() && !this.settingsOpen()) {
         event.preventDefault(); this.mobileNav.set(false);
       } else this.historyGraph()?.dismissSelection(event);
       return;
@@ -152,7 +151,6 @@ export class App {
   private readonly codex = inject(CODEX_RUNS, { optional: true });
   private readonly browserNotifications = inject(BrowserNotifications);
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
-  private readonly connectionsPanel = viewChild(ConnectionsPanel);
   readonly previewChecklistSidePanelOpen = computed(() =>
     this.activityOpen() || (!!this.panel() && !this.itemPanel()?.fullscreen()));
   private readonly settingsPage = viewChild<SettingsPage>('settingsPage');
@@ -373,6 +371,10 @@ export class App {
   readonly settingsOpen = signal(false);
   readonly settingsSection = signal<SettingsSection>('appearance');
   readonly settingsInitialSection = signal<SettingsSection>('appearance');
+  readonly settingsProjectId = signal<string | null>(null);
+  readonly settingsProject = computed(() => this.store.projects().find(project => project.id === this.settingsProjectId()) ?? null);
+  readonly settingsSections = computed(() => this.settingsProjectId() ? projectSettingsSections : globalSettingsSections);
+  readonly settingsTitle = computed(() => this.settingsProjectId() ? 'Project Settings' : 'Settings');
   private readonly panelsReadyFor = signal<string | null>(null);
   private workspaceLoadVersion = 0;
   private projectScroll = { x: 0, y: 0, content: 0 };
@@ -418,36 +420,32 @@ export class App {
     this.panel.set(null);
     this.activityOpen.set(false);
     if (!current() || userId !== this.accountId()) return;
-    this.openSettings('tool-permissions', projectId);
-  }
-  readonly settingsProjectId = signal<string | null>(null);
-  readonly settingsProject = computed(() => this.store.projects().find(project => project.id === this.settingsProjectId()) ?? this.store.project());
-
-  selectSettingsProject(id: string): void {
-    if (!this.store.projects().some(project => project.id === id)) return;
-    this.settingsProjectId.set(id);
-    const location = new URL(window.location.href);
-    location.searchParams.delete('story');
-    if (location.searchParams.has('settings-project')) location.searchParams.set('settings-project', id);
-    window.history.replaceState(window.history.state, '', location);
-    const userId = this.accountId();
-    if (userId && this.panelsReadyFor() === userId) this.savePanelState(userId);
+    this.openProjectSettings(projectId, 'tool-permissions');
   }
 
-  openSettings(section: SettingsSection = 'appearance', projectId?: string | null): void {
+  openSettings(section: GlobalSettingsSection = 'appearance'): void {
+    this.showSettings(section, null);
+  }
+
+  openProjectSettings(projectId: string, section: ProjectSettingsSection = 'general'): void {
+    if (this.store.projects().some(project => project.id === projectId)) this.showSettings(section, projectId);
+  }
+
+  private showSettings(section: SettingsSection, projectId: string | null): void {
     this.closeAccountMenu(false);
-    if (projectId !== undefined || !this.settingsOpen()) this.settingsProjectId.set(projectId ?? this.store.projectId());
-    const location = new URL(window.location.href);
-    if (location.searchParams.has('story')) {
-      location.searchParams.delete('story');
-      window.history.replaceState(window.history.state, '', location);
+    this.clearSettingsLink(section === 'tool-permissions' ? projectId : null, true);
+    if (this.settingsOpen() && this.settingsProjectId() === projectId) {
+      this.scrollSettings(section);
+      return;
     }
-    if (this.settingsOpen()) { this.scrollSettings(section); return; }
-    this.projectScroll = { x: window.scrollX, y: window.scrollY, content: document.querySelector('.workspace-content')?.scrollTop ?? 0 };
-    this.projectScrollElements = Array.from(document.querySelectorAll<HTMLElement>('.project-view, .project-view *'))
-      .filter(element => element.scrollTop !== 0 || element.scrollLeft !== 0)
-      .map(element => ({ element, top: element.scrollTop, left: element.scrollLeft }));
-    this.wasSidebarCollapsed = this.sidebarCollapsed();
+    if (!this.settingsOpen()) {
+      this.projectScroll = { x: window.scrollX, y: window.scrollY, content: document.querySelector('.workspace-content')?.scrollTop ?? 0 };
+      this.projectScrollElements = Array.from(document.querySelectorAll<HTMLElement>('.project-view, .project-view *'))
+        .filter(element => element.scrollTop !== 0 || element.scrollLeft !== 0)
+        .map(element => ({ element, top: element.scrollTop, left: element.scrollLeft }));
+      this.wasSidebarCollapsed = this.sidebarCollapsed();
+    }
+    this.settingsProjectId.set(projectId);
     this.settingsInitialSection.set(section);
     this.settingsSection.set(section);
     this.settingsOpen.set(true);
@@ -457,23 +455,38 @@ export class App {
     }, { injector: this.injector });
   }
   scrollSettings(section: SettingsSection): void {
+    if (section !== 'tool-permissions') this.clearSettingsLink();
     this.settingsSection.set(section);
     // Preserve the latest request while the deferred component is loading.
     this.settingsInitialSection.set(section);
     this.settingsPage()?.scrollToSection(section);
   }
+  private clearSettingsLink(keepProjectId: string | null = null, clearStory = false): void {
+    const location = new URL(window.location.href);
+    const before = location.href;
+    if (clearStory) location.searchParams.delete('story');
+    if (location.hash === '#settings-tool-permissions' && (!keepProjectId || location.searchParams.get('settings-project') !== keepProjectId)) {
+      location.hash = '';
+      location.searchParams.delete('settings-project');
+    }
+    if (location.href !== before) window.history.replaceState(window.history.state, '', location);
+  }
+
   closeSettings(): void {
+    const projectId = this.settingsProjectId();
     this.settingsOpen.set(false);
+    this.clearSettingsLink();
     this.mobileNav.set(false);
     this.sidebarCollapsed.set(this.wasSidebarCollapsed);
     afterNextRender(() => {
-      this.positionSettingsExit();
+      if (!projectId) this.positionSettingsExit();
       for (const { element, top, left } of this.projectScrollElements) element.scrollTo({ top, left, behavior: 'instant' });
       this.projectScrollElements = [];
       document.querySelector('.workspace-content')?.scrollTo({ top: this.projectScroll.content, behavior: 'instant' });
       window.scrollTo({ left: this.projectScroll.x, top: this.projectScroll.y, behavior: 'instant' });
       const mobileTrigger = document.querySelector<HTMLElement>('.topbar .mobile-only');
-      const target = mobileTrigger?.getClientRects().length ? mobileTrigger : document.getElementById('account-trigger');
+      const projectTrigger = projectId === this.store.projectId() ? document.getElementById('project-settings-trigger') : null;
+      const target = projectTrigger ?? (mobileTrigger?.getClientRects().length ? mobileTrigger : document.getElementById('account-trigger'));
       target?.focus({ preventScroll: true });
     }, { injector: this.injector });
   }
@@ -511,11 +524,8 @@ export class App {
     return Boolean(selected && !this.store.loading() && !this.store.items().some(card => card.id === selected.id));
   });
   readonly projectForm = signal<"create" | "rename" | "delete" | null>(null);
-  readonly connectionProject = signal<Project | null>(null);
-  readonly liveConnectionProject = computed(() => {
-    const selected = this.connectionProject();
-    return selected ? this.store.projects().find(project => project.id === selected.id) ?? null : null;
-  });
+  private readonly projectFormId = signal<string | null>(null);
+  readonly projectFormTarget = computed(() => this.store.projects().find(project => project.id === this.projectFormId()) ?? null);
   readonly error = signal("");
   readonly panelError = signal("");
   readonly toast = signal("");
@@ -613,10 +623,19 @@ export class App {
       this.savePanelState(userId);
     });
     effect(() => {
+      if (this.settingsOpen() && this.settingsProjectId() && !this.settingsProject() && !this.store.busy() && !this.store.loading()) {
+        untracked(() => this.closeSettings());
+      }
+    });
+    effect(() => {
       const project = this.store.project();
       const preview = this.previewContext();
       const prefix = preview ? `[Preview #${preview.cardNumber}] ` : '';
-      this.title.setTitle(`${prefix}DevPilot${this.settingsOpen() ? ' - Settings' : project ? ` - ${project.name}` : ''}`);
+      const settingsProject = this.settingsProject();
+      const title = this.settingsOpen()
+        ? settingsProject ? `${settingsProject.name} - ${this.settingsTitle()}` : this.settingsTitle()
+        : project?.name;
+      this.title.setTitle(`${prefix}DevPilot${title ? ` - ${title}` : ''}`);
     });
     effect(onCleanup => {
       const userId = this.accountId(), projectId = this.store.projectId();
@@ -708,10 +727,10 @@ export class App {
       this.view.set('board');
       this.archived.set(false);
       this.settingsOpen.set(false);
+      this.settingsProjectId.set(null);
       this.clearReferenceNavigation();
       this.panel.set(null);
       this.projectForm.set(null);
-      this.connectionProject.set(null);
       this.search.set("");
       this.error.set("");
       if (id) {
@@ -775,10 +794,10 @@ export class App {
   private savePanelState(userId: string): void {
     writePanelState(userId, {
       version: 1, projectId: this.store.projectId(),
-      settingsProjectId: this.settingsProject()?.id ?? null,
+      settingsProjectId: this.settingsOpen() ? this.settingsProjectId() : null,
       storyId: this.openPanelRemoved() ? null : this.panel()?.item?.id ?? null,
       settingsSection: this.settingsOpen() ? this.settingsSection() : null,
-      connectionProjectId: this.liveConnectionProject()?.id ?? null,
+      connectionProjectId: null,
       activityOpen: this.activityOpen(), shortcutsOpen: this.shortcutsOpen(),
       view: this.view(), archived: this.archived(),
       historyView: this.historyView(),
@@ -792,8 +811,9 @@ export class App {
       this.historyBranchesOpen.set(false);
     }
     if (!fromReference) this.clearReferenceNavigation();
+    if (this.settingsOpen()) this.clearSettingsLink();
     this.settingsOpen.set(false);
-    this.connectionProject.set(null);
+    this.settingsProjectId.set(null);
     this.mobileNav.set(false);
     if (!fromReference) this.panel.set(null);
     this.archived.set(false);
@@ -804,7 +824,7 @@ export class App {
     if (userId && this.panelsReadyFor() === userId) {
       writePanelState(userId, {
         version: 1, projectId: id, storyId: null,
-        settingsSection: this.settingsOpen() ? this.settingsSection() : null,
+        settingsSection: null,
         connectionProjectId: null, activityOpen: this.activityOpen(), shortcutsOpen: this.shortcutsOpen(),
         view: this.view(), archived: false,
         historyView: id === this.store.projectId() ? this.historyView() : undefined,
@@ -833,7 +853,11 @@ export class App {
           if (!current() || this.store.error()) return;
         }
         const projectId = location.searchParams.get('settings-project');
-        if (projectId) await this.openToolPermissionsSettings(projectId, current);
+        if (projectId && this.store.projects().some(project => project.id === projectId)) {
+          await this.openToolPermissionsSettings(projectId, current);
+        } else {
+          this.clearSettingsLink();
+        }
         return;
       }
       if (location.searchParams.has('story')) {
@@ -852,9 +876,14 @@ export class App {
       this.historyBranchesOpen.set(saved.historyBranchesOpen === true);
       if (saved.historyView && saved.projectId) this.selectStoryView(saved.historyView);
       if (story) this.openItem(story);
-      if (saved.settingsSection) this.openSettings(saved.settingsSection, saved.settingsProjectId ?? saved.projectId);
-      const connection = this.store.projects().find(project => project.id === saved.connectionProjectId);
-      if (connection) this.connectionProject.set(connection);
+      if (saved.settingsSection && isProjectSettingsSection(saved.settingsSection)) {
+        const projectId = saved.settingsProjectId ?? saved.projectId;
+        if (projectId) this.openProjectSettings(projectId, saved.settingsSection);
+      } else if (saved.settingsSection) {
+        this.openSettings(saved.settingsSection);
+      } else if (saved.connectionProjectId) {
+        this.openProjectSettings(saved.connectionProjectId, 'ai');
+      }
       this.activityOpen.set(saved.activityOpen);
       this.shortcutsOpen.set(saved.shortcutsOpen);
     } finally {
@@ -904,6 +933,7 @@ export class App {
       this.itemPanel()?.requestClose();
       if (this.panel()) return;
     }
+    if (this.settingsOpen()) this.clearSettingsLink();
     this.settingsOpen.set(false);
     this.clearReferenceNavigation();
     this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -954,6 +984,7 @@ export class App {
     this.referenceTransition.clear();
   }
   private showReference(item: Item, position: ItemPanelPosition | null, entering: boolean, content: ItemPanelContent | null = null): void {
+    if (this.settingsOpen()) this.clearSettingsLink();
     this.settingsOpen.set(false);
     this.activityOpen.set(false);
     this.panelError.set('');
@@ -1055,10 +1086,12 @@ export class App {
       }).catch(error => { if (this.accountId() === userId) this.error.set(`Story viewing history could not be saved: ${message(error)}`); });
     }
   }
-  showProjectForm(mode: "create" | "rename" | "delete"): void {
+  showProjectForm(mode: "create" | "rename" | "delete", projectId: string | null = null): void {
+    const project = this.store.projects().find(entry => entry.id === projectId);
+    if (mode !== "create" && !project) return;
     this.error.set("");
-    this.projectName =
-      mode === "rename" ? (this.store.project()?.name ?? "") : "";
+    this.projectFormId.set(project?.id ?? null);
+    this.projectName = mode === "rename" ? project?.name ?? "" : "";
     this.deleteName = "";
     this.projectForm.set(mode);
   }
@@ -1066,16 +1099,14 @@ export class App {
     this.error.set("");
     try {
       const mode = this.projectForm();
-      const id = this.store.projectId();
+      const project = this.projectFormTarget();
       if (mode === "create") await this.store.createProject(this.projectName);
-      else if (mode === "rename" && id)
-        await this.store.renameProject(id, this.projectName);
-      else if (
-        mode === "delete" &&
-        id &&
-        this.deleteName === this.store.project()?.name
-      )
-        await this.store.deleteProject(id);
+      else if (mode === "rename" && project)
+        await this.store.renameProject(project.id, this.projectName);
+      else if (mode === "delete" && project && this.deleteName === project.name) {
+        await this.store.deleteProject(project.id);
+        if (this.settingsOpen() && this.settingsProjectId() === project.id) this.closeSettings();
+      }
       else return;
       this.projectForm.set(null);
       this.notify(mode === "delete" ? "Project deleted" : "Project saved");
