@@ -47,6 +47,14 @@ export function draft(value) {
   };
 }
 
+const itemContextIds = `(select json_group_array(context_item_id order by context_item_id)
+  from context_stories where item_id=i.id) as context_story_ids`;
+const parseItem = row => ({
+  ...row,
+  acceptance_criteria: JSON.parse(row.acceptance_criteria),
+  ...(row.context_story_ids === undefined ? {} : { context_story_ids: JSON.parse(row.context_story_ids) }),
+});
+
 /** Shared persistence operations for browser requests and project-scoped MCP tools. */
 export class Workspace {
   changes = new EventEmitter();
@@ -116,7 +124,7 @@ export class Workspace {
       )
       .get(id, userId);
     if (!value) fail(404, "Item not found.");
-    return { ...value, acceptance_criteria: JSON.parse(value.acceptance_criteria) };
+    return parseItem(value);
   }
   projects(userId) {
     return this.db
@@ -144,29 +152,72 @@ export class Workspace {
     this.db.prepare("delete from projects where id=?").run(id);
     return null;
   }
-  items(userId, projectId) {
+  items(userId, projectId, includeContext = false) {
     this.project(projectId, userId);
     return this.db
       .prepare(
-        "select * from items where project_id=? order by lane_position,created_at,rowid",
+        `select i.*${includeContext ? `, ${itemContextIds}` : ''} from items i
+          where i.project_id=? order by i.lane_position,i.created_at,i.rowid`,
       )
       .all(projectId)
-      .map(value => ({ ...value, acceptance_criteria: JSON.parse(value.acceptance_criteria) }));
+      .map(parseItem);
+  }
+  withContextStoryIds(item) {
+    const context_story_ids = this.db.prepare('select context_item_id from context_stories where item_id=? order by context_item_id')
+      .all(item.id).map(row => row.context_item_id);
+    return { ...item, context_story_ids };
+  }
+  setContextStory(userId, itemId, contextItemId, linked) {
+    return this.asActor('user', () => {
+      const item = this.item(itemId, userId);
+      this.writeContextStory(userId, item, contextItemId, linked);
+      return this.withContextStoryIds(item);
+    }, userId);
+  }
+  writeContextStory(userId, item, contextItemId, linked) {
+    const context = this.item(contextItemId, userId);
+    if (item.id === context.id) fail(400, 'A story cannot link to itself.');
+    if (item.project_id !== context.project_id) fail(404, 'Context story not found in this project.');
+    if (linked) {
+      this.db.prepare(`insert into context_stories(project_id,item_id,context_item_id) values(?,?,?)
+        on conflict(item_id,context_item_id) do nothing`).run(item.project_id, item.id, contextItemId);
+    } else {
+      this.db.prepare('delete from context_stories where item_id=? and context_item_id=?').run(item.id, contextItemId);
+    }
+  }
+  contextStories(userId, itemId) {
+    this.item(itemId, userId);
+    return this.db.prepare(`select i.card_number,i.title,i.status,i.description,i.acceptance_criteria
+      from context_stories c join items i on i.id=c.context_item_id
+      where c.item_id=? order by i.card_number`).all(itemId)
+      .map(row => ({ ...row, acceptance_criteria: JSON.parse(row.acceptance_criteria) }));
   }
   saveItem(userId, projectId, value, id) {
-    return this.asActor("user", () => this.writeItem(userId, projectId, value, id), userId);
+    return this.asActor("user", () => {
+      const item = this.writeItem(userId, projectId, value, id);
+      if (!id && Object.hasOwn(value, 'context_story_ids')) {
+        const ids = value.context_story_ids;
+        if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !id.trim()))
+          fail(400, 'Context story IDs must be a list of story IDs.');
+        for (const contextItemId of new Set(ids))
+          this.writeContextStory(userId, item, contextItemId, true);
+      }
+      return item;
+    }, userId);
   }
   writeItem(userId, projectId, value, id) {
     this.project(projectId, userId);
-    if (id && this.item(id, userId).project_id !== projectId)
+    const existing = id ? this.item(id, userId) : null;
+    if (existing && existing.project_id !== projectId)
       fail(404, "Item not found in project.");
-    const v = draft(id ? { ...this.item(id, userId), ...value } : value);
-    // Full-card updates also save unrelated fields. Keep legacy titles intact
-    // unless the submitted title actually changes (or this is a new card).
-    if (!id || v.title !== this.item(id, userId).title)
-      v.title = text(v.title.replace(/^./u, first => first.toUpperCase()), 200);
-    const previous = id ? this.item(id, userId).acceptance_criteria : [];
     const actor = this.activityTransaction ? this.db.prepare('select actor from activity_context where id=1').get()?.actor : 'user';
+    const fields = existing ? { ...existing, ...value } : value;
+    const v = draft(fields);
+    // Preserve stored legacy titles verbatim on unrelated edits.
+    v.title = existing && (fields.title === existing.title || v.title === existing.title)
+      ? existing.title
+      : text(v.title.replace(/^./u, first => first.toUpperCase()), 200);
+    const previous = existing?.acceptance_criteria ?? [];
     v.acceptance_criteria = v.acceptance_criteria.map((entry, index) => {
       const old = previous.find(candidate => candidate.text === entry.text)
         ?? (previous[index] && !v.acceptance_criteria.some(candidate => candidate.text === previous[index].text) ? previous[index] : undefined);
@@ -177,6 +228,9 @@ export class Workspace {
     });
     const now = new Date().toISOString();
     const itemId = id ?? randomUUID();
+    if (Object.hasOwn(value, 'milestone_id') && value.milestone_id != null &&
+      (typeof value.milestone_id !== 'string' || !this.db.prepare('select id from milestones where id=? and project_id=?').get(value.milestone_id, projectId)))
+      fail(404, 'Milestone not found in this project.');
     if (id)
       this.db
         .prepare(
@@ -206,6 +260,8 @@ export class Workspace {
       for (const match of content.matchAll(/!\[[^\]\r\n]*\]\(\/api\/note-images\/([a-f0-9-]{36})\)/g))
         this.db.prepare('update card_images set item_id=? where id=? and project_id=? and item_id is null').run(itemId, match[1], projectId);
     }
+    if (Object.hasOwn(value, 'milestone_id'))
+      this.db.prepare('update items set milestone_id=? where id=?').run(value.milestone_id ?? null, itemId);
     const item = this.item(itemId, userId);
     return item;
   }

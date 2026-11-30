@@ -1,0 +1,309 @@
+@if (problem()) {
+  <div class="error-banner">
+    <dp-error-notice [error]="problem()" />
+    <button type="button" class="secondary" (click)="problem.set(''); refresh()">Retry</button>
+  </div>
+}
+@if (loading()) {
+  <p class="muted" role="status">Loading project planning…</p>
+} @else if (view() === 'milestones') {
+  @if (milestone(); as current) {
+    <section class="planning-section" aria-labelledby="milestone-heading">
+      <button type="button" class="text-button" (click)="milestoneId.set(null); linking.set(false)">All milestones</button>
+      <div class="planning-heading">
+        <div>
+          <h2 id="milestone-heading">{{ current.name }}</h2>
+          <p class="planning-copy">{{ current.goal }}</p>
+          <p class="muted">{{ current.completed_at ? 'Completed' : 'Active' }} ·
+            {{ confirmedProgress(current.id) }}</p>
+        </div>
+        <div class="planning-actions">
+          <button type="button" class="secondary" (click)="editMilestone(current)">Edit milestone</button>
+          @if (!current.completed_at) {
+            <button type="button" class="secondary" (click)="completeMilestone(current.id)" [disabled]="busy()">Complete milestone</button>
+          }
+        </div>
+      </div>
+      <div class="planning-actions">
+        <button type="button" class="primary" (click)="addIdea.emit(current.id)"><dp-icon name="plus" /> Add idea</button>
+        <button type="button" class="secondary" (click)="linking.set(!linking())" [attr.aria-expanded]="linking()">Link existing story</button>
+      </div>
+      @if (linking()) {
+        @if (linkable().length) {
+          <form class="planning-actions" (submit)="linkStory($event, current.id)">
+            <label>Story
+              <select name="story" [(ngModel)]="storyToLink" required>
+                <option value="">Choose a story</option>
+                @for (story of linkable(); track story.id) {
+                  <option [value]="story.id">#{{ story.card_number }} {{ story.title }}</option>
+                }
+              </select>
+            </label>
+            <button type="submit" class="primary" [disabled]="!storyToLink || busy()">Link story</button>
+          </form>
+        } @else {
+          <p class="muted">There are no unlinked stories in this project.</p>
+        }
+      }
+      <section class="planning-group">
+        <h3>Confirmed stories</h3>
+        <ul class="planning-list">
+          @for (story of confirmed(); track story.id) {
+            <li>
+              <button type="button" class="text-button story-link" (click)="openStory.emit(story.id)">{{ story.title }}</button>
+              <span class="muted">{{ label(story) }}</span>
+              @if (story.release_id; as id) {
+                <button type="button" class="text-button" (click)="openRelease(id)">{{ releaseName(id) }}</button>
+              } @else if (story.status === 'done') {
+                <span class="muted">Awaiting release</span>
+              }
+            </li>
+          } @empty {
+            <li class="muted">Stories are counted when they reach To Do.</li>
+          }
+        </ul>
+      </section>
+      <section class="planning-group">
+        <h3>Ideas and Brainstorm</h3>
+        <ul class="planning-list">
+          @for (story of rough(); track story.id) {
+            <li>
+              <button type="button" class="text-button story-link" (click)="openStory.emit(story.id)">{{ story.title }}</button>
+              <span class="muted">{{ label(story) }}</span>
+            </li>
+          } @empty {
+            <li class="muted">No linked ideas or brainstorms.</li>
+          }
+        </ul>
+      </section>
+      <section class="planning-group">
+        <h3>Releases</h3>
+        <ul class="planning-list">
+          @for (entry of milestoneReleases(); track entry.release.id) {
+            <li>
+              <button type="button" class="text-button story-link" (click)="openRelease(entry.release.id)">Release {{ entry.release.number }}</button>
+              <time [attr.datetime]="entry.release.published_at">{{ entry.release.published_at | date:'mediumDate' }}</time>
+              <span class="muted">{{ entry.count }} from this milestone · {{ entry.release.stories.length }} shipped across the project</span>
+            </li>
+          } @empty {
+            <li class="muted">No releases include stories from this milestone yet.</li>
+          }
+        </ul>
+      </section>
+    </section>
+  } @else {
+    <section class="planning-section" aria-labelledby="milestones-heading">
+      <div class="planning-heading">
+        <h2 id="milestones-heading">Milestones</h2>
+        <button type="button" class="primary" (click)="editMilestone()"><dp-icon name="plus" /> New milestone</button>
+      </div>
+      <ng-container *ngTemplateOutlet="milestoneGroup; context: { heading: 'Active', rows: activeMilestones() }" />
+      <ng-container *ngTemplateOutlet="milestoneGroup; context: { heading: 'Completed', rows: completedMilestones() }" />
+    </section>
+  }
+} @else if (view() === 'done') {
+  <section class="planning-section" aria-labelledby="done-heading">
+    <div class="planning-heading">
+      <h2 id="done-heading">Done Stories</h2>
+      <ng-container *ngTemplateOutlet="prepareAction" />
+    </div>
+    <div class="planning-actions">
+      <label>Release status
+        <select [ngModel]="filter()" (ngModelChange)="filter.set($event)">
+          <option value="all">All</option>
+          <option value="awaiting">Awaiting release</option>
+          <option value="published">Published</option>
+        </select>
+      </label>
+    </div>
+    <ul class="planning-list">
+      @for (story of doneStories(); track story.id) {
+        <li>
+          <div class="story-link">
+            <button type="button" class="text-button" (click)="openStory.emit(story.id)">{{ story.title }}</button>
+            @if (story.milestone; as milestone) { <div class="muted">{{ milestone.name }}</div> }
+          </div>
+          <time [attr.datetime]="story.accepted_at">Accepted {{ story.accepted_at | date:'mediumDate' }}</time>
+          @if (story.release_id; as id) {
+            <button type="button" class="text-button" (click)="openRelease(id)">{{ releaseName(id) }}</button>
+          } @else {
+            <span class="muted">Awaiting release</span>
+          }
+        </li>
+      } @empty {
+        <li class="muted">No Done stories match this filter.</li>
+      }
+    </ul>
+  </section>
+} @else {
+  <section class="planning-section" aria-labelledby="releases-heading">
+    @if (release(); as record) {
+      <button type="button" class="text-button" (click)="releaseId.set(null); commit.set(null)">All releases</button>
+      <div class="planning-heading">
+        <div>
+          <h2 id="releases-heading">Release {{ record.number }}</h2>
+          <p class="muted">{{ record.published_at | date:'medium' }} · {{ record.stories.length }}
+            {{ record.stories.length === 1 ? 'story' : 'stories' }} · {{ record.branch }}</p>
+        </div>
+        @if (canPublish()) {
+          <a class="text-button" [href]="commitLink(record)" (click)="showCommit($event, record.id)">
+            View commit <code>{{ record.commit.slice(0, 12) }}</code>
+          </a>
+        }
+      </div>
+      @if (commit(); as details) {
+        <div class="planning-group" aria-live="polite">
+          <h3>{{ details.subject }}</h3>
+          <pre>{{ details.summary }}</pre>
+        </div>
+      }
+      <section class="planning-group">
+        <h3>Release notes</h3>
+        <p class="planning-copy">{{ record.notes || 'No release notes.' }}</p>
+      </section>
+      <section class="planning-group">
+        <h3>Included stories</h3>
+        <ul class="planning-list">
+          @for (story of record.stories; track story.id) {
+            <li>
+              @if (hasStory(story.id)) {
+                <button type="button" class="text-button story-link" (click)="openStory.emit(story.id)">{{ story.title }}</button>
+              } @else {
+                <span class="story-link">{{ story.title }}</span>
+              }
+              <span class="muted">{{ story.milestone?.name ?? 'No milestone' }}</span>
+            </li>
+          }
+        </ul>
+      </section>
+    } @else {
+      <div class="planning-heading">
+        <h2 id="releases-heading">Releases</h2>
+        <ng-container *ngTemplateOutlet="prepareAction" />
+      </div>
+      <ul class="planning-list">
+        @for (record of state().releases; track record.id) {
+          <li>
+            <button type="button" class="text-button story-link" (click)="openRelease(record.id)">Release {{ record.number }}</button>
+            <time [attr.datetime]="record.published_at">{{ record.published_at | date:'mediumDate' }}</time>
+            <span class="muted">{{ record.stories.length }} {{ record.stories.length === 1 ? 'story' : 'stories' }} · {{ record.branch }}</span>
+          </li>
+        } @empty {
+          <li class="muted">No releases have been published.</li>
+        }
+      </ul>
+    }
+  </section>
+}
+
+<ng-template #milestoneGroup let-heading="heading" let-rows="rows">
+  <section class="planning-group">
+    <h3>{{ heading }}</h3>
+    <ul class="planning-list">
+      @for (row of rows; track row.milestone.id) {
+        <li>
+          <button type="button" class="text-button story-link" (click)="milestoneId.set(row.milestone.id)">{{ row.milestone.name }}</button>
+          <span class="muted">{{ row.accepted }} of {{ row.total }} confirmed accepted · {{ row.published }} published</span>
+          @if (row.next; as next) {
+            <span><button type="button" class="text-button" (click)="openStory.emit(next.id)">{{ next.title }}</button> · {{ label(next) }}</span>
+          } @else {
+            <span class="muted">No open story</span>
+          }
+        </li>
+      } @empty {
+        <li class="muted">No {{ heading.toLowerCase() }} milestones.</li>
+      }
+    </ul>
+  </section>
+</ng-template>
+
+<ng-template #prepareAction>
+  @if (canPublish()) {
+    @if (preview()) {
+      <button type="button" class="primary" (click)="previewOpen.set(true)">Resume release preview</button>
+    } @else {
+      <button type="button" class="primary" (click)="prepare()">Prepare release</button>
+    }
+  }
+</ng-template>
+
+@if (editing(); as mode) {
+  <div class="modal-backdrop">
+    <section class="project-modal" role="dialog" aria-modal="true" aria-labelledby="milestone-editor-heading"
+      cdkTrapFocus [cdkTrapFocusAutoCapture]="true"
+      (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); !busy() && editing.set(null)">
+      <h2 id="milestone-editor-heading">{{ mode === 'new' ? 'New milestone' : 'Edit milestone' }}</h2>
+      <form class="planning-group" (ngSubmit)="saveMilestone()">
+        <label>Name<input name="name" [(ngModel)]="name" required maxlength="200" cdkFocusInitial /></label>
+        <label>Goal<textarea name="goal" [(ngModel)]="goal" required maxlength="20000" rows="4"></textarea></label>
+        @if (problem()) { <dp-error-notice [error]="problem()" /> }
+        <footer [dpConfirmationOptions]="true">
+          <button type="button" class="secondary" [disabled]="busy()" (click)="editing.set(null)">Cancel</button>
+          <button type="submit" class="primary" [disabled]="busy() || !name.trim() || !goal.trim()">Save milestone</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+}
+
+@if (previewOpen()) {
+  <div class="modal-backdrop">
+    <section class="project-modal release-preview" role="dialog" aria-modal="true" aria-labelledby="release-preview-heading"
+      cdkTrapFocus [cdkTrapFocusAutoCapture]="true"
+      (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); cancelPreview()">
+      <h2 id="release-preview-heading" tabindex="-1" cdkFocusInitial>Prepare release</h2>
+      <p>{{ projectName() }} · Target branch <code>main</code></p>
+      @if (previewProblem()) {
+        <dp-error-notice [error]="previewProblem()" />
+      }
+      @if (preview(); as draft) {
+        <p class="muted">{{ draft.stories.length }} included · {{ draft.in_progress }} in progress</p>
+        @if (draft.problem) {
+          <dp-error-notice [error]="draft.problem" />
+        } @else if (draft.conflict; as conflict) {
+          <div class="planning-group">
+            <p role="status">{{ conflict.problem }}</p>
+            <button type="button" class="secondary" (click)="reviewedConflict.set(!reviewedConflict())" [attr.aria-expanded]="reviewedConflict()">Review conflict</button>
+            @if (reviewedConflict()) {
+              @for (file of conflict.files; track file) { <div><code>{{ file }}</code></div> }
+              @if (conflict.review_ref) {
+              <p>Reopen the affected story and merge the prepared changes into its worktree.</p>
+              <p><code>git merge {{ conflict.review_ref }}</code></p>
+              <p>Resolve the conflicts, prepare for testing, and accept the updated story before refreshing the batch.</p>
+              }
+              <button type="button" class="text-button" (click)="reviewStory(conflict.story_id)">Open affected story</button>
+            }
+          </div>
+        } @else if (draft.ready) {
+          <p role="status">Combined merge check passed.</p>
+        } @else if (draft.stories.length) {
+          <p role="status">The combined merge check is waiting for the stories below.</p>
+        } @else {
+          <p role="status">There are no Done stories awaiting release.</p>
+        }
+        <ul class="planning-list">
+          @for (story of draft.stories; track story.id) {
+            <li>
+              <button type="button" class="text-button story-link" (click)="reviewStory(story.id)">{{ story.title }}</button>
+              <span class="muted">{{ story.milestone?.name ?? 'No milestone' }}</span>
+              <span>{{ story.readiness }}{{ draft.conflict?.story_id === story.id ? ' · Needs attention' : '' }}</span>
+            </li>
+          }
+        </ul>
+        <label class="release-notes">Release notes<textarea name="releaseNotes" rows="5" maxlength="20000"
+          [(ngModel)]="notes" [disabled]="busy()"></textarea></label>
+      } @else if (busy()) {
+        <p role="status">Checking the release batch…</p>
+      }
+      <footer [dpConfirmationOptions]="true">
+        <button type="button" class="secondary" [disabled]="busy()" (click)="cancelPreview()">Cancel</button>
+        <button type="button" class="secondary" [disabled]="busy()" (click)="prepare(true)">Refresh batch</button>
+        <button type="button" class="primary" [disabled]="busy() || !preview()?.ready || !!previewProblem()" (click)="publish()">
+          @if (preview(); as draft) {
+            Publish {{ draft.stories.length }} {{ draft.stories.length === 1 ? 'story' : 'stories' }} to {{ draft.branch }}
+          } @else { Publish to main }
+        </button>
+      </footer>
+    </section>
+  </div>
+}

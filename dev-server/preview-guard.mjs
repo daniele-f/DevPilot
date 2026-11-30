@@ -2,12 +2,15 @@ import { createServer, request as httpRequest } from 'node:http';
 
 export function previewWorkspaceMutation(method, path) {
   return !['GET', 'HEAD'].includes(method)
-    && /^\/api\/(?:items|projects)\/[^/]+\/codex(?:\/|$)/.test(path);
+    && /^\/api\/(?:items|projects)\/[^/]+\/(?:codex(?:\/|$)|fork$|planning\/(?:preview|publish)(?:\/|$))/.test(path);
 }
 
 export function previewIntegrationRequest(path) {
   return path === '/mcp' || path.startsWith('/.well-known/')
+    || path.startsWith('/api/codex/stats/')
     || ['/authorize', '/token', '/register', '/revoke', '/oauth/consent'].includes(path)
+    || /^\/api\/projects\/[^/]+\/codex\/models$/.test(path)
+    || /^\/api\/projects\/[^/]+\/planning\/commits\//.test(path)
     || /^\/api\/(?:connections(?:\/|$)|projects\/[^/]+\/connections(?:\/|$))/.test(path);
 }
 

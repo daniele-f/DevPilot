@@ -6,24 +6,25 @@
       <h2 id="activity-title">Stories needing attention: <span class="heading-count">{{count()}}</span></h2>
     </header>
     <div class="activity-scroll" (scroll)="hideDetails()">
+      <dp-brand-loading-status label="Accepting the tested story" [phase]="mergePhase()" />
       @if (error()) { <dp-error-notice context="Couldn’t load story activity." [error]="error()" /> }
       @for (group of visibleGroups(); track group.key) {
         <section class="activity-group" [attr.data-kind]="group.key" [attr.aria-label]="group.title">
           <h3><span class="group-dot"></span>{{group.title}}<span class="group-count">{{group.entries.length}}</span></h3>
           @for (run of group.entries; track run.item.id) {
             <article #entry class="activity-entry" tabindex="0" [class.detail-active]="selected()?.id === run.item.id && selected()?.group === group.key"
-              [attr.aria-label]="'#' + run.item.card_number + ': ' + run.item.title"
+              [attr.aria-label]="'#' + run.item.card_number + ': ' + (run.item.title | markdownLabel)"
               [attr.aria-controls]="selected()?.id === run.item.id ? 'activity-detail' : null"
               (mouseenter)="showDetails(run, group.key, entry)" (mouseleave)="hideDetailsLater()"
               (focusin)="showDetails(run, group.key, entry)" (focusout)="onFocusOut($event)">
-              <div class="story-meta"><span class="story-project"><dp-icon name="folder" />{{projectName(run)}}</span><span class="story-number">#{{run.item.card_number}}</span></div>
+              <div class="story-meta"><span class="story-project"><dp-icon name="folder" /><dp-card-text [text]="projectName(run)" [links]="false" /></span><span class="story-number">#{{run.item.card_number}}</span></div>
               <h4><dp-card-text [text]="run.item.title" /></h4>
               <div class="story-status"><span class="activity-state"><dp-icon [name]="icon(group.key)" />{{label(run, group.key)}}</span><span>{{status(run)}}</span></div>
               <div class="activity-actions">
-                <button type="button" class="story-open" (click)="openStory.emit(run)" [disabled]="busy()">Open story <dp-icon name="arrow" /></button>
+<button type="button" class="story-open" (click)="openStory.emit(run)" [disabled]="busy()" title="Unavailable while the activity is updating">Open story <dp-icon name="arrow" /></button>
                 <div class="story-extra-actions">
                   @if (group.key === 'preview' && run.preview?.url) { <a class="preview-action" [href]="run.preview?.url" target="_blank" rel="noopener noreferrer" aria-label="Open preview">Open preview <dp-icon name="expand" /></a> }
-                  @if (group.key === 'review') { <button type="button" class="approve-action" (click)="approve.emit(run)" [disabled]="!!approving() || !canApprove()(run)" [title]="reviewHint(run)"><dp-icon name="check" />{{approving() === run.item.id ? 'Approving…' : 'Approve'}}</button> }
+                  @if (group.key === 'review') { <button type="button" class="approve-action" (click)="approve.emit(run)" [disabled]="!!approving() || !canApprove()(run)" [title]="reviewHint(run)"><dp-icon name="check" />{{approving() === run.item.id ? 'Accepting…' : 'Mark Done'}}</button> }
                   <button type="button" class="detail-action" [attr.aria-label]="'Show details for #' + run.item.card_number" (click)="showDetails(run, group.key, entry)"><dp-icon name="note" /><span class="sr-only">Details</span></button>
                 </div>
               </div>
@@ -40,29 +41,30 @@
   @if (selectedEntry(); as entry) {
     <aside id="activity-detail" class="activity-detail" role="region" aria-label="Story details" [style.--detail-top]="selected()?.top + 'px'"
       (mouseenter)="keepDetails()" (mouseleave)="hideDetailsLater()" (focusin)="keepDetails()" (focusout)="onFocusOut($event)">
-      <header><span class="eyebrow">{{projectName(entry)}} · #{{entry.item.card_number}}</span><button type="button" class="icon-button" aria-label="Close story details" (click)="hideDetails()"><dp-icon name="close" /></button></header>
+      <header><span class="eyebrow"><dp-card-text [text]="projectName(entry)" [links]="false" /> · #{{entry.item.card_number}}</span><button type="button" class="icon-button" aria-label="Close story details" (click)="hideDetails()"><dp-icon name="close" /></button></header>
       <h3><dp-card-text [text]="entry.item.title" /></h3><span class="detail-status">{{status(entry)}}</span>
+      <dp-brand-loading-status label="Loading story details" [context]="entry.item.id"
+        [phase]="detailError() ? 'idle' : detail() ? 'success' : loading() ? 'pending' : 'idle'" />
       <div class="detail-content" [attr.aria-busy]="loading()">
-        @if (loading() && !detail()) { <p class="detail-muted" role="status">Loading current story details…</p> }
         @if (detailError()) { <dp-error-notice context="Couldn’t load story activity." [error]="detailError()" /> }
         @if (detail(); as run) {
           @for (request of run.pending; track request.id) {
             <section class="detail-request">
               <h4>{{request.kind === 'approval' ? 'Codex needs your approval' : 'Codex needs your input'}}</h4>
-              @if (request.params.reason) { <p><dp-card-text [text]="request.params.reason" /></p> }
+              @if (request.params.reason; as reason) { <dp-note-content [body]="reason" /> }
               @if (request.params.command) { <pre><code>{{request.params.command}}</code></pre> }
               @if (request.params.cwd) { <p class="detail-muted">Folder: {{request.params.cwd}}</p> }
               @if (request.params.grantRoot) { <p>Write access: {{request.params.grantRoot}}</p> }
               @if (request.params.networkApprovalContext; as network) { <p>Network access: {{network.protocol}}://{{network.host}}</p> }
-              @for (question of request.params.questions || []; track question.id) { <p><dp-card-text [text]="question.question" /></p> }
+              @for (question of request.params.questions || []; track question.id) { <dp-note-content [body]="question.question" /> }
             </section>
           }
-          @if (run.summary) { <section><h4>{{run.status === 'needs_input' ? 'Your action is needed' : 'Latest from Codex'}}</h4><p class="detail-message"><dp-card-text [text]="run.summary" /></p></section> }
-          @if (run.attention?.external_action) { <section><h4>Next step</h4><p>{{run.attention?.external_action}}</p></section> }
+          @if (run.summary; as summary) { <section><h4>{{run.status === 'needs_input' && !run.brainstorm_finished ? 'Your action is needed' : 'Latest from Codex'}}</h4><dp-note-content class="detail-message" [body]="summary" /></section> }
+          @if (run.attention?.external_action; as action) { <section><h4>Next step</h4><dp-note-content [body]="action" /></section> }
           @if (!run.pending.length && !run.summary) { <p class="detail-muted">No additional Codex message yet.</p> }
-        } @else if (!loading()) { <p class="detail-message"><dp-card-text [text]="entry.item.description || 'Open this story to see its discussion and next steps.'" /></p> }
+        } @else if (!loading()) { <dp-note-content class="detail-message" [body]="entry.item.description || 'Open this story to see its discussion and next steps.'" /> }
       </div>
-      <footer><button type="button" class="story-open" [disabled]="busy()" (click)="openStory.emit(entry)">Open story <dp-icon name="arrow" /></button><span class="detail-muted">Full context and actions</span></footer>
+<footer><button type="button" class="story-open" [disabled]="busy()" (click)="openStory.emit(entry)" title="Unavailable while the activity is updating">Open story <dp-icon name="arrow" /></button><span class="detail-muted">Full context and actions</span></footer>
     </aside>
   }
 </div>

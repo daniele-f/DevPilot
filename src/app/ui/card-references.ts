@@ -1,9 +1,33 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, ElementRef, Injectable, computed, inject, input, signal, untracked } from '@angular/core';
+import { Component, ElementRef, Injectable, Pipe, PipeTransform, computed, inject, input, signal, untracked } from '@angular/core';
 import { Subject } from 'rxjs';
 import { Item } from '../core/models';
 import { referenceHref, referenceParts } from './card-reference-text';
 import { FieldReferenceHit, fieldReferenceAtPoint } from './field-reference-probe';
+import { renderInlineMarkdown, renderNoteMarkdown } from './note-markdown';
+
+function markdownPreview(document: Document, text: string, compact = false): HTMLTemplateElement {
+  const template = document.createElement('template');
+  template.innerHTML = compact ? renderNoteMarkdown(text) : renderInlineMarkdown(text);
+  for (const image of Array.from(template.content.querySelectorAll('img'))) {
+    image.replaceWith(document.createTextNode(image.getAttribute('alt') || 'Image'));
+  }
+  for (const caption of Array.from(template.content.querySelectorAll('.note-image-caption'))) caption.remove();
+  return template;
+}
+
+function unwrapLinks(fragment: DocumentFragment): void {
+  for (const anchor of Array.from(fragment.querySelectorAll('a'))) anchor.replaceWith(...Array.from(anchor.childNodes));
+}
+
+@Pipe({ name: 'markdownLabel' })
+export class MarkdownLabel implements PipeTransform {
+  private readonly document = inject(DOCUMENT);
+
+  transform(text: string | null | undefined): string {
+    return text ? markdownPreview(this.document, text).content.textContent ?? '' : '';
+  }
+}
 
 @Injectable({ providedIn: 'root' })
 export class CardReferences {
@@ -190,7 +214,7 @@ export class CardReferences {
     const nodes: Text[] = [];
     while (walker.nextNode()) nodes.push(walker.currentNode as Text);
     for (const node of nodes) {
-      if (node.parentElement?.closest('a, code, pre, script, style')) continue;
+      if (node.parentElement?.closest('a, code, pre, script, style, .note-reply-quote')) continue;
       const parts = referenceParts(node.data, this.numbers());
       if (!parts.some(part => part.number)) continue;
       const fragment = this.document.createDocumentFragment();
@@ -205,7 +229,9 @@ export class CardReferences {
         if (title) {
           const hint = this.document.createElement('span');
           hint.className = 'card-reference-title';
-          hint.textContent = title;
+          const preview = markdownPreview(this.document, title).content;
+          unwrapLinks(preview);
+          hint.append(preview);
           fragment.append(hint);
         }
       }
@@ -217,13 +243,34 @@ export class CardReferences {
 
 @Component({
   selector: 'dp-card-text',
-  template: `@for (part of parts(); track $index) {@if (part.number) {<a class="dp-card-reference" [href]="href(part.number)">{{part.text}}</a>} @else {{{part.text}}}}`,
+  template: `@if (literal()) {@for (part of parts(); track $index) {@if (part.number) {<a class="dp-card-reference" [href]="href(part.number)">{{part.text}}</a>} @else {{{part.text}}}}} @else {<span class="compact-markdown" [class.multiline]="compact()" [innerHTML]="html()"></span>}`,
   styles: ':host { display: contents; }',
 })
 export class CardText {
   readonly text = input.required<string>();
   readonly links = input(true);
+  readonly compact = input(false);
+  readonly literal = input(false);
+  private readonly document = inject(DOCUMENT);
   private readonly references = inject(CardReferences);
+  readonly html = computed(() => {
+    const template = markdownPreview(this.document, this.text(), this.compact());
+    // Compact cards can live inside headings or paragraphs. Keep inline HTML,
+    // preserving block boundaries without nesting block elements in those hosts.
+    for (const block of Array.from(template.content.querySelectorAll('p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, pre, table, thead, tbody, tr, th, td, hr'))) {
+      const span = this.document.createElement('span');
+      if (/^H[1-6]$/.test(block.tagName)) span.className = 'compact-markdown-heading';
+      if (block.tagName === 'LI') span.append(this.document.createTextNode('• '));
+      span.append(...Array.from(block.childNodes));
+      if (block.nextElementSibling) span.append(this.document.createElement('br'));
+      block.replaceWith(span);
+    }
+    if (!this.links()) {
+      unwrapLinks(template.content);
+      return template.innerHTML;
+    }
+    return this.references.linkHtml(template.innerHTML);
+  });
   readonly parts = computed(() => referenceParts(this.text(), this.links() ? this.references.numbers() : new Set()));
   readonly href = referenceHref;
 }

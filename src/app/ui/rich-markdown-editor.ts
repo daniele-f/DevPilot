@@ -1,4 +1,4 @@
-import { afterEveryRender, DestroyRef, Directive, ElementRef, inject, input, NgZone, output } from '@angular/core';
+import { afterEveryRender, DestroyRef, Directive, ElementRef, inject, input, NgZone, output, signal } from '@angular/core';
 import { Editor, Extension } from '@tiptap/core';
 import { Plugin, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -7,14 +7,50 @@ import { referenceHref, referenceParts } from './card-reference-text';
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { MARKDOWN_RICH_MODE } from './markdown-mode';
 import { richMarkdownExtensions } from './rich-markdown';
+import { markdownLinkTooltip } from './markdown-link-tooltip';
 import { editorReferenceAtPoint } from './editor-reference-probe';
+import { pasteMarkdown } from './rich-markdown-paste';
 
 let nextEditorId = 0;
+
+function previewLineBottoms(content: HTMLElement): number[] {
+  const document = content.ownerDocument;
+  const nodes = document.createTreeWalker(content, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const range = document.createRange();
+  const fragments: DOMRect[] = [];
+  for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+    if (node instanceof Text) {
+      range.selectNodeContents(node);
+      fragments.push(...Array.from(range.getClientRects()));
+    } else if (node instanceof HTMLElement && node.matches('br, img, hr')) {
+      fragments.push(node.getBoundingClientRect());
+    }
+  }
+  // Inline formatting splits one visual line across several DOM fragments.
+  // Group vertically overlapping fragments so wraps count and block margins don't.
+  const lines: number[] = [];
+  fragments.sort((left, right) => left.top - right.top);
+  for (const { top, bottom } of fragments) {
+    if (bottom <= top) continue;
+    const previous = lines.length - 1;
+    if (previous >= 0 && top < lines[previous]) {
+      lines[previous] = Math.max(lines[previous], bottom);
+    } else {
+      if (lines.length === 9) break;
+      lines.push(bottom);
+    }
+  }
+  return lines;
+}
 
 /** Adapt the existing Angular textarea instead of creating a second form value. */
 @Directive({ selector: 'textarea[dpRichMarkdown]' })
 export class RichMarkdownEditor {
   readonly contextKey = input<unknown>('', { alias: 'richMarkdownKey' });
+  readonly collapseEnabled = input(false, { alias: 'richMarkdownCollapsible' });
+  readonly collapsible = signal(false);
+  readonly expanded = signal(false);
+  readonly editorId = `formatted-markdown-${++nextEditorId}`;
   readonly imageAttachments = input(false, { alias: 'richMarkdownImageAttachments' });
   readonly imageDrop = output<DragEvent>({ alias: 'richMarkdownImageDrop' });
   private readonly source = inject<ElementRef<HTMLTextAreaElement>>(ElementRef).nativeElement;
@@ -35,8 +71,44 @@ export class RichMarkdownEditor {
   private initialFocus = false;
   private dragResetTimer?: ReturnType<typeof setTimeout>;
   private textDropCaret?: HTMLDivElement;
-  private readonly editorId = `formatted-markdown-${++nextEditorId}`;
   private syncState: unknown[] = [];
+  private descriptionObserver?: ResizeObserver;
+
+  toggleExpanded(): void {
+    this.expanded.update(value => !value);
+    this.resizeDescription();
+  }
+
+  private resizeDescription(): void {
+    const container = this.container;
+    const content = this.editor?.view.dom;
+    if (!container || !content || container.hidden || !content.offsetWidth || !this.collapseEnabled()) return;
+    const lines = previewLineBottoms(content);
+    const canCollapse = lines.length > 8;
+    this.collapsible.set(canCollapse);
+    const collapsed = canCollapse && !this.expanded();
+    container.classList.toggle('description-with-toggle', canCollapse);
+    container.classList.toggle('description-collapsed', collapsed);
+    // Position the cut between the sixth and seventh lines, including any
+    // spacing introduced by paragraphs, lists, or other Markdown blocks.
+    const previewHeight = collapsed
+      ? Math.ceil(lines[5] - content.getBoundingClientRect().top + 3)
+      : content.offsetHeight;
+    container.style.height = canCollapse
+      ? `${previewHeight + 2}px`
+      : '';
+  }
+
+  focusEnd(): void {
+    if (this.disposed || !this.source.isConnected || this.source.disabled) return;
+    this.sync();
+    if (this.richMode() && this.editor) {
+      this.editor.commands.focus('end');
+    } else {
+      this.source.focus();
+      this.source.setSelectionRange(this.source.value.length, this.source.value.length);
+    }
+  }
 
   constructor() {
     // ngModel writes the textarea value as a property, so an attribute observer
@@ -45,7 +117,7 @@ export class RichMarkdownEditor {
     afterEveryRender({ write: () => {
       const state = [this.source.value, this.source.disabled, this.source.placeholder,
         this.source.hasAttribute('cdkFocusInitial'), this.contextKey(), this.richMode(),
-        this.imageAttachments(), this.references.numbers()];
+        this.imageAttachments(), this.collapseEnabled(), this.references.numbers()];
       if (state.every((value, index) => value === this.syncState[index])) return;
       this.syncState = state;
       this.sync();
@@ -66,6 +138,7 @@ export class RichMarkdownEditor {
       document.removeEventListener('drop', this.finishImageDrag, true);
       document.removeEventListener('dragend', this.resetImageDrop, true);
       this.resetImageDrop();
+      this.descriptionObserver?.disconnect();
       this.editor?.destroy();
       this.container?.remove();
       this.status?.remove();
@@ -167,6 +240,11 @@ export class RichMarkdownEditor {
       this.destroyRef.onDestroy(() => this.source.removeEventListener('focus', this.forwardFocus));
     }
     if (this.lastContext !== this.contextKey()) {
+      this.descriptionObserver?.disconnect();
+      this.expanded.set(false);
+      this.container.classList.remove('description-with-toggle', 'description-collapsed');
+      this.container.style.height = '';
+      this.container.scrollTop = 0;
       this.resetImageDrop();
       this.replacing = true;
       this.releaseReferences?.();
@@ -179,7 +257,12 @@ export class RichMarkdownEditor {
     const canAttach = this.imageAttachments() && !this.source.disabled;
     this.source.classList.toggle('image-attachment-target', canAttach && !rich);
     this.container.classList.toggle('image-attachment-target', canAttach && rich);
-    if (rich && (!this.editor || this.lastSource !== this.source.value)) {
+    const measureDescription = rich && this.collapseEnabled();
+    const measurementChanged = this.container.classList.contains('description-scrollport') !== measureDescription;
+    this.container.classList.toggle('description-scrollport', measureDescription);
+    const replace = rich && (!this.editor || this.lastSource !== this.source.value);
+    const previousScroll = this.container.scrollTop;
+    if (replace) {
       // Recreate on external changes (rewrite, draft restore, another story,
       // successful submission), so undo cannot restore a different document.
       this.replaceEditor();
@@ -189,6 +272,22 @@ export class RichMarkdownEditor {
     this.container.hidden = !rich;
     this.status!.hidden = !rich || !this.status!.textContent;
     if (!this.editor) return;
+    if (replace || measurementChanged) {
+      this.descriptionObserver?.disconnect();
+      if (measureDescription) {
+        this.resizeDescription();
+        this.container.scrollTop = previousScroll;
+        if (typeof ResizeObserver !== 'undefined') {
+          this.descriptionObserver ??= new ResizeObserver(() => this.resizeDescription());
+          this.descriptionObserver.observe(this.editor.view.dom);
+        }
+      } else {
+        this.collapsible.set(false);
+        this.expanded.set(false);
+        this.container.classList.remove('description-with-toggle', 'description-collapsed');
+        this.container.style.height = '';
+      }
+    }
     const numbers = this.references.numbers();
     if (numbers !== this.referenceNumbers) {
       this.referenceNumbers = numbers;
@@ -231,6 +330,12 @@ export class RichMarkdownEditor {
             decorations(state) {
               const decorations: Decoration[] = [];
               state.doc.descendants((node, position, parent) => {
+                const link = node.marks.find(mark => mark.type.name === 'link');
+                if (node.isText && link) {
+                  decorations.push(Decoration.inline(position, position + node.nodeSize, {
+                    title: markdownLinkTooltip(String(link.attrs['href'] ?? ''), link.attrs['title']),
+                  }));
+                }
                 if (!node.isText || parent?.type.spec.code || node.marks.some(mark => mark.type.name === 'code' || mark.type.name === 'link')) return;
                 let offset = 0;
                 for (const part of referenceParts(node.text ?? '', adapter.references.numbers())) {
@@ -306,7 +411,7 @@ export class RichMarkdownEditor {
           if (text) {
             if (thisEditor.isActive('codeBlock') || thisEditor.isActive('code')) {
               thisEditor.view.dispatch(thisEditor.state.tr.insertText(text));
-            } else thisEditor.commands.insertContent(text, { contentType: 'markdown' });
+            } else pasteMarkdown(thisEditor, text);
           }
           return true;
         },
@@ -366,6 +471,7 @@ export class RichMarkdownEditor {
           this.source.value = this.lastSource;
           this.source.dispatchEvent(new Event('input', { bubbles: true }));
           this.setEmptyState(editor);
+          this.resizeDescription();
         });
       },
       onBlur: () => {

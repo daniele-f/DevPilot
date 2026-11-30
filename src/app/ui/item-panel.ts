@@ -1,6 +1,9 @@
 import { CardText } from './card-references';
+import { PreviewBadge } from './preview-badge';
 import { ErrorNotice } from './error-notice';
 import { RewriteText } from './rewrite-text';
+import { CodexModelPicker } from './codex-model-picker';
+import { CodexWorkspacePicker } from './codex-workspace-picker';
 import { QuickAccept } from "./quick-accept";
 import { CodexStatusPill } from './codex-status-pill';
 import { ConfirmationDialog } from './confirmation-dialog';
@@ -33,11 +36,15 @@ import {
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe, NgTemplateOutlet } from "@angular/common";
+import { SettingsPreferences } from '../core/settings-preferences';
+import { copyTextToClipboard } from '../core/clipboard';
 import { A11yModule } from "@angular/cdk/a11y";
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TextareaFit } from "./textarea-fit";
 import { CardScrollState } from './card-scroll-state';
-import { NoteContent } from "./note-content";
+import { NoteContent, jumpToNote } from "./note-content";
+import { NoteMenu } from './note-menu';
+import { brainstormStartedLabel, createNoteQuote, noteAnchorId, noteAuthorName, noteQuoteFragment } from './note-markdown';
 import { NoteAttachments, ImagePreview } from './note-attachments';
 import { CardImageField } from './card-image-field';
 import { CardImageUploads } from '../core/card-image-uploads';
@@ -63,20 +70,27 @@ import { message } from "../core/store";
 import { Icon } from "./icon";
 import { storyTimeline, activityAuthor, activityAction, previewActivityUrl } from "../core/activity";
 import { CodexRunPanel } from './codex-run-panel';
+import { CODEX_RUNS } from '../core/codex-runs';
+import { ForkStoryDialog } from './fork-story-dialog';
+import { ContextStories, type ContextStoriesView } from './context-stories';
 export interface ItemPanelPosition {
   scrollTop: number;
   fullscreen: boolean;
   stacked?: boolean;
   follow: 'top' | 'bottom' | null;
+  contextStories?: ContextStoriesView;
 }
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [CardText, CdkScrollable, RewriteText, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
+  imports: [ContextStories, ForkStoryDialog, CardText, PreviewBadge, CdkScrollable, RewriteText, CodexModelPicker, CodexWorkspacePicker, ActivityTooltip, TimelineFilter, ErrorNotice, CodexStatusPill, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel],
   template: `
+    @if (forkOpen() && item(); as source) {
+      <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
+    }
     @if (missingTitle()) {
       <dp-missing-title-dialog [projectId]="item()?.project_id || projectId()" [description]="draft.description" [creating]="!item()"
-        (titleAccepted)="acceptGeneratedTitle($event)" (accepted)="useMissingTitle($event)" (descriptionAccepted)="acceptDescriptionRewrite($event)" (cancelled)="closeMissingTitle()" />
+        (accepted)="useMissingTitle($event)" (cancelled)="closeMissingTitle()" />
     }
     @if (confirmation(); as pending) {
       <dp-confirmation-dialog [message]="pending.message" [busy]="confirmationBusy()"
@@ -97,25 +111,33 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
       [inert]="!!confirmation() || missingTitle() || navigationBusy()"
       [cdkTrapFocus]="!confirmation() && !missingTitle()"
       [cdkTrapFocusAutoCapture]="true"
-      (keydown.escape)="onEscape($event)"
       (keydown)="onScrollKeyDown($event)"
       (wheel)="onScrollWheel($event)"
     >
       <header class="sheet-header">
         <div class="card-header-content"><div class="card-heading">
+        <dp-preview-badge [labelOnly]="true" />
         @if (!item()) { <span class="eyebrow">NEW STORY</span> }
         @if (item()?.card_number; as number) {
           <button type="button" class="card-number-copy" (click)="copyCardNumber()"
             [attr.aria-label]="'Copy #'+number+' and title to clipboard'" title="Copy story ID and title">#{{number}}</button>
           <span class="muted card-copy-status" role="status">{{numberCopied() ? 'Copied' : ''}}</span>
         }
+        @if (item()?.forked_from_number; as number) {
+          <span class="muted">Forked from <dp-card-text [text]="'#' + number" /></span>
+        }
         @if (codexPanel(); as panel) {
-          @if (panel.run(); as run) {
+          @if (panel.run(); as run) { @if (run.id) {
             <dp-codex-status-pill [status]="run.status" />
+          } }
+          @if (panel.rewriteProposal(); as proposal) {
+            <button type="button" class="secondary" (click)="stopAutoScroll(); panel.focusRewriteProposal()">
+              {{proposal.stale ? 'Review outdated changes' : 'Changes need approval'}}
+            </button>
           }
         }</div>
         <div #headerTitle class="card-header-title" [class.card-header-title-visible]="headerTitleVisible()" aria-hidden="true">
-          <div><span>{{draft.title}}</span></div>
+          <div><span><dp-card-text [text]="draft.title" /></span></div>
         </div></div><div class="sheet-header-actions">
         <button
           type="button"
@@ -125,7 +147,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           [attr.aria-pressed]="fullscreen()"
           (click)="toggleFullscreen()"
         >
-          <dp-icon [name]="fullscreen() ? 'minimise' : 'expand'" />
+          <dp-icon [name]="fullscreen() ? 'panel-right' : 'expand'" />
         </button>
         <button
           type="button"
@@ -168,7 +190,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             [disabled]="busy() || saving() || !!codexPanel()?.working()"
             (keydown.enter)="onTitleEnter($event)"
             dpQuickAccept (quickAccept)="item() ? finishTitleEditing() : save()"
-            (keydown.escape)="cancelTitleEditing($event)"
             [attr.cdkFocusInitial]="item() ? '' : null"
           ></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></dp-rewrite-text></div>
           @if (item()) {
@@ -212,18 +233,27 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               </select></label
             >
           </div>
+          @if (!item() && milestoneOptions().length) {
+            <label>Milestone
+              <select name="milestone" [(ngModel)]="draft.milestone_id" [disabled]="busy()">
+                <option [ngValue]="null">No milestone</option>
+                @for (milestone of milestoneOptions(); track milestone.id) {
+                  <option [ngValue]="milestone.id">{{ milestone.name }}</option>
+                }
+              </select>
+            </label>
+          }
+          @if (!item() && milestoneError()) { <dp-error-notice [error]="milestoneError()" /> }
+          @if (!item() && codexClient?.models) {
+            <dp-codex-model-picker [projectId]="projectId()" [(draftModel)]="draftCodexModel" [disabled]="busy()" />
+          }
           <div class="description-editor">
           <label class="description-label" for="item-description">Description <span class="muted">optional</span></label>
-          <dp-card-image-field [projectId]="item()?.project_id || projectId()" [itemId]="item()?.id || ''"
-            draftKey="description" [context]="item()?.id || 'new-description'" [(body)]="draft.description" [maximum]="20000" [disabled]="rewriteBlocked()">
           <dp-markdown-field label="Description">
           <dp-rewrite-text [projectId]="item()?.project_id || projectId()" [context]="item()?.id || 'new'" field="description" label="description" [text]="draft.description" [confirmedText]="confirmedAiDescription()"
             [generateTitle]="!draft.title.trim()" (acceptedTitle)="acceptGeneratedTitle($event)"
-            [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="acceptDescriptionRewrite($event)"><span class="quick-accept-field"><textarea dpTextareaFit
-              #descriptionFit="textareaFit" [collapseAfter]="item() ? 8 : 0" [collapseKey]="item()?.id ?? null"
-              dpRichMarkdown [richMarkdownKey]="item()?.id ?? 'new'" [richMarkdownImageAttachments]="!!repo.uploadCardImages"
-              [class.description-with-toggle]="descriptionFit.collapsible()"
-              [class.description-collapsed]="descriptionFit.collapsible() && !descriptionFit.expanded()"
+            [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="acceptDescriptionRewrite($event)"><span class="quick-accept-field"><textarea dpRichMarkdown
+              [richMarkdownKey]="item()?.id ?? 'new'" [richMarkdownCollapsible]="!!item()"
               [attr.cdkFocusInitial]="!item() ? '' : null"
               id="item-description"
               name="description" dpQuickAccept (quickAccept)="item() ? saveFields(['description']) : save()"
@@ -234,19 +264,11 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               [disabled]="busy() || saving() || !!codexPanel()?.working()"
             ></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
           </dp-rewrite-text>
-          @if (descriptionFit.collapsible()) {
-            <button type="button" class="description-toggle" (click)="descriptionFit.toggle()"
-              aria-controls="item-description" [attr.aria-expanded]="descriptionFit.expanded()"
-              [attr.aria-label]="descriptionFit.expanded() ? 'Collapse description' : 'Expand description'">
-              <dp-icon [name]="descriptionFit.expanded() ? 'chevron-up' : 'chevron-down'" />
-            </button>
-          }
           </dp-markdown-field>
-          </dp-card-image-field>
           @if (item()) {
             @if (draft.description !== item()?.description) {
               <div class="editor-actions description-actions">
-                <button type="button" class="primary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving() || fieldImagesPending()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+<button type="button" class="primary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving() || fieldImagesPending()" title="Unavailable while the story is busy, saving, or images are pending">{{ saving() ? 'Saving…' : 'Save' }}</button>
               </div>
             }
           }
@@ -272,7 +294,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes & activity. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
               <div class="acceptance-row">
-                <input type="checkbox" [name]="'criterionChecked'+i" [(ngModel)]="entry.completed" (ngModelChange)="checkCriterion(i)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="editingCriteria() || rewriteBlocked()" />
+                <input type="checkbox" [name]="'criterionChecked'+i" [ngModel]="entry.completed" (ngModelChange)="checkCriterion(i, $event)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="editingCriteria() || rewriteBlocked() || fieldImagesPending()" />
                 <div class="criterion-editor">
                   @if (editingCriteria()) {
                   <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
@@ -283,19 +305,19 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                   }
                 </div>
                 @if (editingCriteria()) {
-                <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="rewriteBlocked() || criteriaUploading()"><dp-icon name="close" /></button>
+<button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="rewriteBlocked() || criteriaUploading()" title="Finish the current rewrite or image upload first"><dp-icon name="close" /></button>
                 }
               </div>
             }
             @if (editingCriteria()) {
-              <button type="button" class="text-button add-criterion" (click)="addCriterion()" [disabled]="rewriteBlocked() || (draft.acceptance_criteria?.length || 0)>=50"><dp-icon name="plus" /> Add criterion</button>
+<button type="button" class="text-button add-criterion" (click)="addCriterion()" [disabled]="rewriteBlocked() || (draft.acceptance_criteria?.length || 0)>=50" title="Finish the current rewrite or remove an existing criterion first"><dp-icon name="plus" /> Add criterion</button>
             }
             <div class="editor-actions">
               @if (editingCriteria()) {
-                <button type="button" class="text-button" (click)="cancelCriteriaEditing()" [disabled]="rewriteBlocked()">Cancel</button>
-                <button type="button" class="primary editor-save" (click)="saveCriteria()" [disabled]="rewriteBlocked() || criteriaUploading()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+<button type="button" class="text-button" (click)="cancelCriteriaEditing()" [disabled]="rewriteBlocked()" title="Finish the current rewrite first">Cancel</button>
+<button type="button" class="primary editor-save" (click)="saveCriteria()" [disabled]="rewriteBlocked() || criteriaUploading()" title="Finish the current rewrite or image upload first">{{ saving() ? 'Saving…' : 'Save' }}</button>
               } @else {
-                <button type="button" class="secondary editor-save" (click)="editingCriteria.set(true)" [disabled]="rewriteBlocked()">Edit</button>
+<button type="button" class="secondary editor-save" (click)="editingCriteria.set(true)" [disabled]="rewriteBlocked()" title="Finish the current rewrite first">Edit</button>
               }
             </div>
           </details>
@@ -303,12 +325,18 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <dp-error-notice context="Story action failed." [error]="error() || validationError()" />
           }
         </form>
+        @if (!removed() && repo.setContextStory && setContextStory()) {
+          <dp-context-stories [projectId]="item()?.project_id ?? projectId()" [itemId]="item()?.id ?? null"
+            [currentNumber]="item()?.card_number ?? undefined"
+            [title]="draft.title" [description]="draft.description" [linkedStoryIds]="item() ? item()?.context_story_ids ?? [] : draftContextStoryIds()"
+            [initialView]="initialContextStoriesView" [busy]="busy()" [update]="updateContextStory" />
+        }
         @if (item(); as current) {
           @if (codexPanel()?.client) {
             <hr class="story-section-separator" />
           }
           <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [composer]="true" (statusRequested)="openStatusSelector()" (toolPermissionsSettings)="requestClose('tool-permissions')" />
-          <section class="notes">
+          <section class="notes" #notesSection>
             <div class="notes-heading">
             <h3>
               <dp-icon name="note" /> Notes & activities
@@ -343,17 +371,17 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               @if (entry.kind === 'activity') {
                 <div class="story-activity">
                   <dp-icon name="activity" />
-                  <dp-activity-tooltip class="story-activity-content" [activity]="entry.activity"
-                    [tooltipId]="'activity-tooltip-' + entry.activity.id">
-                    <span><span [class.note-author-me]="entry.activity.actor === 'user'" [class.note-author-codex]="entry.activity.actor === 'codex'">{{ activityAuthor(entry.activity) }}</span> {{ activityAction(entry.activity) }}</span>
-                    <time [attr.datetime]="entry.created_at">{{ entry.created_at | date: "MMM d, y · HH:mm" }}</time>
+                  <div class="story-activity-content">
+                    <span><span [class.note-author-me]="entry.activity.actor === 'user'" [class.note-author-codex]="entry.activity.actor === 'codex'">{{ activityAuthor(entry.activity) }}</span> {{ activityAction(entry.activity) }}<dp-activity-tooltip [activity]="entry.activity"
+                      [tooltipId]="'activity-tooltip-' + entry.activity.id" /></span>
+                    <time [attr.datetime]="entry.created_at">{{ entry.created_at | date:timestampFormats(entry.created_at).dateTime }}</time>
                     @if (entry.activity.kind === 'note_deleted') {
                       <span class="story-activity-private">Only visible to me</span>
                     }
                     @if (previewActivityUrl(entry.activity); as url) {
                       <a [href]="url" target="_blank" rel="noopener noreferrer">Open preview</a>
                     }
-                  </dp-activity-tooltip>
+                  </div>
                   @if (entry.activity.kind === 'note_deleted' && entry.activity.actor === 'user') {
                     <button class="icon-button story-activity-remove" type="button"
                       aria-label="Remove history entry" title="Remove history entry"
@@ -364,16 +392,17 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                 </div>
               } @else {
               @let note = entry.note;
-              <article class="note">
+              @let threadId = note.brainstorm_thread_id || codexPanel()?.threadForNote(note.id);
+              <article class="note" [id]="noteAnchorId(note.id)" tabindex="-1">
                 <div class="note-meta">
-                  <span class="note-author" [class.note-author-me]="note.author === 'user'" [class.note-author-codex]="note.author === 'codex'">{{ note.author === 'codex' ? 'Codex' : note.author === 'user' ? 'Me' : 'Unknown' }}</span>
-                  <time [attr.datetime]="note.created_at">{{ note.created_at | date: "MMM d, y · HH:mm" }}@if (note.edited_at) { - <span [attr.title]="'Edited on ' + (note.edited_at | date: 'MMM d, y · HH:mm')">Edited</span> }</time>
-                  @if (note.author === 'user' && editingNote() !== note.id) {
-                    <div class="note-hover-actions">
-                      <button class="icon-button note-edit" type="button" aria-label="Edit note" title="Edit note" (click)="editNote(note)" [disabled]="noteBusy() || busy() || editingNote() !== null"><dp-icon name="pencil" /></button>
-                      <button class="icon-button note-remove" type="button" aria-label="Remove note" title="Remove note" (click)="removingNote.set(note.id)" [disabled]="noteBusy() || busy() || editingNote() !== null"><dp-icon name="close" /></button>
-                    </div>
-                  }
+                  <span class="note-author" [class.note-author-me]="note.author === 'user'" [class.note-author-codex]="note.author === 'codex'">{{ noteAuthor(note) }}</span>
+                  <time [attr.datetime]="note.created_at">{{ note.created_at | date:timestampFormats(note.created_at).dateTime }}@if (note.edited_at) { - <span [attr.title]="'Edited on ' + (note.edited_at | date:timestampFormats(note.edited_at).dateTime)">Edited</span> }</time>
+                  <dp-note-menu [showEditActions]="note.author === 'user' && editingNote() !== note.id"
+                    [editDisabled]="noteBusy() || busy() || editingNote() !== null"
+                    [replyDisabled]="replyDisabled()" [hasThread]="!!threadId"
+                    [copyStatus]="noteCopyStatus()?.id === note.id ? noteCopyStatus()?.message ?? '' : ''"
+                    (copy)="copyNote(note)" (reply)="replyWithQuote(note)" (edit)="editNote(note)"
+                    (remove)="removingNote.set(note.id)" (openThread)="threadId && codexPanel()?.openThread(threadId, true)" />
                 </div>
                 @if (editingNote() === note.id) {
                   <form class="note-edit-form" dpQuickAccept (ngSubmit)="saveNote(note)">
@@ -388,18 +417,21 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                     </dp-markdown-field>
                     </dp-card-image-field>
                     <div class="editor-actions">
-                      <button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || fieldImagesPending() || !editNoteBody.trim()">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
-                      <button class="text-button" type="button" (click)="cancelNoteEdit()" [disabled]="noteBusy() || !!codexPanel()?.working()">Cancel</button>
+<button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || fieldImagesPending() || !editNoteBody.trim()" title="Finish the note, resolve its removal state, and wait for images to finish">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
+<button class="text-button" type="button" (click)="cancelNoteEdit()" [disabled]="noteBusy() || !!codexPanel()?.working()" title="Unavailable while the note or Codex is busy">Cancel</button>
                     </div>
                   </form>
                   @if (editedNoteRemoved()) {
                     <p class="error" role="status">This note was removed elsewhere. Copy your unfinished edit or cancel it.</p>
                   }
                 } @else {
-                  @if (note.brainstorm_thread_id || codexPanel()?.threadForNote(note.id); as threadId) {
-                    <button type="button" class="text-button" (click)="codexPanel()?.openThread(threadId, true)">Brainstorm thread started ›</button>
+                  @if (threadId) {
+                    <p>{{ brainstormStartedLabel }}</p>
                   } @else {
-                    <dp-note-content [body]="note.body" />
+                    <dp-note-content [body]="note.body" [quoteSources]="quoteSources()" (click)="jumpToQuotedNote($event, note.id)" />
+                    @if (unavailableQuoteReply() === note.id) {
+                      <p class="muted" role="status">The original note is unavailable.</p>
+                    }
                   }
 
                 }
@@ -407,8 +439,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                   <div class="note-confirmation" role="group" aria-label="Confirm note removal">
                     <span>Remove this note? This cannot be undone.</span>
                     <div class="note-actions" [dpConfirmationOptions]="true">
-                      <button class="secondary" type="button" (click)="removeNote(note)" [disabled]="noteBusy() || busy()">{{ noteBusy() ? 'Removing…' : 'Remove note' }}</button>
-                      <button class="text-button" type="button" (click)="removingNote.set(null)" [disabled]="noteBusy() || !!codexPanel()?.working()">Cancel</button>
+<button class="secondary" type="button" (click)="removeNote(note)" [disabled]="noteBusy() || busy()" title="Unavailable while the note or story is busy">{{ noteBusy() ? 'Removing…' : 'Remove note' }}</button>
+<button class="text-button" type="button" (click)="removingNote.set(null)" [disabled]="noteBusy() || !!codexPanel()?.working()" title="Unavailable while the note or Codex is busy">Cancel</button>
                     </div>
                   </div>
                 }
@@ -429,13 +461,23 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
               }
               @if (noteImageDraftError()) { <p class="error" role="status">{{ noteImageDraftError() }}</p> }
+              @if (quoteTooLong()) { <p class="error" role="status">The quote and draft exceed the 10,000-character note limit.</p> }
               <label class="sr-only" for="note-body">Add a note</label>
-              <dp-markdown-field label="New note">
+              @let chooseModel = !!codexPanel()?.client?.modelPreference && !codexPanel()?.showFollowup()
+                && !current.archived_at && current.status !== 'done';
+              <dp-markdown-field label="New note" [class.codex-composer]="chooseModel" [class.note-composer-with-quote]="!!draftQuote()">
               <dp-rewrite-text [projectId]="current.project_id" [context]="current.id" field="note" label="new note" [text]="noteBody"
-                [disabled]="rewriteBlocked() || noteBusy() || notesLoading()" (panelWheel)="onScrollWheel($event, true)" (accepted)="noteBody = $event"><div class="note-composer"><textarea dpTextareaFit
-
+                [composer]="chooseModel" [disabled]="rewriteBlocked() || noteBusy() || notesLoading()" (panelWheel)="onScrollWheel($event, true)" (accepted)="noteBody = $event">
+              <div class="note-composer">
+                @if (draftQuote(); as quote) {
+                  <div class="note-composer-quote">
+                    <dp-note-content [body]="quote" [quotePreview]="true" />
+<button type="button" class="text-button" [disabled]="replyDisabled()" title="The original note is unavailable" (click)="removeDraftQuote()">Remove quote</button>
+                  </div>
+                }
+              <textarea dpTextareaFit
                 aria-describedby="note-shortcut"
-                id="note-body"
+                id="note-body" #noteEditor
                 dpRichMarkdown [richMarkdownKey]="current.id" [richMarkdownImageAttachments]="!!repo.addNoteWithImages"
                 (richMarkdownImageDrop)="noteImages()?.drop($event)"
                 (dragover)="noteImages()?.dragOver($event)" (drop)="noteImages()?.drop($event)"
@@ -445,7 +487,13 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                 maxlength="10000"
                 [(ngModel)]="noteBody"
                 [disabled]="noteBusy() || !!codexPanel()?.working()"
-              ></textarea><span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span></div>
+              ></textarea>
+              <span id="note-shortcut" class="note-shortcut">Ctrl + Enter to add a note</span>
+              </div>
+              @if (chooseModel) {
+                <dp-codex-model-picker composer-control [compact]="true" [projectId]="current.project_id" [itemId]="current.id"
+                  [disabled]="rewriteBlocked() || noteBusy() || !!codexPanel()?.active()" />
+              }
               </dp-rewrite-text>
               </dp-markdown-field>
               @if (repo.addNoteWithImages) {
@@ -457,7 +505,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               <button
                 class="primary note-add"
                 [disabled]="
-                  noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || !noteImageDraftReady() || noteImageReading() || (!noteBody.trim() && !noteImagePreviews().length)
+                  noteBusy() || !!codexPanel()?.working() || notesLoading() || busy() || !noteImageDraftReady() || noteImageReading()
+                    || quoteTooLong() || (!noteBody.trim() && !draftQuote() && !noteImagePreviews().length)
                 "
               >
                 {{ noteBusy() ? "Adding…" : "Add note" }}
@@ -465,6 +514,9 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               @if (codexPanel(); as panel) {
                 @let showWorkAction = panel.run()?.status !== 'needs_input' || panel.run()?.brainstorm_finished;
                 @if (panel.client && (current.status === 'testing' || showWorkAction)) {
+                  @if (showWorkAction && panel.canChooseWorkspace()) {
+                    <dp-codex-workspace-picker [(mode)]="panel.workspaceMode" [disabled]="!panel.canStart()" />
+                  }
                   <div class="story-work-actions">
                     @if (current.status === 'testing') {
                       <button type="button" class="secondary" (click)="requestWork('brainstorm')"
@@ -477,7 +529,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                       }
                       <button type="button" class="primary" (click)="requestWork()"
                         [disabled]="codexBlocked() || !panel.loaded() || !panel.configured() || panel.active() || panel.working() || !!current.archived_at || current.status === 'done'">
-                        {{panel.working() ? 'Starting?' : panel.brainstorming() ? 'Brainstorm' : panel.run() ? 'Continue work on this story' : 'Work on this story'}}
+                        {{panel.working() ? 'Starting?' : panel.brainstorming() ? 'Brainstorm' : panel.run()?.id ? 'Continue work on this story' : 'Work on this story'}}
                       </button>
                     }
                   </div>
@@ -515,21 +567,26 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           </div>
         }
         @if (item(); as current) {
-          <button
-            type="button"
-            class="text-button muted"
-            (click)="archive()"
-            [disabled]="busy() || noteBusy() || fieldImagesPending()"
-          >
-            <dp-icon name="archive" />
-            {{ current.archived_at ? "Restore story" : "Archive story" }}
-          </button>
+          @if (codexClient?.fork && codexPanel()?.run()?.worktree && !removed()) {
+            <button type="button" class="secondary" (click)="forkOpen.set(true)"
+              [disabled]="codexBlocked() || codexPanel()?.active() || codexPanel()?.working()">Fork story</button>
+          }
           @if (current.archived_at && !removed()) {
             <button type="button" class="text-button danger" style="padding: 0 15px;" (click)="requestDelete()"
               [disabled]="confirmationBusy()">
               Permanently delete story
             </button>
           }
+          <button
+            type="button"
+            class="text-button muted story-archive-action"
+            [class.danger-hover]="!current.archived_at"
+            (click)="archive()"
+            [disabled]="busy() || noteBusy() || fieldImagesPending()"
+          >
+            <dp-icon name="archive" />
+            {{ current.archived_at ? "Restore story" : "Archive story" }}
+          </button>
         } @else {
           <button
             type="button"
@@ -555,6 +612,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
   `,
 })
 export class ItemPanel implements OnInit, OnChanges {
+  protected readonly timestampFormats = inject(SettingsPreferences).timestampFormats;
   readonly confirmedAiTitle = signal<string | null>(null);
   readonly confirmedAiDescription = signal<string | null>(null);
   readonly missingTitle = signal(false);
@@ -564,8 +622,11 @@ export class ItemPanel implements OnInit, OnChanges {
     this.missingTitle.set(true);
     return true;
   }
-  useMissingTitle(title: string): void {
-    if (!this.removed()) this.acceptGeneratedTitle(title);
+  useMissingTitle(suggestion: { title: string; description?: string }): void {
+    if (!this.removed()) {
+      this.acceptGeneratedTitle(suggestion.title);
+      if (suggestion.description !== undefined) this.acceptDescriptionRewrite(suggestion.description);
+    }
     this.closeMissingTitle();
     if (!this.item() && !this.removed()) this.save();
   }
@@ -615,14 +676,17 @@ export class ItemPanel implements OnInit, OnChanges {
     else if (pending.action === 'delete') this.deleted.emit();
     else {
       this.cancelNoteEdit();
-      afterNextRender(() => pending.note?.querySelector<HTMLElement>('.note-edit')?.focus(), { injector: this.injector });
+      afterNextRender(() => pending.note?.querySelector<HTMLElement>('.note-menu-trigger')?.focus(), { injector: this.injector });
     }
   }
   readonly attentionRequest = input(0);
   private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
   private focusedAttention = '';
   readonly codexPanel = viewChild(CodexRunPanel);
+  private readonly contextStories = viewChild(ContextStories);
+  protected initialContextStoriesView?: ContextStoriesView;
   readonly noteImages = viewChild(NoteAttachments);
+  private readonly noteEditor = viewChild('noteEditor', { read: RichMarkdownEditor });
   readonly noteImagePreviews = signal<ImagePreview[]>([]);
   readonly noteImageReading = signal(false);
   readonly noteImageDraftReady = signal(false);
@@ -690,12 +754,32 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly conflicts = signal<string[]>([]);
   readonly editedNoteRemoved = signal(false);
   readonly initialStatus = input<Status>("ideas");
+  readonly initialMilestoneId = input<string | null>(null);
+  readonly milestoneOptions = signal<import('../core/project-planning').Milestone[]>([]);
+  readonly milestoneError = signal('');
   readonly busy = input(false);
   readonly error = input("");
   readonly closed = output<void>();
   readonly toolPermissionsSettings = output<string>();
   readonly saved = output<ItemDraft>();
+  readonly forked = output<Item>();
+  readonly codexClient = inject(CODEX_RUNS, { optional: true });
+  readonly forkOpen = signal(false);
+  forkCreated(item: Item): void { this.forkOpen.set(false); this.forked.emit(item); }
   readonly persist = input<((draft: ItemDraft) => Promise<unknown>) | null>(null);
+  readonly setContextStory = input<((itemId: string, contextItemId: string, linked: boolean) => Promise<void>) | null>(null);
+  readonly draftContextStoryIds = signal<string[]>([]);
+  readonly draftCodexModel = signal<string | null>(null);
+  readonly updateContextStory = async (contextItemId: string, linked: boolean): Promise<void> => {
+    const item = this.item();
+    if (item) {
+      await this.setContextStory()!(item.id, contextItemId, linked);
+    } else {
+      this.draftContextStoryIds.update(ids => linked
+        ? [...new Set([...ids, contextItemId])]
+        : ids.filter(id => id !== contextItemId));
+    }
+  };
   readonly saving = signal(false);
   readonly saveError = signal('');
   private retryFields: Array<keyof ItemDraft> = [];
@@ -770,28 +854,39 @@ export class ItemPanel implements OnInit, OnChanges {
     const panel = this.codexPanel();
     const item = this.item();
     const imageDraftKey = this.noteImageStorageKey();
-    if (!panel || !item || this.codexBlocked() || this.noteImageReading() || !this.noteImageDraftReady()) return;
-    if (this.noteImagePreviews().length) {
-      if (!this.repo.uploadCardImages) return;
-      const body = this.noteBody;
-      this.noteBusy.set(true);
-      this.notesError.set('');
-      try {
-        const images = await this.repo.uploadCardImages(item.project_id, item.id, this.noteImagePreviews().map(image => image.upload));
-        const value = [body.trimEnd(), ...images.map(image => `![${image.name.replace(/[\\\[\]\r\n]/g, ' ')}](${image.url})`)].filter(Boolean).join('\n\n');
-        if (value.length > 10000) throw new Error('The message and image references must fit within 10,000 characters. Shorten it and retry.');
-        if (this.item()?.id !== item.id) return;
-        this.noteBody = value;
-        if (imageDraftKey) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
-        this.noteImagePreviews.set([]);
-        this.noteImages()?.clear();
-      } catch (error) {
-        this.notesError.set(message(error));
-        return;
-      } finally { this.noteBusy.set(false); }
+    if (!panel || !item || this.codexBlocked() || this.noteImageReading() || !this.noteImageDraftReady() || this.quoteTooLong()) return;
+    const clearQuote = this.noteDrafts.clearOnSuccess(item, this.draftQuote(), 'note-quote');
+    const prepareMessage = async (): Promise<string> => {
+      if (this.item()?.id !== item.id) throw new Error('The selected story changed. Retry from the original story.');
+      if (this.noteImagePreviews().length) {
+        if (!this.repo.uploadCardImages) throw new Error('Image uploads are unavailable.');
+        const body = this.noteBody;
+        this.noteBusy.set(true);
+        this.notesError.set('');
+        try {
+          const images = await this.repo.uploadCardImages(item.project_id, item.id, this.noteImagePreviews().map(image => image.upload));
+          const value = [body.trimEnd(), ...images.map(image => `![${image.name.replace(/[\\\[\]\r\n]/g, ' ')}](${image.url})`)].filter(Boolean).join('\n\n');
+          if (this.item()?.id !== item.id) throw new Error('The selected story changed. Retry from the original story.');
+          if (this.composeNote(value).length > 10000) throw new Error('The message and image references must fit within 10,000 characters. Shorten it and retry.');
+          this.noteBody = value;
+          if (imageDraftKey) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
+          this.noteImagePreviews.set([]);
+          this.noteImages()?.clear();
+        } catch (error) {
+          this.notesError.set(message(error));
+          throw error;
+        } finally { this.noteBusy.set(false); }
+      }
+      return this.composeNote();
+    };
+    // Reserve the run before uploading; preparation and sending share one lock.
+    if (await panel.start(prepareMessage, mode)) {
+      this.noteDrafts.set(item, '');
+      clearQuote();
+      if (this.item()?.id === item.id) void this.loadNotes(true);
     }
-    if (await panel.start(this.noteBody, mode)) { this.noteBody = ''; void this.loadNotes(true); }
   }
+
   readonly archived = output<void>();
   readonly deleted = output<void>();
   readonly statuses = STATUSES;
@@ -805,6 +900,7 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly headerTitleVisible = signal(false);
   readonly scrollArea = viewChild<ElementRef<HTMLElement>>('scrollArea');
   readonly scrollContent = viewChild<ElementRef<HTMLElement>>('scrollContent');
+  private readonly notesSection = viewChild<ElementRef<HTMLElement>>('notesSection');
   readonly canScroll = signal(false);
   readonly autoScroll = inject(CardScrollState).direction;
   private scrollAnimation: number | null = null;
@@ -812,9 +908,14 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly titleRow = viewChild<ElementRef<HTMLElement>>('titleRow');
   readonly numberCopied = signal(false);
   readonly copyError = signal("");
+  readonly noteCopyStatus = signal<{ id: string; message: string } | null>(null);
+  readonly unavailableQuoteReply = signal<string | null>(null);
+  readonly noteAnchorId = noteAnchorId;
+  readonly brainstormStartedLabel = brainstormStartedLabel;
+  private noteCopyTimer: ReturnType<typeof setTimeout> | undefined;
   private copyTimer: ReturnType<typeof setTimeout> | undefined;
-  private titleBeforeEdit = "";
   readonly notes = signal<Note[]>([]);
+  readonly quoteSources = computed(() => new Map(this.notes().map(note => [note.id, note] as const)));
   readonly activity = signal<Activity[]>([]);
   readonly activityError = signal("");
   readonly activityRemoving = signal<string | null>(null);
@@ -831,6 +932,7 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly previewActivityUrl = previewActivityUrl;
   private activityRequest = 0;
   readonly notesLoading = signal(false);
+  private notesLoadedWhileFollowingBottom = false;
   readonly notesError = signal("");
   readonly validationError = signal("");
   readonly noteBusy = signal(false);
@@ -856,6 +958,18 @@ export class ItemPanel implements OnInit, OnChanges {
     const item = this.item();
     if (item) this.noteDrafts.set(item, body);
   }
+  draftQuote(): string {
+    const item = this.item();
+    return item ? this.noteDrafts.get(item, 'note-quote') : '';
+  }
+  quoteTooLong(): boolean {
+    return !!this.draftQuote() && this.composeNote().length > 10000;
+  }
+  private composeNote(body = this.noteBody): string {
+    const quote = this.draftQuote();
+    if (!quote) return body;
+    return body.trim() ? `${quote}\n\n${body}` : quote;
+  }
   private initial = "";
   private initialized = false;
   private destroyed = false;
@@ -868,8 +982,11 @@ export class ItemPanel implements OnInit, OnChanges {
   private noteEventSerial = 0;
   private noteVersions = new Map<string, number>();
   private lastNoteDelivery = 0;
+  private readonly modelPicker = viewChild(CodexModelPicker);
   codexBlocked(): boolean {
-    return this.fieldImagesPending() || this.busy() || this.saving() || this.noteBusy() || this.removed() || this.editingNote() !== null || this.initial !== JSON.stringify(this.draft);
+    return this.fieldImagesPending() || this.busy() || this.saving() || this.modelPicker()?.saving() === true
+      || this.codexPanel()?.modelSaving() === true || this.noteBusy() || this.removed()
+      || this.editingNote() !== null || this.initial !== JSON.stringify(this.draft);
   }
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -965,9 +1082,19 @@ export class ItemPanel implements OnInit, OnChanges {
     });
     // Run after textarea fitting and other render writes have changed content height.
     afterEveryRender({ read: () => {
+      if (this.notesLoadedWhileFollowingBottom) {
+        this.notesLoadedWhileFollowingBottom = false;
+        if (this.autoScroll() === 'bottom') {
+          this.stopAutoScroll();
+          const root = this.scrollArea()?.nativeElement;
+          const notes = this.notesSection()?.nativeElement;
+          if (root && notes) {
+            root.scrollTop += notes.getBoundingClientRect().top - root.getBoundingClientRect().top - root.clientTop;
+          }
+        }
+      }
       if (this.restoringPosition) {
-        const root = this.scrollArea()?.nativeElement;
-        if (root) root.scrollTop = this.initialPosition()?.scrollTop ?? 0;
+        this.restoreScrollPosition(this.initialPosition()?.scrollTop ?? 0);
         if (!this.notesLoading()) this.restoringPosition = false;
       }
       this.followScrollEdge();
@@ -1007,12 +1134,23 @@ export class ItemPanel implements OnInit, OnChanges {
       this.destroyed = true;
       this.noteRequest++;
       clearTimeout(this.copyTimer);
+      clearTimeout(this.noteCopyTimer);
     });
   }
   visitPosition(): ItemPanelPosition {
-    return { scrollTop: this.scrollArea()?.nativeElement.scrollTop ?? 0, fullscreen: this.fullscreen(), stacked: !!this.initialPosition()?.stacked, follow: this.autoScroll() };
+    return {
+      scrollTop: this.scrollArea()?.nativeElement.scrollTop ?? 0,
+      fullscreen: this.fullscreen(),
+      stacked: !!this.initialPosition()?.stacked,
+      follow: this.autoScroll(),
+      contextStories: this.contextStories()?.visitView(),
+    };
   }
   referenceSheet(): HTMLElement | null { return this.element.nativeElement.querySelector('.item-sheet'); }
+  restoreScrollPosition(scrollTop: number): void {
+    const root = this.scrollArea()?.nativeElement;
+    if (root) root.scrollTop = scrollTop;
+  }
   focusReference(): void {
     this.element.nativeElement.querySelector<HTMLElement>('.card-reference-back, #edit-item-title, #item-title')?.focus({ preventScroll: true });
   }
@@ -1054,6 +1192,8 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   stopAutoScroll(): void {
     this.cancelScrollAnimation();
+    this.restoringPosition = false;
+    this.notesLoadedWhileFollowingBottom = false;
     this.autoScroll.set(null);
   }
   toggleTimelineOrder(): void {
@@ -1113,16 +1253,17 @@ export class ItemPanel implements OnInit, OnChanges {
     if (!event.cancelable) return;
 
     if (!outsideContent) {
-      if (!(target instanceof HTMLTextAreaElement)
-        || !target.matches('textarea.description-collapsed')) return;
+      const description = target instanceof Element
+        ? target.closest<HTMLElement>('.rich-markdown-container.description-collapsed') : null;
+      if (!description) return;
       const atBoundary = event.deltaY > 0
-        ? target.scrollTop + target.clientHeight >= target.scrollHeight - 1
-        : target.scrollTop <= 1;
+        ? description.scrollTop + description.clientHeight >= description.scrollHeight - 1
+        : description.scrollTop <= 1;
       if (!atBoundary) return;
     }
 
     // Header, footer and backdrop gestures have no native path to the story.
-    // Also release gestures latched to a collapsed textarea at its boundary.
+    // Also release gestures latched to a collapsed description at its boundary.
     event.preventDefault();
     const lineHeight = Number.parseFloat(getComputedStyle(
       target instanceof Element ? target : root,
@@ -1202,32 +1343,7 @@ export class ItemPanel implements OnInit, OnChanges {
     const value = `#${number} - ${item.title}`;
     this.copyError.set("");
     this.numberCopied.set(false);
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(value);
-      copied = true;
-    } catch {
-      // The local phone URL uses HTTP, where the modern clipboard API may be
-      // unavailable. Keep a user-initiated fallback and restore editor focus.
-      const focused = document.activeElement as HTMLElement | null;
-      const selection = focused instanceof HTMLTextAreaElement || focused instanceof HTMLInputElement
-        ? [focused.selectionStart, focused.selectionEnd] as const : null;
-      const field = document.createElement("textarea");
-      field.value = value;
-      field.readOnly = true;
-      field.style.cssText = "position:fixed;left:-9999px;top:0";
-      document.body.appendChild(field);
-      try {
-        field.select();
-        copied = document.execCommand("copy");
-      } catch {} finally {
-        field.remove();
-        focused?.focus({ preventScroll: true });
-        if (selection && (focused instanceof HTMLTextAreaElement || focused instanceof HTMLInputElement)) {
-          try { focused.setSelectionRange(selection[0], selection[1]); } catch {}
-        }
-      }
-    }
+    const copied = await copyTextToClipboard(value);
     if (this.destroyed) return;
     if (copied) {
       this.numberCopied.set(true);
@@ -1237,9 +1353,53 @@ export class ItemPanel implements OnInit, OnChanges {
       this.copyError.set("Could not copy the story number. Select the number and copy it manually.");
     }
   }
+  async copyNote(note: Note): Promise<void> {
+    clearTimeout(this.noteCopyTimer);
+    this.noteCopyStatus.set(null);
+    const copied = await copyTextToClipboard(note.body);
+    if (this.destroyed) return;
+    this.noteCopyStatus.set({ id: note.id, message: copied ? 'Copied' : 'Copy failed. Select the note text and copy it manually.' });
+    this.noteCopyTimer = setTimeout(() => this.noteCopyStatus.set(null), copied ? 2000 : 6000);
+  }
+  replyDisabled(): boolean {
+    return this.removed() || this.noteBusy() || this.busy() || !!this.codexPanel()?.working();
+  }
+  noteAuthor(note: Note): string {
+    return noteAuthorName(note.author);
+  }
+  replyWithQuote(note: Note): void {
+    const item = this.item();
+    if (this.replyDisabled() || !item || note.item_id !== item.id) return;
+    this.stopAutoScroll();
+    this.noteDrafts.set(item, createNoteQuote(note, this.element.nativeElement.ownerDocument), 'note-quote');
+    this.focusNoteComposer(item.id);
+  }
+  removeDraftQuote(): void {
+    const item = this.item();
+    if (!item || this.replyDisabled()) return;
+    this.noteDrafts.set(item, '', 'note-quote');
+    this.focusNoteComposer(item.id);
+  }
+  private focusNoteComposer(itemId: string): void {
+    afterNextRender(() => queueMicrotask(() => {
+      if (this.item()?.id === itemId) this.noteEditor()?.focusEnd();
+    }), { injector: this.injector });
+  }
+  jumpToQuotedNote(event: MouseEvent, replyId: string): void {
+    const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+    const anchor = noteQuoteFragment.exec(link?.getAttribute('href') ?? '')?.[1];
+    if (!anchor) return;
+    event.preventDefault();
+    const target = this.scrollArea()?.nativeElement.querySelector<HTMLElement>('#' + CSS.escape(anchor));
+    this.unavailableQuoteReply.set(target ? null : replyId);
+    if (!target) return;
+    this.stopAutoScroll();
+    jumpToNote(target);
+  }
   ngOnInit(): void {
     const position = this.initialPosition();
     if (position) {
+      this.initialContextStoriesView = position.contextStories;
       this.fullscreen.set(position.fullscreen);
       this.autoScroll.set(position.follow);
       this.restoringPosition = true;
@@ -1257,7 +1417,7 @@ export class ItemPanel implements OnInit, OnChanges {
           next_action: item.next_action ?? "",
           acceptance_criteria: (item.acceptance_criteria ?? []).map(entry => ({ ...entry })),
         }
-      : { ...this.draft, status: this.initialStatus() };
+      : { ...this.draft, status: this.initialStatus(), milestone_id: this.initialMilestoneId() };
     this.initial = JSON.stringify(this.draft);
     this.initialized = true;
     this.seenNoteEvents = new Set(this.noteEvents().map(event => event.id));
@@ -1271,17 +1431,30 @@ export class ItemPanel implements OnInit, OnChanges {
       this.acceptNotes(notes);
       this.activity.set(content.activity);
     } else if (item) { void this.loadNotes(); void this.loadActivity(); }
+    if (!item && this.repo.planning) {
+      const projectId = this.projectId();
+      void this.repo.planning.milestones(projectId).then(result => {
+        if (!this.item() && this.projectId() === projectId) this.milestoneOptions.set(result);
+      }).catch(error => {
+        if (!this.item() && this.projectId() === projectId) this.milestoneError.set(message(error));
+      });
+    }
   }
   ngOnChanges(changes: SimpleChanges): void {
     const item = this.item();
+    if ((changes['item'] && changes['item'].previousValue?.id !== item?.id) || changes['projectId'])
+      this.draftCodexModel.set(null);
     if (changes['item'] && changes['item'].previousValue?.id !== item?.id) {
+      this.unavailableQuoteReply.set(null);
       this.noteImagePreviews.set([]);
       this.noteImageReading.set(false);
+      this.draftContextStoryIds.set([]);
     }
     if ((changes['item']?.previousValue && changes['item'].previousValue.id !== item?.id)
       || (changes['projectId'] && !changes['projectId'].firstChange)) {
       this.confirmedAiTitle.set(null);
       this.confirmedAiDescription.set(null);
+      this.draftContextStoryIds.set([]);
     }
     if (this.removed() || (changes['item'] && changes['item'].previousValue?.id !== item?.id)) this.missingTitle.set(false);
     if (!this.initialized || !item || this.removed()) return;
@@ -1333,7 +1506,6 @@ export class ItemPanel implements OnInit, OnChanges {
     this.draft = merged;
     this.initial = JSON.stringify(incoming);
     this.conflicts.set(conflicts);
-    if (this.editingTitle()) this.titleBeforeEdit = incoming.title;
     if (changes["refreshVersion"]) void this.loadNotes(true);
   }
   private acceptNotes(notes: Note[]): void {
@@ -1351,7 +1523,6 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   beginTitleEditing(): void {
     if (this.busy()) return;
-    this.titleBeforeEdit = this.draft.title;
     this.editingTitle.set(true);
     afterNextRender(() => {
       const editor = document.getElementById("item-title") as HTMLTextAreaElement | null;
@@ -1376,48 +1547,20 @@ export class ItemPanel implements OnInit, OnChanges {
       void this.saveFields(["title"]);
     } catch (e) { this.validationError.set(message(e)); }
   }
-  cancelTitleEditing(event: Event): void {
-    if (!this.item()) return;
-    event.stopPropagation();
-    event.preventDefault();
-    if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
-    this.draft.title = this.titleBeforeEdit;
-    this.validationError.set("");
-    this.endTitleEditing();
-  }
   private endTitleEditing(): void {
     this.editingTitle.set(false);
     afterNextRender(() => document.getElementById("edit-item-title")?.focus(), { injector: this.injector });
   }
   onEscape(event: Event): void {
+    if (event.defaultPrevented) return;
     event.stopPropagation();
     event.preventDefault();
-    if (this.confirmation()) return;
-    if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
-    if (this.removingNote()) {
-      this.removingNote.set(null);
-      this.restoreLocalFocus('.note-remove');
-    } else if (this.editingTitle()) {
-      this.cancelTitleEditing(event);
-    } else if (this.editingNote()) {
-      const original = this.notes().find(note => note.id === this.editingNote());
-      if (this.editNoteBody !== original?.body || this.fieldImagesPending()) {
-        this.confirmation.set({ message: 'Discard your unsaved note edit?', action: 'note', note: document.activeElement?.closest('.note') });
-        return;
-      }
-      this.cancelNoteEdit();
-      this.restoreLocalFocus('.note-edit');
-    } else {
-      this.requestClose();
-    }
-  }
-  private restoreLocalFocus(selector: string): void {
-    const note = (document.activeElement as HTMLElement | null)?.closest('.note');
-    afterNextRender(() => note?.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+    if (this.confirmation() || this.missingTitle() || this.navigationBusy()) return;
+    this.requestPanelDismiss();
   }
   requestReferenceNavigation(navigate: () => void, message = 'Discard your unsaved changes and open the referenced story?'): void {
     if (this.confirmation() || this.confirmationBusy()) return;
-    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length || this.fieldImagesPending()) {
+    if (this.hasUnsavedChanges()) {
       this.referenceNavigation = navigate;
       this.confirmation.set({ message, action: 'reference' });
       return;
@@ -1429,10 +1572,16 @@ export class ItemPanel implements OnInit, OnChanges {
     if (this.canGoBack()) this.backRequested.emit();
     else this.requestClose();
   }
+  private hasUnsavedChanges(): boolean {
+    return this.initial !== JSON.stringify(this.draft) || this.draftContextStoryIds().length > 0
+      || this.draftCodexModel() !== null
+      || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length > 0
+      || this.fieldImagesPending();
+  }
   requestClose(action: 'close' | 'tool-permissions' = 'close'): void {
     if (this.confirmation()) return;
     if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
-    if (this.initial !== JSON.stringify(this.draft) || this.editingNote() !== null || this.noteImageReading() || this.noteImagePreviews().length || this.fieldImagesPending()) {
+    if (this.hasUnsavedChanges()) {
       this.confirmation.set({ message: 'Discard your unsaved changes?', action });
       return;
     }
@@ -1522,13 +1671,14 @@ export class ItemPanel implements OnInit, OnChanges {
   criteriaUploading(): boolean {
     return !this.criteriaDraftReady || !!this.criteriaDraftConflict() || this.imageFields().some(field => field.draftKey().startsWith('criterion:') && (!field.draftReady() || !!field.pendingRestore() || field.reading() || field.uploading()));
   }
-  checkCriterion(index: number): void {
-    if (this.editingCriteria() || this.rewriteBlocked()) return;
+  async checkCriterion(index: number, completed: boolean): Promise<void> {
+    if (this.editingCriteria() || this.rewriteBlocked() || this.fieldImagesPending()) return;
     const entry = this.draft.acceptance_criteria?.[index];
     if (!entry) return;
+    entry.completed = completed;
     if (entry.completed) entry.checked_by = "user";
     else delete entry.checked_by;
-    void this.saveFields(['acceptance_criteria']);
+    await this.saveFields(['acceptance_criteria']);
   }
   removeCriterion(index: number): void {
     if (!this.editingCriteria() || this.rewriteBlocked() || this.criteriaUploading()) return;
@@ -1575,7 +1725,12 @@ export class ItemPanel implements OnInit, OnChanges {
     if (!this.canFinish()) return;
     if (this.offerMissingTitle()) return;
     try {
-      this.saved.emit(validateItem({ ...this.draft, title: validateCardTitle(this.draft.title) }));
+      const value = validateItem({ ...this.draft, title: validateCardTitle(this.draft.title) });
+      const contextStoryIds = this.draftContextStoryIds();
+      const model = this.draftCodexModel();
+      this.saved.emit({ ...value, ...(contextStoryIds.length ? { context_story_ids: contextStoryIds } : {}),
+        ...(this.draft.milestone_id ? { milestone_id: this.draft.milestone_id } : {}),
+        ...(model ? { codex_model: model } : {}) });
     } catch (e) {
       this.validationError.set(message(e));
       document.getElementById("item-title")?.focus();
@@ -1608,7 +1763,7 @@ export class ItemPanel implements OnInit, OnChanges {
       this.validationError.set("Save or cancel your note edit before saving, archiving or deleting this story.");
       return false;
     }
-    if (this.noteBody.trim() || this.noteImageReading() || this.noteImagePreviews().length) {
+    if (this.draftQuote() || this.noteBody.trim() || this.noteImageReading() || this.noteImagePreviews().length) {
       this.validationError.set(
         "Add your note or clear it before saving, archiving or deleting this story.",
       );
@@ -1664,6 +1819,7 @@ export class ItemPanel implements OnInit, OnChanges {
       if (this.destroyed || request !== this.noteRequest) return;
       if (mutation !== this.noteMutation) { this.pendingNotesRefresh = true; return; }
       for (const event of this.bufferedNoteEvents) notes = applyNoteEvent(notes, event, item.id);
+      if (this.notesLoading() && this.autoScroll() === 'bottom') this.notesLoadedWhileFollowingBottom = true;
       this.acceptNotes(notes);
     } catch (e) {
       if (!this.destroyed && request === this.noteRequest && mutation === this.noteMutation) this.notesError.set(message(e));
@@ -1679,6 +1835,7 @@ export class ItemPanel implements OnInit, OnChanges {
   async addNote(): Promise<void> {
     const item = this.item();
     const imageDraftKey = this.noteImageStorageKey();
+    const body = this.composeNote();
     if (
       !item || this.removed() ||
       this.noteBusy() || this.codexPanel()?.working() ||
@@ -1686,9 +1843,11 @@ export class ItemPanel implements OnInit, OnChanges {
       this.busy() ||
       !this.noteImageDraftReady() ||
       this.noteImageReading() ||
-      (!this.noteBody.trim() && !this.noteImagePreviews().length)
+      body.length > 10000 ||
+      (!body.trim() && !this.noteImagePreviews().length)
     )
       return;
+    const clearQuote = this.noteDrafts.clearOnSuccess(item, this.draftQuote(), 'note-quote');
     this.noteBusy.set(true);
     this.noteMutation++;
     const startedAt = this.noteEventSerial;
@@ -1696,12 +1855,13 @@ export class ItemPanel implements OnInit, OnChanges {
     try {
       const images = this.noteImagePreviews().map(image => image.upload);
       const note = images.length && this.repo.addNoteWithImages
-        ? await this.repo.addNoteWithImages(item.id, this.noteBody, images)
-        : await this.repo.addNote(item.id, this.noteBody);
+        ? await this.repo.addNoteWithImages(item.id, body, images)
+        : await this.repo.addNote(item.id, body);
       this.acknowledgeNote(note, startedAt);
       if (imageDraftKey) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
       // A late response must not clear another story's composer.
       this.noteDrafts.set(item, '');
+      clearQuote();
       if (this.item()?.id === item.id) {
         this.noteImagePreviews.set([]);
         this.noteImages()?.clear();

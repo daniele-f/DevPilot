@@ -2,15 +2,16 @@ import { ErrorNotice } from './error-notice';
 import { Component, DestroyRef, OnChanges, inject, input, signal } from '@angular/core';
 import { CODEX_RUNS } from '../core/codex-runs';
 import { message } from '../core/store';
+import { SwitchControl } from './switch-control';
 
 @Component({
   selector: 'dp-project-tool-permissions',
-  imports: [ErrorNotice],
+  imports: [ErrorNotice, SwitchControl],
   template: `
     @if (client?.projectPermissions) {
       <div>
-        <label><input type="checkbox" [checked]="enabled()" [disabled]="!loaded() || saving()"
-          (change)="save($event)" aria-describedby="project-tool-permissions-help" /> Auto-approve tool permissions for all cards</label>
+        <label dpSwitch [checked]="enabled()" [disabled]="!loaded() || saving()" descriptionId="project-tool-permissions-help"
+          (checkedChange)="save($event)">Auto-approve tool permissions for all cards</label>
         <p id="project-tool-permissions-help">Automatically approves command and file-change permissions for every card in this project, including new cards. Card toggles stay on and locked until you turn this off. Individual card choices are preserved. Questions, proposals and merges still need your input.</p>
         @if (saving()) { <p role="status">Saving tool permissions…</p> }
         @if (saved()) { <p role="status">Tool permissions saved.</p> }
@@ -18,7 +19,7 @@ import { message } from '../core/store';
       </div>
     }
   `,
-  styles: [`:host { display: block; } label { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; } input { flex: 0 0 auto; width: 16px; height: 16px; padding: 0; margin-top: 3px; accent-color: var(--accent); } p { margin-top: 12px; font-size: 12px; line-height: 1.5; }`],
+  styles: [`:host { display: block; } p { margin-top: 12px; font-size: 12px; line-height: 1.5; }`],
 })
 export class ProjectToolPermissions implements OnChanges {
   readonly projectId = input.required<string>();
@@ -43,10 +44,7 @@ export class ProjectToolPermissions implements OnChanges {
       this.enabled.set(state.auto_approve); this.loaded.set(true);
     } catch (error) { if (version === this.version) this.error.set(message(error)); }
   }
-  async save(event: Event): Promise<void> {
-    const control = event.target as HTMLInputElement;
-    const enabled = control.checked;
-    control.checked = this.enabled();
+  async save(enabled: boolean): Promise<void> {
     if (!this.client?.projectPermissions || !this.loaded() || this.saving()) return;
     const version = this.version;
     this.saving.set(true); this.saved.set(false); this.error.set('');

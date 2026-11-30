@@ -6,6 +6,7 @@ const send = value => process.stdout.write(JSON.stringify(value) + '\n');
 let initialized = false;
 let mode;
 let resumed = false;
+let threadModel;
 let brainstorming = false;
 let checklistPolicy = false;
 let brainstormProposalPolicy = false;
@@ -13,7 +14,7 @@ const checks = [{ text: 'Acceptance example', completed: false, evidence: '' }, 
 const threadId = 'fixture-thread';
 const turnId = 'fixture-turn';
 function finish(outcome = 'review', attention, acceptance_criteria = null, extra = {}) {
-  send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'final', type: 'agentMessage', phase: 'final_answer', text: JSON.stringify({ outcome, acceptance_criteria, ...extra, summary: outcome === 'review' ? 'Implemented and checked the change. Test the story action.' : 'Which color should the button use?', ...(attention === undefined ? {} : { attention }) }) } } });
+  send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'final', type: 'agentMessage', phase: 'final_answer', text: JSON.stringify({ outcome, acceptance_criteria, summary: outcome === 'review' ? 'Implemented and checked the change. Test the story action.' : 'Which color should the button use?', ...extra, ...(attention === undefined ? {} : { attention }) }) } } });
   send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
 }
 for await (const line of createInterface({ input: process.stdin })) {
@@ -23,7 +24,30 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (message.method === 'initialized') initialized = true;
   else if (message.method === 'account/read') {
     send({ id: message.id, result: { account: { type: 'chatgpt' }, requiresOpenaiAuth: true } });
+  } else if (message.method === 'config/read') {
+    send({ id: message.id, result: { config: {} } });
+  } else if (message.method === 'model/list') {
+    const data = message.params.cursor ? [
+      { model: 'fixture-override', displayName: 'Override model' },
+    ] : [
+      { model: 'fixture-default', displayName: 'Default model', isDefault: true },
+      { model: 'fixture-project', displayName: 'Project model' },
+      { model: 'fixture-hidden', displayName: 'Hidden model', hidden: true },
+    ];
+    send({ id: message.id, result: { data, nextCursor: message.params.cursor ? null : 'second-page' } });
+  } else if (message.method === 'account/rateLimits/read' && initialized) {
+    send({ id: message.id, result: {
+      rateLimits: { limitId: 'codex', primary: { windowDurationMins: 60, usedPercent: 5 } },
+      rateLimitsByLimitId: {
+        codex: {
+          limitId: 'codex',
+          primary: { windowDurationMins: 10080, usedPercent: 100, resetsAt: null },
+          secondary: { windowDurationMins: 300, usedPercent: 25, resetsAt: 1795644000 },
+        },
+      },
+    } });
   } else if (message.method === 'thread/start' || message.method === 'thread/resume') {
+    threadModel = message.params.model;
     if (message.method === 'thread/resume' && message.params.threadId === 'locked-thread') {
       send({ id: message.id, error: { code: -1, message: 'thread locked-thread already has an active writer' } });
       continue;
@@ -46,7 +70,14 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     send({ id: message.id, result: { turn: { id: turnId, status: 'inProgress' } } });
     send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'progress', type: 'agentMessage', phase: 'commentary', text: 'Reading the project code.' } } });
-    if (mode?.startsWith('conflict') && text.includes('CONFLICT RECOVERY:')) {
+    if (mode === 'modelselection') {
+      finish(brainstorming ? 'needs_input' : 'review', null, null,
+        { summary: `${resumed ? 'resume' : 'start'}: ${threadModel} / ${message.params.model}` });
+    } else if (mode === 'linkedcontext') {
+      const background = message.params.input[1]?.text;
+      if (!background?.includes('background only') || text.includes('Private background note')) process.exit(41);
+      finish('review', null, null, { summary: background.slice(background.indexOf('\n') + 1) });
+    } else if (mode?.startsWith('conflict') && text.includes('CONFLICT RECOVERY:')) {
       if (resumed || !text.includes('Backup:') || !text.includes('latest story')) process.exit(40);
       if (mode === 'conflicthold') {
         send({ id: 801, method: 'item/tool/requestUserInput', params: { threadId, turnId, questions: [{ id: 'choice', header: 'Conflict', question: 'Which behavior should win?' }] } });
@@ -131,6 +162,10 @@ for await (const line of createInterface({ input: process.stdin })) {
         || threads.some(t => t.messages.some(m => m.body === 'Unrelated private discussion'))) {
         process.exit(29);
       }
+      finish();
+    } else if (mode === 'dismissedbrainstorm') {
+      const context = JSON.parse(text.split('Story context (JSON):\n')[1].split('\n\n')[0]);
+      if (context.brainstorm_threads?.length !== 1 || text.includes('Discuss a change I might reject.')) process.exit(36);
       finish();
     } else if (mode === 'implementation') {
       if (brainstorming || resumed) process.exit(24);

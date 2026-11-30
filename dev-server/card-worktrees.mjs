@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, readFileSync, appendFileSync, copyFileSync, writeFileSync, lstatSync, readlinkSync } from 'node:fs';
+import { mkdirSync, realpathSync, readFileSync, appendFileSync, copyFileSync, writeFileSync, lstatSync, readlinkSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname, relative, isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fail } from './workspace.mjs';
@@ -19,7 +20,21 @@ export function git(cwd, ...args) {
   }
 }
 
+export const acceptedRef = itemId => 'refs/devpilot/accepted/' + itemId;
+
 export class CardWorktrees {
+  forkOptions(source) {
+    this.validate(source);
+    const source_head = git(source.path, 'rev-parse', 'HEAD');
+    // Older worktrees predate creation_head. Use the branch's creation record,
+    // never a merge-base that can move when its parent branch advances.
+    const creation_head = source.creation_head || git(source.path, 'reflog', 'show', '--format=%H',
+      '--grep-reflog=^branch: Created from ', `refs/heads/${source.branch}`).split('\n').filter(Boolean).at(-1) || null;
+    const has_commits = !creation_head || Number(git(source.path, 'rev-list', '--count', `${creation_head}..${source_head}`)) > 0;
+    const has_uncommitted = !!git(source.path, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal');
+    return { creation_head, source_head, has_commits, has_uncommitted,
+      ask: has_commits && has_uncommitted, include_uncommitted: has_uncommitted };
+  }
   conflicts(card) {
     return git(card.path, 'diff', '--name-only', '--diff-filter=U', '-z').split('\0').filter(Boolean);
   }
@@ -70,11 +85,54 @@ export class CardWorktrees {
       head: git(card.path, 'rev-parse', 'HEAD'), merge_head: git(card.path, 'rev-parse', 'MERGE_HEAD'), conflicts, entries }, null, 2));
     return { path, conflicts };
   }
-  create(folder, itemId, projectId) {
+  fork(source, itemId, projectId, includeUncommitted) {
+    this.validate(source);
+    if (this.conflicts(source).length) fail(409, 'Resolve source merge conflicts before forking.');
+    const head = git(source.path, 'rev-parse', 'HEAD');
+    let tree;
+    if (includeUncommitted) {
+      if (git(source.path, 'ls-files', '--stage').split('\n').some(line => line.startsWith('160000 ')))
+        fail(409, 'Use committed code only for repositories containing submodules.');
+      const scratch = mkdtempSync(join(tmpdir(), 'devpilot-fork-'));
+      try {
+        const snapshot = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', ...args], {
+          cwd: source.path, env: { ...process.env, GIT_INDEX_FILE: join(scratch, 'index') },
+          encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 4_000_000, stdio: ['ignore', 'pipe', 'pipe'],
+        }).trim();
+        snapshot('read-tree', head);
+        snapshot('add', '--all');
+        // An explicitly staged new file may match .gitignore. Preserve it as
+        // tracked work without bringing ordinary ignored files into the fork.
+        const tracked = git(source.path, 'ls-files', '--cached', '-z').split('\0').filter(file => {
+          if (!file) return false;
+          try { lstatSync(join(source.path, file)); return true; }
+          catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+        });
+        if (tracked.length) {
+          const paths = join(scratch, 'paths');
+          writeFileSync(paths, tracked.join('\0') + '\0');
+          snapshot('--literal-pathspecs', 'add', '--force', `--pathspec-from-file=${paths}`, '--pathspec-file-nul');
+        }
+        tree = snapshot('write-tree');
+      } finally { rmSync(scratch, { recursive: true, force: true }); }
+    }
+    const card = this.create(source.root, itemId, projectId, head);
+    try {
+      if (tree) git(card.path, 'restore', '--source', tree, '--staged', '--worktree', '--', '.');
+      return card;
+    } catch (error) { this.remove(card); throw error; }
+  }
+  remove(card) {
+    this.validate(card);
+    git(card.root, 'worktree', 'remove', '--force', card.path);
+    git(card.root, 'branch', '-D', card.branch);
+  }
+  create(folder, itemId, projectId, startPoint) {
     if (![itemId, projectId].every(id => /^[a-zA-Z0-9-]+$/.test(id))) fail(400, 'Invalid card or project identifier.');
     const root = realpathSync(git(folder, 'rev-parse', '--show-toplevel'));
     if (realpathSync(folder) !== root) fail(400, 'Choose the Git repository root as the project folder.');
-    const target_branch = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD');
+    const main = git(root, 'for-each-ref', '--format=%(refname)', 'refs/heads/main');
+    const target_branch = main === 'refs/heads/main' ? 'main' : git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD');
     const common = git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir');
     const exclude = join(common, 'info', 'exclude');
     mkdirSync(join(common, 'info'), { recursive: true });
@@ -84,8 +142,18 @@ export class CardWorktrees {
     mkdirSync(parent, { recursive: true });
     const branch = `devpilot/${projectId}/${itemId}`;
     const path = join(parent, itemId);
-    git(root, 'worktree', 'add', '-b', branch, path, 'HEAD');
-    return { root, path: realpathSync(path), branch, target_branch, merge_mode: 'managed', status: 'working', review_head: null, review_base: null };
+    if (git(root, 'for-each-ref', '--format=%(refname)', `refs/heads/${branch}`)) fail(409, 'This card branch already exists.');
+    try { lstatSync(path); fail(409, 'This card worktree path already exists.'); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    try { git(root, 'worktree', 'add', '-b', branch, path, startPoint ?? `refs/heads/${target_branch}`); }
+    catch (error) {
+      // A checkout failure can leave a newly created branch registered. Never
+      // delete pre-existing work: both branch and path were absent above.
+      try { git(root, 'worktree', 'remove', '--force', path); } catch { /* Git may already have rolled back registration. */ }
+      if (git(root, 'for-each-ref', '--format=%(refname)', `refs/heads/${branch}`)) git(root, 'branch', '-D', branch);
+      throw error;
+    }
+    return { root, path: realpathSync(path), branch, target_branch, creation_head: git(path, 'rev-parse', 'HEAD'), merge_mode: 'managed', status: 'working', review_head: null, review_base: null };
   }
   validate(card) {
     if (git(card.path, 'symbolic-ref', '--quiet', '--short', 'HEAD') !== card.branch)
@@ -96,10 +164,15 @@ export class CardWorktrees {
   }
   target(card, requireClean = true) {
     this.validate(card);
-    if (git(card.root, 'symbolic-ref', '--quiet', '--short', 'HEAD') !== card.target_branch)
+    if (!card.target_path && !requireClean)
+      return git(card.root, 'rev-parse', '--verify', `refs/heads/${card.target_branch}`);
+    const target = card.target_path || card.root;
+    if (git(target, 'rev-parse', '--path-format=absolute', '--git-common-dir') !== git(card.root, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
+      fail(409, 'The merge destination no longer belongs to this repository.');
+    if (git(target, 'symbolic-ref', '--quiet', '--short', 'HEAD') !== card.target_branch)
       fail(409, 'The target branch changed. Restore the original target branch before preparing or merging.');
-    if (requireClean && git(card.root, 'status', '--porcelain')) fail(409, 'The target folder has uncommitted work. Commit or stash it before merging.');
-    return git(card.root, 'rev-parse', 'HEAD');
+    if (requireClean && git(target, 'status', '--porcelain')) fail(409, 'The target folder has uncommitted work. Commit or stash it before merging.');
+    return git(target, 'rev-parse', 'HEAD');
   }
   prepare(card) {
     // Preparation reads only committed HEAD; main's index and working files
@@ -120,15 +193,18 @@ export class CardWorktrees {
     }
     return { ...card, status: 'prepared', review_head: git(card.path, 'rev-parse', 'HEAD'), review_base: base };
   }
-  merge(card, approval) {
+  verifyApproval(card, approval, requireCleanTarget = true) {
     if (approval.approved !== true || !card.review_head || approval.head !== card.review_head || approval.base !== card.review_base)
       fail(409, 'Explicit approval of a prepared and tested version is required.');
-    const base = this.target(card);
+    const base = this.target(card, requireCleanTarget);
     if (base !== card.review_base || git(card.path, 'rev-parse', 'HEAD') !== card.review_head || git(card.path, 'status', '--porcelain'))
       fail(409, 'The tested source or target changed. Prepare again, retest and approve the new result.');
+  }
+  merge(card, approval) {
+    this.verifyApproval(card, approval);
     // Fast-forward only: no unseen conflict resolution or merge result can be
     // introduced after the user's test. Git itself protects concurrent writers.
-    git(card.root, 'merge', '--ff-only', card.review_head);
+    git(card.target_path || card.root, 'merge', '--ff-only', card.review_head);
     return { ...card, status: 'merged' };
   }
 }

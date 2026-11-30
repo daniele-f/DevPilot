@@ -11,11 +11,15 @@ import { workspaceIdentity } from "./workspace-identity.mjs";
 import { LocalOAuth } from "./oauth.mjs";
 import { LocalSessions, REMEMBERED_SESSION_SECONDS } from "./sessions.mjs";
 import { CodexRuns } from "./codex-runs.mjs";
+import { CodexCpu } from './codex-cpu.mjs';
+import { CodexUsage } from './codex-stats.mjs';
 import { TextRewrites } from './text-rewrites.mjs';
 import { previewWorkspaceMutation, previewIntegrationRequest } from './preview-guard.mjs';
 import { previewChecklist } from './preview-checklist.mjs';
 import { previewPreferences } from './preview-preferences.mjs';
 import { noteImageDimensions } from './note-images.mjs';
+import { readGitGraph } from './git-graph.mjs';
+import { ProjectPlanning } from './project-planning.mjs';
 
 async function body(request, limit = 256000) {
   if (!request.headers["content-type"]?.startsWith("application/json"))
@@ -91,6 +95,9 @@ export async function startLocalServer({
   const sessions = new LocalSessions(authDb, { readOnly: !!sessionDatabasePath });
   const workspace = new Workspace(db);
   const codex = new CodexRuns(db, workspace, codexCommand, { browserOrigin });
+  const planning = new ProjectPlanning(db, workspace, codex);
+  const codexCpu = new CodexCpu();
+  const codexUsage = new CodexUsage(codexCommand);
   const rewrites = new TextRewrites(codex, codexCommand);
   const streams = new Set();
   const revisionQuery = db.prepare("select project_id,user_id,revision from card_revisions");
@@ -115,7 +122,8 @@ export async function startLocalServer({
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
     try {
-      const path = new URL(request.url, "http://localhost").pathname;
+      const url = new URL(request.url, "http://localhost");
+      const path = url.pathname;
       if (
         !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(
           request.headers.host ?? "",
@@ -169,7 +177,8 @@ export async function startLocalServer({
       }
       const eventProject = method === "GET" && (path === "/api/events" ? [path, null] : path.match(/^\/api\/projects\/([^/]+)\/events$/));
       const imageRequest = (method === 'GET' || method === 'HEAD') && path.match(/^\/api\/note-images\/([a-f0-9-]{36})$/);
-      if (request.headers["x-devpilot-local"] !== "1" && !eventProject && !imageRequest)
+      const commitLink = method === 'GET' && /^\/api\/projects\/[^/]+\/planning\/commits\/[a-f0-9-]{36}$/.test(path);
+      if (request.headers["x-devpilot-local"] !== "1" && !eventProject && !imageRequest && !commitLink)
         fail(403, "Local request header is required.");
       const token = request.headers.cookie
         ?.split(";")
@@ -297,6 +306,8 @@ export async function startLocalServer({
         else if (path === "/api/connections/server" && method === "GET")
           result = { url: `http://127.0.0.1:${server.address().port}/mcp` };
         else if (path === '/api/codex/runs' && method === 'GET') result = codex.overview(userId);
+        else if (path === '/api/codex/stats/usage' && method === 'GET') result = await codexUsage.read();
+        else if (path === '/api/codex/stats/cpu' && method === 'GET') result = await codexCpu.read();
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/rewrite\/cancel$/)) && method === 'POST')
           result = await rewrites.cancel(userId, match[1], await body(request));
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/rewrite$/)) && method === 'POST') {
@@ -306,6 +317,24 @@ export async function startLocalServer({
           if (request.aborted || response.destroyed) controller.abort();
           try { result = await rewrites.rewrite(userId, match[1], await body(request), { signal: controller.signal }); }
           finally { response.off('close', disconnected); }
+        }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/(?:codex\/models|codex-model-options)$/)) && method === 'GET') {
+          if (previewContext || sessionDatabasePath) {
+            workspace.project(match[1], userId);
+            result = [
+              { id: 'preview-sample-1', label: 'Sample model 1' },
+              { id: 'preview-sample-2', label: 'Sample model 2' },
+            ];
+          } else {
+            result = await codex.models(userId, match[1]);
+          }
+        }
+        // Preference writes only touch the current workspace database. In a
+        // preview that is the snapshot, and the route never starts Codex.
+        else if ((match = path.match(/^\/api\/(projects|items)\/([^/]+)\/(?:codex\/model|codex-model-preference)$/))) {
+          if (!['GET', 'PUT'].includes(method)) fail(404, 'Route not found.');
+          const value = method === 'PUT' ? await body(request) : undefined;
+          result = match[1] === 'projects' ? codex.projectModel(userId, match[2], value) : codex.storyModel(userId, match[2], value);
         }
           else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/text-settings$/))) {
             if (!['GET', 'PUT'].includes(method)) fail(404, 'Route not found.');
@@ -321,15 +350,47 @@ export async function startLocalServer({
           else if (method === 'PUT') result = await codex.configure(userId, match[1], await body(request));
           else fail(404, 'Route not found.');
         }
+        else if ((match = path.match(/^\/api\/items\/([^/]+)\/codex\/card-rewrite$/))) {
+          if (!['GET', 'POST'].includes(method)) fail(404, 'Route not found.');
+          result = codex.cardRewrite(userId, match[1], method === 'POST' ? await body(request) : undefined);
+        }
         else if ((match = path.match(/^\/api\/items\/([^/]+)\/brainstorms(?:\/([^/]+))?$/)) && method === 'GET') result = codex.threads(userId, match[1], match[2]);
-        else if ((match = path.match(/^\/api\/items\/([^/]+)\/codex(?:\/(reply|stop|start-preview|stop-preview|prepare|merge|manual|managed))?$/))) {
+        else if ((match = path.match(/^\/api\/items\/([^/]+)\/context-stories\/([^/]+)$/)) && ['PUT', 'DELETE'].includes(method))
+          result = workspace.setContextStory(userId, match[1], match[2], method === 'PUT');
+        else if ((match = path.match(/^\/api\/items\/([^/]+)\/fork$/))) {
+          if (method === 'GET') result = codex.forkOptions(userId, match[1]);
+          else if (method === 'POST') result = codex.fork(userId, match[1], await body(request));
+          else fail(404, 'Route not found.');
+        }
+        else if ((match = path.match(/^\/api\/items\/([^/]+)\/codex(?:\/(reply|stop|start-preview|stop-preview|prepare|merge|manual|managed|destination))?$/))) {
           if (method === 'GET' && !match[2]) result = codex.state(userId, match[1]);
           else if (method === 'POST' && !match[2]) result = await codex.start(userId, match[1], await body(request));
           else if (method === 'POST' && match[2] === 'reply') result = codex.reply(userId, match[1], await body(request));
           else if (method === 'POST' && match[2] === 'stop') result = await codex.stop(userId, match[1]);
           else if (method === 'POST' && ['start-preview', 'stop-preview'].includes(match[2])) result = await codex.preview(userId, match[1], match[2]);
-          else if (method === 'POST' && ['prepare', 'merge', 'manual', 'managed'].includes(match[2])) result = await codex.integrate(userId, match[1], match[2], await body(request));
+          else if (method === 'POST' && ['prepare', 'merge', 'manual', 'managed', 'destination'].includes(match[2])) result = await codex.integrate(userId, match[1], match[2], await body(request));
           else fail(404, 'Route not found.');
+        }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/planning(?:\/(milestones|preview|publish|commits)(?:\/([^/]+))?)?$/))) {
+          const [, projectId, action, id] = match;
+          if (method === 'GET' && !action) result = planning.read(userId, projectId, !previewContext && !sessionDatabasePath);
+          else if (method === 'GET' && action === 'commits' && id) result = planning.commit(userId, projectId, id);
+          else if (method === 'GET' && action === 'milestones' && !id) result = planning.milestones(userId, projectId);
+          else if (action === 'milestones' && ((method === 'POST' && !id) || (method === 'PATCH' && id)))
+            result = planning.milestone(userId, projectId, await body(request), id);
+          else if (method === 'POST' && action === 'preview' && !id) result = planning.preview(userId, projectId);
+          else if (method === 'DELETE' && action === 'preview' && id) result = planning.cancel(userId, projectId, id);
+          else if (method === 'POST' && action === 'publish' && !id) result = planning.publish(userId, projectId, await body(request));
+          else fail(404, 'Route not found.');
+        }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/git-graph$/)) && method === 'GET') {
+          const projectId = match[1];
+          const { cwd } = codex.config(userId, projectId);
+          const cards = db.prepare(`select i.id, i.card_number as cardNumber, i.title, w.branch,
+            coalesce(w.project_target_branch, w.target_branch) as baseBranch
+            from items i left join codex_worktrees w on w.item_id=i.id and w.root=?
+            where i.project_id=?`).all(cwd, projectId);
+          result = await readGitGraph(cwd, projectId, cards, url.searchParams);
         }
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/story-views$/))) {
           if (method === 'GET') result = workspace.storyViews(userId, match[1]);
@@ -374,24 +435,26 @@ export async function startLocalServer({
           const projectId = match[1];
           const id = match[2];
           if (method === "GET" && !id)
-            result = workspace.items(userId, projectId);
-          else if ((method === "POST" && !id) || (method === "PATCH" && id))
-            result = workspace.saveItem(
-              userId,
-              projectId,
-              await body(request),
-              id,
-            );
+            result = workspace.items(userId, projectId, true);
+          else if ((method === "POST" && !id) || (method === "PATCH" && id)) {
+            const value = await body(request);
+            result = workspace.asActor('user', () => {
+              const item = workspace.saveItem(userId, projectId, value, id);
+              if (!id && Object.hasOwn(value, 'codex_model'))
+                codex.storyModel(userId, item.id, { model: value.codex_model });
+              return workspace.withContextStoryIds(item);
+            }, userId);
+          }
           else fail(404, "Route not found.");
         } else if (
           (match = path.match(/^\/api\/items\/([^/]+)\/archive$/)) &&
           method === "PATCH"
         )
-          result = workspace.archiveItem(
+          result = workspace.withContextStoryIds(workspace.archiveItem(
             userId,
             match[1],
             (await body(request)).archived,
-          );
+          ));
         else if ((match = path.match(/^\/api\/items\/([^/]+)$/)) && method === "DELETE") {
           result = workspace.deleteItem(userId, match[1]);
         }
@@ -481,6 +544,7 @@ export async function startLocalServer({
       closed = true;
       clearInterval(changeTimer);
       await rewrites.close();
+      await codexUsage.close();
       await codex.close();
       for (const stream of streams) stream.end();
       await new Promise((resolve, reject) =>

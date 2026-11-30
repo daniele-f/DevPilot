@@ -4,12 +4,14 @@ export interface PanelState {
   projectId: string | null;
   settingsProjectId?: string | null;
   storyId: string | null;
-  settingsSection: 'appearance' | 'ai' | 'tool-permissions' | null;
+  settingsSection: 'appearance' | 'notifications' | 'ai' | 'tool-permissions' | null;
   connectionProjectId: string | null;
   activityOpen: boolean;
   shortcutsOpen: boolean;
   view: 'board' | 'list';
   archived: boolean;
+  historyView?: 'history';
+  historyBranchesOpen?: boolean;
 }
 
 function identifier(value: unknown): value is string | null {
@@ -25,16 +27,23 @@ export function readPanelState(userId: string): PanelState | null {
     // Snapshots saved before view restoration default to the normal Board view.
     const view = state['view'] === undefined ? 'board' : state['view'];
     const archived = state['archived'] === undefined ? false : state['archived'];
+    const historyOpen = state['historyOpen'];
+    const savedView = state['historyView'];
+    const historyView = savedView === 'history2n' || savedView === 'history2' ? 'history' : savedView ?? (historyOpen ? 'history' : undefined);
     if (state['version'] !== 1 || !identifier(state['projectId']) || !identifier(state['storyId'])
       || (state['settingsProjectId'] !== undefined && !identifier(state['settingsProjectId']))
       || !identifier(state['connectionProjectId']) || typeof state['activityOpen'] !== 'boolean'
       || typeof state['shortcutsOpen'] !== 'boolean'
       || (view !== 'board' && view !== 'list') || typeof archived !== 'boolean'
-      || (section !== null && section !== 'appearance' && section !== 'ai' && section !== 'tool-permissions')) return null;
+      || (historyOpen !== undefined && typeof historyOpen !== 'boolean')
+      || (historyView !== undefined && historyView !== 'history')
+      || (section !== null && section !== 'appearance' && section !== 'notifications' && section !== 'ai' && section !== 'tool-permissions')) return null;
     return {
       version: 1, projectId: state['projectId'], storyId: state['storyId'], settingsSection: section,
       connectionProjectId: state['connectionProjectId'], activityOpen: state['activityOpen'], shortcutsOpen: state['shortcutsOpen'],
       view, archived,
+      ...(historyView ? { historyView } : {}),
+      ...(state['historyBranchesOpen'] === true ? { historyBranchesOpen: true } : {}),
       ...(state['settingsProjectId'] !== undefined ? { settingsProjectId: state['settingsProjectId'] as string | null } : {}),
     };
   } catch { return null; }

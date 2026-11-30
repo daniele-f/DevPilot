@@ -2,7 +2,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { startLocalServer } from './server.mjs';
-import { mkdtemp, rm, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, rm, readdir, readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +17,7 @@ git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.in
 await writeFile(join(cwd, 'baseline.txt'), 'baseline'); git('add', '.'); git('commit', '-m', 'baseline');
 after(() => rm(cwd, { recursive: true, force: true }));
 const command = [process.execPath, fileURLToPath(new URL('./fixtures/codex-app-server.mjs', import.meta.url))];
-test('run overview spans owned projects, isolates accounts and excludes archived or superseded attention', async () => {
+test('run overview spans owned projects and excludes archived, superseded or finished brainstorm attention', async () => {
   const db = new DatabaseSync(':memory:');
   try {
     for (const name of (await readdir(new URL('./migrations/', import.meta.url))).filter(name => name.endsWith('.sql')).sort())
@@ -43,18 +43,34 @@ test('run overview spans owned projects, isolates accounts and excludes archived
     assert.deepEqual(new Set(runs.overview('owner').map(run => run.item.id)), new Set([active.id, input.id]));
     const review = workspace.saveItem('owner', active.project_id, { title: 'Review without run', description: '', type: 'task', priority: 'medium', status: 'testing' });
     const action = workspace.saveItem('owner', active.project_id, { title: 'Action without run', description: '', type: 'task', priority: 'medium', status: 'todo', next_actor: 'user' });
-    const preview = add('owner', 'failed');
+    const preview = add('owner', 'running');
+    const failure = add('owner', 'failed');
     runs.previews.entries.set(preview.id, { status: 'running', url: 'http://127.0.0.1:4321' });
     runs.previews.entries.set(superseded.id, { status: 'stopped', url: '' });
     const entries = runs.overview('owner');
-    assert.deepEqual(new Set(entries.map(entry => entry.item.id)), new Set([active.id, input.id, review.id, action.id, preview.id]));
+    assert.deepEqual(new Set(entries.map(entry => entry.item.id)), new Set([active.id, input.id, review.id, action.id, preview.id, failure.id]));
     assert.equal(entries.find(entry => entry.item.id === preview.id).preview.url, 'http://127.0.0.1:4321');
     assert.equal(entries.find(entry => entry.item.id === review.id).status, null);
     assert.equal(entries.find(entry => entry.item.id === active.id).project_name, 'Project');
+    const finished = add('owner', 'needs_input');
+    db.prepare("update codex_runs set mode='brainstorm', brainstorm_finished=1 where id=?").run(finished.id);
+    const updateFinished = fields => workspace.saveItem('owner', finished.project_id, fields, finished.id);
+    updateFinished({ status: 'todo', next_actor: 'user' });
+    assert.ok(!runs.overview('owner').some(entry => entry.item.id === finished.id), 'approved To Do handoff does not require input');
+    updateFinished({ next_action: 'Confirm the deployment date' });
+    assert.equal(runs.overview('owner').find(entry => entry.item.id === finished.id).item.next_action, 'Confirm the deployment date');
+    updateFinished({ status: 'done', next_actor: null });
+    assert.ok(!runs.overview('owner').some(entry => entry.item.id === finished.id), 'completed story has no stale attention');
+    runs.previews.entries.set(finished.id, { status: 'running', url: '' });
+    const finishedPreview = runs.overview('owner').find(entry => entry.item.id === finished.id);
+    assert.equal(finishedPreview.preview.status, 'running');
+    assert.equal(finishedPreview.status, null);
+    assert.equal(finishedPreview.brainstorm_finished, true);
+    db.prepare("update codex_runs set status='running' where id=?").run(preview.id);
     for (const status of ['starting', 'stopping', 'stopped', 'failed', 'running']) {
       runs.previews.entries.set(preview.id, { status, url: '' });
-      assert.equal(runs.overview('owner').some(entry => entry.item.id === preview.id),
-        ['starting', 'running'].includes(status), `inactive agent with ${status} preview`);
+      assert.equal(runs.overview('owner').some(entry => entry.item.id === preview.id), true,
+        `failed run remains visible with ${status} preview`);
     }
     workspace.saveItem('owner', preview.project_id, { ...preview, status: 'done' }, preview.id);
     assert.ok(runs.overview('owner').some(entry => entry.item.id === preview.id), 'running preview remains accessible after completion');
@@ -92,27 +108,265 @@ async function setup(t, databasePath = ':memory:') {
   return { request, project, item, wait, restart };
 }
 
+test('direct implementation uses the project folder and survives an API restart', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'dp-direct-'));
+  const { request, project, item, wait, restart } = await setup(t, join(directory, 'workspace.sqlite'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const story = await item('modelselection');
+  const path = `/items/${story.id}/codex`;
+  const configured = await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  assert.equal(configured.status, 200);
+
+  const started = await request(path, 'POST', { workspace_mode: 'direct' });
+  assert.equal(started.status, 200);
+  assert.equal(started.body.worktree, null);
+  assert.equal(started.body.cwd, configured.body.cwd);
+  assert.equal(started.body.workspace_mode, 'direct');
+  const reviewed = await wait(story.id, run => run?.status === 'review');
+  assert.ok(reviewed.thread_id);
+  const card = (await request(`/projects/${project.id}/items`)).body.find(row => row.id === story.id);
+  assert.equal(card.status, 'testing');
+  assert.equal(card.next_actor, 'user');
+
+  await restart();
+  const continued = await request(path, 'POST', { message: 'Follow up.' });
+  assert.equal(continued.status, 200);
+  assert.equal(continued.body.worktree, null);
+  const result = await wait(story.id, run => run?.status === 'review');
+  assert.equal(result.cwd, configured.body.cwd);
+  assert.equal(result.thread_id, reviewed.thread_id);
+  assert.match(result.summary, /^resume:/);
+});
+
+test('only one direct implementation can run in the same project folder', async t => {
+  const { request, project, item, wait } = await setup(t);
+  assert.equal((await request(`/projects/${project.id}/codex`, 'PUT', { cwd })).status, 200);
+  const first = await item('question');
+  const second = await item('modelselection');
+  const path = id => `/items/${id}/codex`;
+  assert.equal((await request(path(first.id), 'POST', { workspace_mode: 'direct' })).status, 200);
+  await wait(first.id, run => run?.status === 'waiting');
+  const rejected = await request(path(second.id), 'POST', { workspace_mode: 'direct' });
+  assert.equal(rejected.status, 409);
+  assert.match(rejected.body.message, /working directly/);
+  const isolated = await request(path(second.id), 'POST', {});
+  assert.equal(isolated.status, 200);
+  assert.ok(isolated.body.worktree);
+  await wait(second.id, run => run?.status === 'review');
+});
+
+test('Codex model preferences persist and apply on implementation and brainstorm follow-ups', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'dp-models-'));
+  const { request, project, item, wait, restart } = await setup(t, join(directory, 'workspace.sqlite'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const projectPath = `/projects/${project.id}/codex`;
+  const other = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  const story = await item('modelselection');
+  const storyPath = `/items/${story.id}/codex`;
+  assert.deepEqual(await request(projectPath + '/model'), { status: 200, body: { model: null } });
+  assert.equal((await request(projectPath + '/model', 'PUT', { model: 42 })).status, 400);
+  assert.equal((await request('/items/missing/codex/model', 'PUT', { model: 'fixture-project' })).status, 404);
+  assert.equal((await request(projectPath, 'PUT', { cwd })).status, 200);
+  assert.deepEqual((await request(`/projects/${project.id}/codex-model-options`)).body, [
+    { id: 'fixture-default', label: 'Default model' },
+    { id: 'fixture-project', label: 'Project model' },
+    { id: 'fixture-override', label: 'Override model' },
+  ]);
+  assert.equal((await request(projectPath + '/model', 'PUT', { model: 'fixture-project' })).status, 200);
+  assert.equal((await request(storyPath + '/model', 'PUT', { model: 'fixture-override' })).status, 200);
+  await restart();
+  assert.deepEqual((await request(projectPath + '/model')).body, { model: 'fixture-project' });
+  assert.deepEqual((await request(storyPath + '/model')).body, { model: 'fixture-override' });
+  assert.deepEqual((await request(`/projects/${other.id}/codex/model`)).body, { model: null });
+
+  const run = async (mode, method, model) => {
+    assert.equal((await request(storyPath, 'POST', { mode, ...(method === 'resume' ? { message: 'Follow up.' } : {}) })).status, 200);
+    const result = await wait(story.id, r => ['review', 'needs_input', 'failed'].includes(r?.status));
+    assert.equal(result.summary, `${method}: ${model} / ${model}`);
+  };
+  await run('implementation', 'start', 'fixture-override');
+  await request(storyPath + '/model', 'PUT', { model: null });
+  await run('implementation', 'resume', 'fixture-project');
+  await run('brainstorm', 'start', 'fixture-project');
+  await request(storyPath + '/model', 'PUT', { model: 'fixture-override' });
+  await run('brainstorm', 'resume', 'fixture-override');
+  await request(projectPath + '/model', 'PUT', { model: null });
+  await request(storyPath + '/model', 'PUT', { model: null });
+  await run('brainstorm', 'resume', 'fixture-default');
+});
+
+test('ticket creation saves an optional Codex model for the first run', async t => {
+  const { request, project, wait } = await setup(t);
+  const projectPath = `/projects/${project.id}`;
+  const items = projectPath + '/items';
+  const draft = { title: 'New ticket', description: 'MODE:modelselection', type: 'feature', priority: 'medium', status: 'todo' };
+  assert.equal((await request(projectPath + '/codex', 'PUT', { cwd })).status, 200);
+  assert.equal((await request(projectPath + '/codex/model', 'PUT', { model: 'fixture-project' })).status, 200);
+  assert.equal((await request(items, 'POST', { ...draft, codex_model: 42 })).status, 400);
+  assert.deepEqual((await request(items)).body, []);
+
+  for (const [selection, effective] of [['fixture-override', 'fixture-override'], [null, 'fixture-project']]) {
+    const created = await request(items, 'POST', { ...draft, codex_model: selection });
+    assert.equal(created.status, 200);
+    const storyId = created.body.id;
+    const storyPath = `/items/${storyId}/codex`;
+    assert.deepEqual((await request(storyPath + '/model')).body, { model: selection });
+    assert.equal((await request(storyPath, 'POST', { mode: 'implementation' })).status, 200);
+    const run = await wait(storyId, value => ['review', 'failed'].includes(value?.status));
+    assert.equal(run.summary, `start: ${effective} / ${effective}`);
+  }
+  assert.deepEqual((await request(projectPath + '/codex/model')).body, { model: 'fixture-project' });
+});
+
+test('context links are unique, same-project, shared, and leave story workflow independent', async t => {
+  const { request, project, item } = await setup(t);
+  const firstDraft = await item('first');
+  const second = await item('second');
+  const backgroundDraft = await item('background');
+  const updateStory = async (story, fields) =>
+    (await request(`/projects/${project.id}/items/${story.id}`, 'PATCH', fields)).body;
+  const first = await updateStory(firstDraft, { status: 'in_progress', next_actor: 'codex' });
+  const background = await updateStory(backgroundDraft, { status: 'testing', next_actor: 'user' });
+  const otherProject = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  const otherStory = (await request(`/projects/${otherProject.id}/items`, 'POST', {
+    title: 'Elsewhere', description: '', type: 'feature', priority: 'medium', status: 'todo',
+  })).body;
+  const link = (source, target, method = 'PUT') => request(`/items/${source.id}/context-stories/${target.id}`, method);
+  const stories = async () => (await request(`/projects/${project.id}/items`)).body;
+
+  assert.equal((await link(first, background)).status, 200);
+  assert.equal((await link(first, background)).status, 200);
+  assert.equal((await link(second, background)).status, 200);
+  assert.equal((await link(first, first)).status, 400);
+  assert.equal((await link(first, otherStory)).status, 404);
+  assert.equal((await link(otherStory, first)).status, 404);
+  let items = await stories();
+  assert.deepEqual(items.find(story => story.id === first.id).context_story_ids, [background.id]);
+  assert.deepEqual(items.find(story => story.id === second.id).context_story_ids, [background.id]);
+  for (const original of [first, second, background]) {
+    const current = items.find(story => story.id === original.id);
+    assert.equal(current.status, original.status);
+    assert.equal(current.next_actor, original.next_actor);
+    assert.equal(current.updated_at, original.updated_at);
+  }
+
+  assert.equal((await link(first, background, 'DELETE')).status, 200);
+  assert.deepEqual((await stories()).find(story => story.id === first.id).context_story_ids, []);
+  await request(`/items/${background.id}/archive`, 'PATCH', { archived: true });
+  assert.deepEqual((await stories()).find(story => story.id === second.id).context_story_ids, [background.id]);
+  await request(`/items/${background.id}`, 'DELETE');
+  assert.deepEqual((await stories()).find(story => story.id === second.id).context_story_ids, []);
+});
+
+test('story creation saves context links atomically and deduplicates selections', async t => {
+  const { request, project, item } = await setup(t);
+  const first = await item('first');
+  const second = await item('second');
+  const otherProject = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  const draft = { title: 'New story', description: '', type: 'task', priority: 'medium', status: 'todo' };
+  const other = (await request(`/projects/${otherProject.id}/items`, 'POST', draft)).body;
+  const path = `/projects/${project.id}/items`;
+  const create = context_story_ids => request(path, 'POST', { ...draft, context_story_ids });
+  for (const [ids, status] of [[first.id, 400], [[42], 400], [[first.id, 'missing'], 404], [[first.id, other.id], 404]]) {
+    assert.equal((await create(ids)).status, status);
+    assert.deepEqual((await request(path)).body.map(story => story.id).sort(), [first.id, second.id].sort());
+  }
+  const created = await create([first.id, second.id, first.id]);
+  assert.equal(created.status, 200);
+  assert.deepEqual(created.body.context_story_ids, [first.id, second.id].sort());
+  assert.deepEqual((await request(path)).body.find(story => story.id === created.body.id).context_story_ids,
+    created.body.context_story_ids);
+});
+
+test('each Codex turn receives fresh direct context story fields, including after removal', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const background = await item('background');
+  const nested = await item('nested');
+  const active = (await request(`/projects/${project.id}/items`, 'POST', {
+    title: 'Run story', description: 'MODE:linkedcontext', type: 'feature', priority: 'medium', status: 'todo',
+    context_story_ids: [background.id],
+  })).body;
+  const activeLink = `/items/${active.id}/context-stories/${background.id}`;
+  await request(`/items/${background.id}/context-stories/${nested.id}`, 'PUT');
+  await request(`/items/${background.id}/notes`, 'POST', { body: 'Private background note' });
+  const start = async message => {
+    assert.equal((await request(`/items/${active.id}/codex`, 'POST', { message })).status, 200);
+    const run = await wait(active.id, r => ['review', 'failed'].includes(r?.status));
+    assert.equal(run.status, 'review', run.summary);
+    return JSON.parse(run.summary);
+  };
+  assert.deepEqual(await start('Read the linked context.'), [{
+    card_number: background.card_number, title: 'Run story', status: 'todo', description: 'MODE:background',
+    acceptance_criteria: [{ text: 'Acceptance example', completed: false }],
+  }]);
+
+  await request(`/projects/${project.id}/items/${background.id}`, 'PATCH', {
+    title: 'Updated background', status: 'testing', description: 'Latest details',
+    acceptance_criteria: [{ text: 'Updated check', completed: false }],
+  });
+  assert.deepEqual(await start('resume-check'), [{
+    card_number: background.card_number, title: 'Updated background', status: 'testing', description: 'Latest details',
+    acceptance_criteria: [{ text: 'Updated check', completed: false }],
+  }]);
+  await request(activeLink, 'DELETE');
+  assert.deepEqual(await start('resume-check'), []);
+});
+
 test('automatic text settings validate, persist across restarts and isolate projects', async t => {
   const storage = await mkdtemp(join(tmpdir(), 'dp-text-settings-'));
   const { request, project, restart } = await setup(t, join(storage, 'settings.sqlite'));
   t.after(() => rm(storage, { recursive: true, force: true }));
   const path = `/projects/${project.id}/codex/text-settings`;
-  assert.deepEqual((await request(path)).body, { automatic_rewriting: false });
+  assert.deepEqual((await request(path)).body, { automatic_rewriting: false, require_approval: false });
   for (const automatic_rewriting of ['false', 0, null])
     assert.equal((await request(path, 'PUT', { automatic_rewriting })).status, 400);
-  assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: false })).body, { automatic_rewriting: false });
+  assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: false })).body, { automatic_rewriting: false, require_approval: false });
   const other = (await request('/projects', 'POST', { name: 'Other project' })).body;
-  assert.deepEqual((await request(`/projects/${other.id}/codex/text-settings`)).body, { automatic_rewriting: false });
+  assert.deepEqual((await request(`/projects/${other.id}/codex/text-settings`)).body, { automatic_rewriting: false, require_approval: false });
   assert.equal((await request('/projects/missing/codex/text-settings', 'PUT', { automatic_rewriting: false })).status, 404);
   await restart();
-  assert.deepEqual((await request(path)).body, { automatic_rewriting: false });
-  assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: true })).body, { automatic_rewriting: true });
+  assert.deepEqual((await request(path)).body, { automatic_rewriting: false, require_approval: false });
+  assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: true })).body, { automatic_rewriting: true, require_approval: false });
   await restart();
-  assert.deepEqual((await request(path)).body, { automatic_rewriting: true });
+  assert.deepEqual((await request(path)).body, { automatic_rewriting: true, require_approval: false });
+  for (const invalid of ['false', 0, null]) assert.equal((await request(path, 'PUT', { automatic_rewriting: true, require_approval: invalid })).status, 400);
+  const options = { automatic_rewriting: true, require_approval: true };
+  assert.deepEqual((await request(path, 'PUT', options)).body, options);
+  await restart();
+  assert.deepEqual((await request(path)).body, options);
+  assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: false })).body, { ...options, automatic_rewriting: false });
   await restart(db => db.prepare("insert into users select 'text-other','text-other',salt,password_hash from users where username='dev'").run());
   assert.equal((await request('/auth/login', 'POST', { username: 'text-other', password: 'dev' })).status, 200);
   assert.equal((await request(path)).status, 404);
   assert.equal((await request(path, 'PUT', { automatic_rewriting: false })).status, 404);
+});
+
+test('card text review API persists proposals, rejects stale approvals, and isolates owners', async t => {
+  const storage = await mkdtemp(join(tmpdir(), 'dp-text-proposal-'));
+  const { request, project, item, restart } = await setup(t, join(storage, 'proposals.sqlite'));
+  t.after(() => rm(storage, { recursive: true, force: true }));
+  const story = await item('review');
+  const path = `/items/${story.id}/codex/card-rewrite`;
+  assert.deepEqual(await request(path), { status: 200, body: null });
+  await request(`/projects/${project.id}/codex/text-settings`, 'PUT', { automatic_rewriting: true, require_approval: true });
+  await restart(db => {
+    const workspace = new Workspace(db), runs = new CodexRuns(db, workspace);
+    const userId = db.prepare('select owner_id from projects where id=?').get(project.id).owner_id;
+    runs.applyCardUpdate({ userId, itemId: story.id, cardSnapshot: story }, { title: 'Approved title', description: 'Approved description', type: 'task' });
+  });
+  const proposal = (await request(path)).body;
+  assert.equal(proposal.after.title, story.title);
+  assert.equal((await request(path, 'POST', { id: 'old-version', decision: 'approve' })).status, 409);
+  assert.equal((await request(path, 'POST', { id: proposal.id, decision: 'approve' })).status, 200);
+  const saved = (await request(`/projects/${project.id}/items`)).body.find(entry => entry.id === story.id);
+  assert.equal(saved.description, 'Approved description');
+  assert.equal(saved.title, story.title);
+  assert.equal((await request(path)).body, null);
+  await restart(db => db.prepare("insert into users select 'proposal-other','proposal-other',salt,password_hash from users where username='dev'").run());
+  await request('/auth/login', 'POST', { username: 'proposal-other', password: 'dev' });
+  assert.equal((await request(path)).status, 404);
+  assert.equal((await request(path, 'POST', { id: proposal.id, decision: 'approve' })).status, 404);
 });
 
 test('tool permissions default off, persist, enforce project precedence and isolate projects', async t => {
@@ -304,7 +558,7 @@ test('brainstorm proposal actions fail closed when unknown, misplaced or already
   }
 });
 
-test('approving a brainstorm proposal starts implementation with discussion and approval context', async t => {
+test('approving a brainstorm queues To Do until a separate implementation start with saved context', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
   const story = await item('brainstormapproval');
@@ -315,19 +569,32 @@ test('approving a brainstorm proposal starts implementation with discussion and 
   await wait(story.id, r => r?.status === 'needs_input');
   // A normal reply is discussion, even when a proposal is waiting.
   await request(`${base}/codex`, 'POST', { message: 'Please clarify the proposal.' });
-  await wait(story.id, r => r?.status === 'needs_input');
+  const proposal = await wait(story.id, r => r?.status === 'needs_input');
   assert.equal((await saved()).status, 'brainstorm');
+  const overviewEntry = async () => (await request('/codex/runs')).body.find(entry => entry.item.id === story.id);
+  assert.equal((await overviewEntry()).status, 'needs_input');
   const started = await request(`${base}/codex`, 'POST', { action: 'approve_proposal', message: 'Use compact spacing.' });
   assert.equal(started.status, 200);
-  assert.equal(started.body.mode, 'implementation');
-  assert.ok(started.body.worktree);
+  assert.equal((await saved()).status, 'todo');
+  assert.equal((await saved()).next_actor, 'user');
+  assert.equal(started.body.id, proposal.id);
+  assert.equal(started.body.worktree, null);
+  assert.equal(started.body.attention, null);
+  assert.ok(started.body.brainstorm_finished);
+  assert.equal(await overviewEntry(), undefined);
+  const discussion = (await request(`${base}/brainstorms/${proposal.brainstorm_thread_id}`)).body;
+  assert.ok(discussion.closed_at);
+  assert.ok(discussion.messages.some(n => n.author === 'user' && n.body === 'I approve the proposal.\n\nUse compact spacing.'));
+  assert.equal((await request(`${base}/codex`, 'POST', { action: 'approve_proposal' })).status, 409);
+  const implementation = await request(`${base}/codex`, 'POST');
+  assert.equal(implementation.body.mode, 'implementation');
+  assert.ok(implementation.body.worktree);
   assert.equal((await saved()).status, 'in_progress');
-  assert.equal((await saved()).next_actor, 'codex');
   const waiting = await wait(story.id, r => r?.pending.length === 1 || r?.status === 'failed');
   assert.equal(waiting.status, 'waiting', waiting.summary);
   assert.equal(waiting.pending[0].kind, 'approval');
   const notes = (await request(`${base}/notes`)).body;
-  assert.ok(notes.some(n => n.author === 'user' && n.body === 'I approve the proposal.\n\nUse compact spacing.'));
+  assert.ok(notes.some(n => n.author === 'codex' && n.body.includes('To Do')));
   await request(`${base}/codex/reply`, 'POST', { request_id: waiting.pending[0].id, decision: 'accept' });
   await wait(story.id, r => r?.status === 'review');
   assert.equal((await saved()).status, 'testing');
@@ -358,6 +625,60 @@ test('Ready for Review can explicitly return to a read-only Brainstorm and retai
   assert.deepEqual((await request(`${base}/brainstorms/${first.id}`)).body, log);
   await request(path, 'PATCH', { status: 'done' });
   assert.equal((await request(`${base}/codex`, 'POST', { mode: 'brainstorm' })).status, 400);
+});
+
+test('stopping a brainstorm restores the prior lane and preserves the rejected discussion', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const story = await item('brainstorm');
+  const base = `/items/${story.id}`;
+  const items = `/projects/${project.id}/items`;
+  await request(`${items}/${story.id}`, 'PATCH', { status: 'testing' });
+  const started = await request(`${base}/codex`, 'POST', { mode: 'brainstorm', message: 'Discuss a change I might reject.' });
+  assert.equal(started.status, 200);
+  await wait(story.id, r => r?.status === 'needs_input');
+  const threadPath = `${base}/brainstorms/${started.body.brainstorm_thread_id}`;
+  const before = (await request(threadPath)).body;
+  const stopped = await request(`${base}/codex`, 'POST', { action: 'stop_brainstorm' });
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+  assert.equal(stopped.body.id, started.body.id);
+  assert.equal(stopped.body.status, 'interrupted');
+  assert.equal(stopped.body.attention, null);
+  assert.deepEqual(stopped.body.pending, []);
+  assert.equal(stopped.body.brainstorm_finished, 1);
+  const saved = (await request(items)).body.find(i => i.id === story.id);
+  assert.equal(saved.status, 'testing');
+  assert.equal(saved.next_actor, 'user');
+  assert.equal(saved.description, story.description);
+  assert.deepEqual(saved.acceptance_criteria, story.acceptance_criteria);
+  const thread = (await request(threadPath)).body;
+  assert.ok(thread.closed_at);
+  assert.ok(thread.dismissed_at);
+  assert.deepEqual(thread.messages, before.messages);
+  assert.equal((await request(`${base}/codex`, 'POST', { action: 'stop_brainstorm' })).status, 409);
+  assert.equal((await request(`${base}/codex`, 'POST', { mode: 'brainstorm' })).status, 200);
+  await wait(story.id, r => r?.status === 'needs_input');
+  assert.equal((await request(`${base}/brainstorms`)).body.length, 2);
+  await request(`${items}/${story.id}`, 'PATCH', { description: 'MODE:dismissedbrainstorm' });
+  assert.equal((await request(`${base}/codex`, 'POST', { mode: 'implementation' })).status, 200);
+  const result = await wait(story.id, r => ['review', 'failed'].includes(r?.status));
+  assert.equal(result.status, 'review', result.summary);
+});
+
+test('stopping an active brainstorm clears its turn and returns a new Brainstorm story to Ideas', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  const story = await item('question');
+  const base = `/items/${story.id}`;
+  const items = `/projects/${project.id}/items`;
+  await request(`${items}/${story.id}`, 'PATCH', { status: 'ideas' });
+  assert.equal((await request(`${base}/codex`, 'POST', { mode: 'brainstorm' })).status, 200);
+  await wait(story.id, r => r?.status === 'waiting');
+  const stopped = await request(`${base}/codex`, 'POST', { action: 'stop_brainstorm' });
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+  assert.equal(stopped.body.status, 'interrupted');
+  assert.deepEqual(stopped.body.pending, []);
+  assert.equal((await request(items)).body.find(i => i.id === story.id).status, 'ideas');
 });
 
 test('explicit implementation bypasses Ideas and Brainstorm; invalid mode is rejected', async t => {
@@ -539,13 +860,15 @@ test('Brainstorm upgrade preserves existing cards, notes, history, run records a
   db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values(?,?,?,?,?,?,?)')
     .run('existing-run', story.id, project.id, cwd, 'needs_input', 'now', 'now');
   const tables = ['items', 'notes', 'item_activity'];
+  const columns = tables.map(table => db.prepare(`pragma table_info(${table})`).all().map(column => column.name).join(','));
   const before = tables.map(table => db.prepare(`select * from ${table}`).all());
   db.close();
   const server = await startLocalServer({ port: 0, databasePath, codexCommand: command });
   await server.close();
   db = new DatabaseSync(databasePath);
   try {
-    tables.forEach((table, i) => assert.deepEqual(db.prepare(`select * from ${table}`).all(), before[i]));
+    tables.forEach((table, i) => assert.deepEqual(db.prepare(`select ${columns[i]} from ${table}`).all(), before[i]));
+    assert.deepEqual({ ...db.prepare('select forked_from_id,forked_from_number from items where id=?').get(story.id) }, { forked_from_id: null, forked_from_number: null });
     assert.equal(db.prepare('select mode from codex_runs where id=?').get('existing-run').mode, 'implementation');
     assert.deepEqual(db.prepare('pragma foreign_key_check').all(), []);
     db.exec('pragma foreign_keys=on');
@@ -640,7 +963,7 @@ test('conflict recovery backs up before launch and prepares only staged compatib
   assert.equal(saved.status, 'testing'); assert.equal(saved.next_actor, 'user');
 });
 
-test('integration API requires explicit approval and completes the card after merging', async t => {
+test('integration API accepts exactly the tested version and leaves publication to a release', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex/permissions`, 'PUT', { auto_approve: true });
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
@@ -660,17 +983,89 @@ test('integration API requires explicit approval and completes the card after me
   assert.match(prepared.body.preview.error, /package.json/);
   assert.equal((await request(`${base}/merge`, 'POST', {})).status, 409);
   const { review_head, review_base } = prepared.body.worktree;
-  const merged = await request(`${base}/merge`, 'POST', { approved: true, head: review_head, base: review_base });
-  assert.equal(merged.status, 200, JSON.stringify(merged.body));
-  assert.equal(merged.body.worktree.status, 'merged');
-  assert.equal(await readFile(join(cwd, filename), 'utf8'), 'card result');
+  const accepted = await request(`${base}/merge`, 'POST', { approved: true, head: review_head, base: review_base });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.equal(accepted.body.worktree.status, 'accepted');
+  assert.equal(git('rev-parse', 'HEAD'), head, 'acceptance must leave main unchanged');
   const saved = (await request(`/projects/${project.id}/items`)).body.find(i => i.id === story.id);
   assert.equal(saved.status, 'done'); assert.equal(saved.next_actor, null);
+  await writeFile(join(run.cwd, filename), 'unaccepted edit');
+  git('-C', run.cwd, 'add', filename);
+  git('-C', run.cwd, 'commit', '-m', 'Unaccepted commit');
+  assert.equal(git('rev-parse', 'refs/devpilot/accepted/' + story.id), review_head);
+  const releasePath = `/projects/${project.id}/planning`;
+  const preview = await request(releasePath + '/preview', 'POST', {});
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  assert.equal(preview.body.ready, true, JSON.stringify(preview.body));
+  assert.equal(preview.body.stories[0].head, review_head);
+  await appendFile(join(cwd, '.git', 'info', 'exclude'), '\n/' + filename + '\n');
+  await writeFile(join(cwd, filename), 'ignored local file');
+  assert.equal((await request(releasePath + '/publish', 'POST', { token: preview.body.token, notes: 'Approved changes' })).status, 409);
+  assert.equal(await readFile(join(cwd, filename), 'utf8'), 'ignored local file');
+  await rm(join(cwd, filename));
+  const published = await request(releasePath + '/publish', 'POST', { token: preview.body.token, notes: 'Approved changes' });
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  assert.equal(await readFile(join(cwd, filename), 'utf8'), 'card result');
+  assert.equal(git('rev-parse', 'HEAD'), published.body.commit);
   assert.equal((await request('/items/not-owned/codex/prepare', 'POST', {})).status, 404);
   assert.equal((await request('/items/not-owned/codex/start-preview', 'POST', {})).status, 404);
 });
 
-test('approved merge stops only its own preview and rejected approval preserves it', async t => {
+test('a reopened card can switch to direct implementation after its worktree is published', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'dp-merged-direct-'));
+  const { request, project, item, wait, restart } = await setup(t, join(directory, 'workspace.sqlite'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const projectPath = `/projects/${project.id}`;
+  const configured = await request(`${projectPath}/codex`, 'PUT', { cwd });
+  assert.equal(configured.status, 200);
+  const story = await item('modelselection');
+  const base = `/items/${story.id}/codex`;
+  assert.equal((await request(base, 'POST')).status, 200);
+  const isolated = await wait(story.id, run => run?.status === 'review');
+  const filename = `${story.id}.txt`;
+  await writeFile(join(isolated.cwd, filename), 'merged result');
+  const direct = { workspace_mode: 'direct' };
+  assert.equal((await request(base, 'POST', direct)).status, 409);
+
+  const prepared = await request(`${base}/prepare`, 'POST', {});
+  assert.equal(prepared.status, 200, JSON.stringify(prepared.body));
+  const { review_head, review_base } = prepared.body.worktree;
+  const accepted = await request(`${base}/merge`, 'POST', { approved: true, head: review_head, base: review_base });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.equal(accepted.body.worktree.status, 'accepted');
+  assert.equal(await readFile(join(isolated.cwd, filename), 'utf8'), 'merged result');
+  await assert.rejects(readFile(join(cwd, filename), 'utf8'), { code: 'ENOENT' });
+  const planningPath = `${projectPath}/planning`;
+  const draft = await request(`${planningPath}/preview`, 'POST', {});
+  assert.equal(draft.body.ready, true, JSON.stringify(draft.body));
+  const published = await request(`${planningPath}/publish`, 'POST', { token: draft.body.token, notes: 'Published worktree changes.' });
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  assert.equal((await request(base)).body.worktree.status, 'merged');
+  assert.equal((await request(`${projectPath}/items/${story.id}`, 'PATCH', { status: 'testing' })).status, 200);
+
+  const switched = await request(base, 'POST', direct);
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  assert.equal(switched.body.worktree, null);
+  assert.equal(switched.body.cwd, configured.body.cwd);
+  const reviewed = await wait(story.id, run => run?.status === 'review');
+  assert.match(reviewed.summary, /^start:/);
+  assert.equal(await readFile(join(isolated.cwd, filename), 'utf8'), 'merged result');
+  assert.equal(await readFile(join(cwd, filename), 'utf8'), 'merged result');
+  assert.equal((await request(`${base}/managed`, 'POST', {})).status, 409);
+
+  await restart();
+  assert.equal((await request(base, 'POST', { message: 'Follow up.' })).status, 200);
+  const continued = await wait(story.id, run => run?.status === 'review');
+  assert.equal(continued.workspace_mode, 'direct');
+  assert.equal(continued.cwd, configured.body.cwd);
+  assert.match(continued.summary, /^resume:/);
+  assert.equal((await request(`${projectPath}/items/${story.id}`, 'PATCH', { status: 'done' })).status, 200);
+  const directDraft = await request(`${planningPath}/preview`, 'POST', {});
+  assert.equal(directDraft.body.ready, true, JSON.stringify(directDraft.body));
+  assert.deepEqual(directDraft.body.stories.map(entry => entry.id), [story.id]);
+});
+
+test('acceptance stops only its own preview and rejected approval preserves it', async t => {
   const db = new DatabaseSync(':memory:');
   for (const name of (await readdir(new URL('./migrations/', import.meta.url))).filter(name => name.endsWith('.sql')).sort())
     db.exec(await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8'));
@@ -712,7 +1107,7 @@ test('approved merge stops only its own preview and rejected approval preserves 
   await assert.rejects(fetch(url));
   assert.equal((await fetch(otherUrl)).status, 200);
   assert.equal(workspace.item(story.id, 'owner').status, 'done');
-  await assert.rejects(runs.preview('owner', story.id, 'start-preview'), /merged/i);
+  await assert.rejects(runs.preview('owner', story.id, 'start-preview'), /accepted/i);
   assert.equal(runs.previews.state(story.id).status, 'stopped');
 });
 
@@ -1018,7 +1413,7 @@ test('brainstorm threads keep chat separate, finish with a summary and start a n
   let notes = (await request(`${base}/notes`)).body;
   assert.equal(notes.length, 1);
   assert.equal(notes[0].brainstorm_thread_id, first.id);
-  assert.match(notes[0].body, /Brainstorm thread started/);
+  assert.equal(notes[0].body, 'Brainstorm thread started');
   await request(`${base}/codex`, 'POST', { message: 'Continue the same discussion' });
   await wait(story.id, r => r?.status === 'needs_input');
   assert.equal((await request(`${base}/brainstorms`)).body.length, 1);
@@ -1228,14 +1623,17 @@ test('superseded recovery failure cannot hand a newer active run back to the use
   const run = { id: 'old', userId: 'owner', itemId: story.id, projectId: project.id, cwd: card.path,
     mode: 'implementation', validSummary: true, resolvingConflicts: true, done: false, resolveFinished() {}, rpc: { close: () => Promise.resolve() } };
   runs.live.set('old', run);
+  assert.equal(runs.state('owner', story.id).conflict_recovery_pending, true);
   runs.releaseFinished = async () => {
     insert('new', 'running');
     runs.live.set('new', { itemId: story.id, done: false });
     runs.handoff('owner', story.id, 'codex', 'in_progress');
   };
   runs.finish(run, 'review', 'Checked compatible resolution.');
+  assert.equal(runs.state('owner', story.id).conflict_recovery_pending, true);
   for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
   assert.equal(workspace.item(story.id, 'owner').next_actor, 'codex');
   assert.equal(runs.state('owner', story.id).id, 'new');
+  assert.equal(runs.state('owner', story.id).conflict_recovery_pending, false);
   assert.equal(db.prepare('select status from codex_runs where id=?').get('old').status, 'review');
 });

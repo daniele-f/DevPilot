@@ -1,3 +1,4 @@
+import { BrandLoadingStatus, LoadingPhase } from './ui/brand-loading-status';
 import { ErrorNotice } from './ui/error-notice';
 import { version as appVersion } from '../../package.json';
 import { ActivityDrawer } from './ui/activity-drawer';
@@ -7,11 +8,11 @@ import { ConfirmationOptions } from './ui/confirmation-options';
 import { NoteDrafts } from './core/note-drafts';
 import { readPanelState, writePanelState } from './core/panel-state';
 import { BoardKeyboard } from './ui/board-keyboard';
-import { Component, HostListener, Injector, afterEveryRender, afterNextRender, computed, effect, inject, signal, viewChild } from "@angular/core";
+import { Component, HostListener, Injector, afterEveryRender, afterNextRender, computed, effect, inject, linkedSignal, signal, viewChild } from "@angular/core";
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
-import { CdkDragDrop, DragDropModule } from "@angular/cdk/drag-drop";
+import { CdkDragDrop, CdkDragEnter, DragDropModule } from "@angular/cdk/drag-drop";
 import { A11yModule } from "@angular/cdk/a11y";
 import { AUTH } from "./core/auth";
 import { REPOSITORY, StoryView } from "./core/repository";
@@ -30,41 +31,65 @@ import { AuthPanel } from "./ui/auth-panel";
 import { ItemPanel, type ItemPanelContent, type ItemPanelPosition } from "./ui/item-panel";
 import { ConnectionsPanel } from "./ui/connections-panel";
 import { SettingsPage, type SettingsSection } from "./ui/settings-page";
+import { SettingsPreferences } from './core/settings-preferences';
 import { WorkflowSummary } from "./ui/workflow-summary";
 import { PreviewBadge } from './ui/preview-badge';
 import { PreviewStatus } from './ui/preview-status';
 import { PreviewChecklist } from './ui/preview-checklist';
 import { CodexStatusPill } from './ui/codex-status-pill';
+import { CodexStats } from './ui/codex-stats';
 import { PREVIEW_CONTEXT } from './core/preview-context';
 import { DETAILS_SEPARATOR, errorInfo } from './core/error-info';
 import { Title } from '@angular/platform-browser';
 import { DestroyRef, ElementRef, untracked } from '@angular/core';
-import { CardReferences, CardText } from './ui/card-references';
+import { CardReferences, CardText, MarkdownLabel } from './ui/card-references';
 import { CardReferencePreview } from './ui/card-reference-preview';
 import { BoardCardContent } from './ui/board-card-content';
+import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './ui/board-controls';
+import { CollapseToggle } from './ui/collapse-toggle';
+import { StoryCardSkeleton } from './ui/story-card-skeleton';
+import { StoryListEmpty } from './ui/story-list-empty';
+import { StoryPriority, StoryTypeSymbol } from './ui/story-indicators';
 import { CardReferenceTransition } from './ui/card-reference-transition';
 import { ModalDialog } from './ui/modal-dialog';
+import { BrowserNotifications } from './core/browser-notifications';
+import { GitGraph, type GitGraphPanelState } from './ui/git-graph';
+import type { GitGraphPage, GitLogFilters } from './core/git-graph';
+import { GitHistoryCache } from './core/git-history-cache';
+import { ProjectPlanningPanel, type PlanningView } from './ui/project-planning';
 
 interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
 @Component({
   selector: "app-root",
-  imports: [ModalDialog, CardText, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [ModalDialog, CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
     FormsModule,
     DatePipe,
     TitleCasePipe,
     DragDropModule,
     A11yModule,
     Icon,
+    BrandLoadingStatus,
     AuthPanel,
     ItemPanel,
     ConnectionsPanel,
+    GitGraph,
     SettingsPage,
     WorkflowSummary,
     PreviewBadge,
     PreviewStatus,
     PreviewChecklist,
     CodexStatusPill,
+    CodexStats,
+    CollapseToggle,
+    ProjectSummary,
+    ProjectPlanningPanel,
+    StoryCardSkeleton,
+    StoryListEmpty,
+    StoryPriority,
+    StorySearch,
+    StoryTypeSymbol,
+    StoryViewSwitcher,
   ],
   templateUrl: "./app.html",
 })
@@ -73,14 +98,6 @@ export class App {
   private readonly referenceTransition = inject(CardReferenceTransition);
   private readonly referenceHost = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
-  cardDateFormat(createdAt: string): 'HH:mm' | 'MMM d' {
-    const created = new Date(createdAt);
-    const today = new Date();
-    return created.getFullYear() === today.getFullYear()
-      && created.getMonth() === today.getMonth()
-      && created.getDate() === today.getDate() ? 'HH:mm' : 'MMM d';
-  }
-
   private readonly title = inject(Title);
   readonly previewContext = inject(PREVIEW_CONTEXT);
   readonly previewSourceStoryUrl = computed(() => {
@@ -102,11 +119,14 @@ export class App {
     if (event.key === 'Escape') {
       if (event.target instanceof Element && event.target.closest('dialog[open]')) return;
       if (this.accountMenuOpen()) { event.preventDefault(); this.closeAccountMenu(); return; }
-      if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
-      else if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
+      if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
+      else if (this.projectForm()) { event.preventDefault(); if (!this.store.busy()) this.projectForm.set(null); }
+      else if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
+      else if (this.panel()) { this.itemPanel()?.onEscape(event); }
+      else if (this.connectionProject()) { this.connectionsPanel()?.dismiss(event); }
       else if (this.mobileNav() && !this.panel() && !this.projectForm() && !this.connectionProject()) {
         event.preventDefault(); this.mobileNav.set(false);
-      }
+      } else this.historyGraph()?.dismissSelection(event);
       return;
     }
     if (event.key !== '?' || event.ctrlKey || event.altKey || event.metaKey || !this.auth?.user()) return;
@@ -130,7 +150,9 @@ export class App {
     }, { injector: this.injector });
   }
   private readonly codex = inject(CODEX_RUNS, { optional: true });
+  private readonly browserNotifications = inject(BrowserNotifications);
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
+  private readonly connectionsPanel = viewChild(ConnectionsPanel);
   readonly previewChecklistSidePanelOpen = computed(() =>
     this.activityOpen() || (!!this.panel() && !this.itemPanel()?.fullscreen()));
   private readonly settingsPage = viewChild<SettingsPage>('settingsPage');
@@ -140,7 +162,8 @@ export class App {
   readonly activityApproval = signal('');
   readonly activityError = signal('');
   readonly activityGroups = computed<ActivityGroup[]>(() => [
-    { key: 'action', title: 'Needs your action', entries: this.codexRuns().filter(run => run.status === 'waiting' || run.status === 'needs_input' || (run.item.next_actor === 'user' && run.item.status !== 'testing' && run.item.status !== 'done')) },
+    { key: 'action', title: 'Needs your action', entries: this.codexRuns().filter(run => run.status === 'waiting' || run.status === 'needs_input'
+      || (run.item.next_actor === 'user' && run.item.status !== 'testing' && run.item.status !== 'done' && (!run.brainstorm_finished || run.item.next_action))) },
     { key: 'working', title: 'Working agents', entries: this.codexRuns().filter(run => run.status === 'starting' || run.status === 'running') },
     { key: 'preview', title: 'Running previews', entries: this.codexRuns().filter(run => run.preview?.status === 'running') },
     { key: 'review', title: 'Awaiting review', entries: this.codexRuns().filter(run => run.item.status === 'testing') },
@@ -148,6 +171,7 @@ export class App {
   readonly attentionCount = computed(() => new Set(this.activityGroups()
     .filter(group => group.key !== 'working')
     .flatMap(group => group.entries.map(run => run.item.id))).size);
+  readonly activityMergePhase = signal<LoadingPhase>('idle');
   readonly activityCanApprove = (run: CodexOverview): boolean => this.canApproveActivity(run);
   canApproveActivity(run: CodexOverview): boolean {
     return !!this.codex?.workspaceAction && run.worktree?.status === 'prepared' && run.worktree.merge_mode === 'managed'
@@ -156,12 +180,20 @@ export class App {
   async approveActivity(run: CodexOverview): Promise<void> {
     if (this.activityApproval() || !this.canApproveActivity(run)) return;
     this.activityApproval.set(run.item.id); this.activityError.set('');
+    this.activityMergePhase.set('pending');
     try {
-      await this.codex!.workspaceAction!(run.item.id, 'merge', { approved: true, head: run.worktree!.review_head!, base: run.worktree!.review_base! });
-      this.codexRuns.set(await this.codex!.overview!());
+      const result = await this.codex!.workspaceAction!(run.item.id, 'merge', { approved: true, head: run.worktree!.review_head!, base: run.worktree!.review_base! });
+      this.activityMergePhase.set(['accepted', 'merged'].includes(result.worktree?.status ?? '') ? 'success' : 'idle');
+      this.updateCodexRuns(await this.codex!.overview!());
       await this.store.refreshItems(true);
-    } catch (error) { this.activityError.set(message(error)); }
-    finally { this.activityApproval.set(''); }
+    } catch (error) {
+      if (this.activityMergePhase() === 'pending') this.activityMergePhase.set('idle');
+      this.activityError.set(message(error));
+    } finally { this.activityApproval.set(''); }
+  }
+  private updateCodexRuns(runs: CodexOverview[]): void {
+    this.codexRuns.set(runs);
+    this.browserNotifications.observe(BrowserNotifications.entries(runs));
   }
   readonly attentionRequest = signal(0);
   readonly attentionOpening = signal(false);
@@ -185,9 +217,94 @@ export class App {
     } finally { this.attentionOpening.set(false); }
   }
   readonly auth = inject(AUTH);
+  private readonly preferences = inject(SettingsPreferences);
+  protected readonly codexStatsVisibility = this.preferences.codexStatsVisibility;
+  protected readonly timestampFormats = this.preferences.timestampFormats;
+  protected readonly showCodexStats = computed(() =>
+    this.auth.local && Object.values(this.codexStatsVisibility()).some(Boolean));
   private readonly repo = inject(REPOSITORY);
-  private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
+  readonly planningAvailable = !!this.repo?.planning;
   readonly store = new WorkspaceStore(this.repo);
+  readonly projectViews = [
+    { id: 'stories', label: 'Stories' },
+    { id: 'milestones', label: 'Milestones' },
+    { id: 'done', label: 'Done Stories' },
+    { id: 'releases', label: 'Releases' },
+  ] as const;
+  readonly projectView = linkedSignal<string | null, 'stories' | PlanningView>({
+    source: () => this.store.projectId(),
+    computation: () => 'stories',
+  });
+  private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
+  readonly signInPhase = signal<LoadingPhase>('idle');
+  protected readonly gitGraphAvailable = !!this.codex?.gitGraph;
+  protected readonly historyView = linkedSignal({
+    source: () => ({ projectId: this.store.projectId(), userId: this.accountId() }),
+    computation: (): 'history' | undefined => undefined,
+  });
+  protected readonly historyOpen = computed(() => !!this.historyView());
+  protected readonly historyBranchesOpen = signal(false);
+  protected readonly gitGraphHistory = signal<GitGraphPanelState>({ state: 'loading' });
+  protected readonly historyGraph = viewChild<GitGraph>('projectHistory');
+  protected readonly historyQuery = signal('');
+  protected readonly logFilters = linkedSignal((): GitLogFilters => {
+    this.store.projectId();
+    return {};
+  });
+  protected setLogFilters(filters: GitLogFilters): void {
+    this.logFilters.set(filters);
+    this.reloadGitGraph();
+  }
+
+  private reloadGitGraph(): void {
+    if (this.gitGraphHistory().state !== 'ready') {
+      this.resetGitGraph();
+      return;
+    }
+    this.gitGraphMoreError.set('');
+    this.gitGraphLoadingMore.set(true);
+    this.gitGraphRequest.set({ reload: true });
+  }
+  private readonly historyCache = computed(() => new GitHistoryCache(this.accountId(), this.store.projectId()));
+  protected readonly readGitChanges = (hash: string, signal: AbortSignal) => {
+    const project = this.store.projectId()!;
+    return this.historyCache().changes(hash, signal, () => this.codex!.gitChanges!(project, hash, signal));
+  };
+  protected readonly readGitDiff = (hash: string, file: string, signal: AbortSignal, full: boolean) => {
+    const project = this.store.projectId()!;
+    return this.historyCache().diff(hash, file, full, signal, () => this.codex!.gitFileDiff!(project, hash, file, signal, full));
+  };
+  private readonly gitGraphRequest = signal<{ page?: GitGraphPage; reload?: boolean }>({});
+  protected readonly gitGraphLoadingMore = signal(false);
+  protected readonly gitGraphMoreError = signal('');
+  protected readonly historyCards = computed(() =>
+    new Set(this.store.items().map(item => item.card_number).filter(number => number != null)),
+  );
+
+  protected refreshGitGraph(): void {
+    if (this.gitGraphHistory().state === 'loading' || this.gitGraphLoadingMore()) return;
+    this.reloadGitGraph();
+  }
+
+  private resetGitGraph(): void {
+    this.gitGraphHistory.set({ state: 'loading' });
+    this.gitGraphLoadingMore.set(false);
+    this.gitGraphMoreError.set('');
+    this.gitGraphRequest.set({});
+  }
+
+  protected loadMoreGitGraph(): void {
+    const history = this.gitGraphHistory();
+    if (history.state !== 'ready' || !history.nextPage || this.gitGraphLoadingMore()) return;
+    this.gitGraphMoreError.set('');
+    this.gitGraphLoadingMore.set(true);
+    this.gitGraphRequest.set({ page: history.nextPage });
+  }
+
+  protected openHistoryCard(cardNumber: number): void {
+    const item = this.store.items().find(candidate => candidate.card_number === cardNumber);
+    if (item) this.openItem(item);
+  }
   readonly storyViews = signal<{ userId: string; projectId: string; events: StoryView[] } | null>(null);
   readonly reopening = signal(false);
   private historyVersion = 0;
@@ -230,8 +347,23 @@ export class App {
   readonly view = signal<"board" | "list">("board");
   readonly archived = signal(false);
   readonly search = signal("");
+
+  selectStoryView(view: StoryDisplayMode): void {
+    if (view === 'history') {
+      if (!this.gitGraphAvailable || view === this.historyView()) return;
+      this.historyQuery.set('');
+      this.resetGitGraph();
+      this.historyView.set(view);
+      this.archived.set(false);
+      return;
+    }
+    this.historyView.set(undefined);
+    if (view !== 'archive') this.view.set(view);
+    this.archived.set(view === 'archive');
+  }
   readonly mobileNav = signal(false);
   readonly sidebarCollapsed = signal(false);
+  protected readonly sidebarIsCollapsed = computed(() => this.sidebarCollapsed() && !this.settingsOpen());
   readonly collapsedLanes = signal<Readonly<Record<string, readonly Status[]>>>({});
   readonly boardColumns = computed(() => this.statuses.map(status =>
     this.laneCollapsed(status.id) ? '36px' : 'var(--expanded-lane-width, minmax(200px, 300px))',
@@ -362,7 +494,7 @@ export class App {
     heading.style.setProperty('--settings-exit-scale', String(scale));
   }
   readonly theme = signal<"dark" | "light">("dark");
-  readonly panel = signal<{ item: Item | null; status: Status } | null>(null);
+  readonly panel = signal<{ item: Item | null; status: Status; milestoneId?: string } | null>(null);
   readonly referenceHistory = signal<ReferenceVisit[]>([]);
   readonly referenceNavigating = signal(false);
   readonly referencePanelKey = signal(0);
@@ -410,6 +542,49 @@ export class App {
   deleteName = "";
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
+    effect(onCleanup => {
+      const projectId = this.store.projectId();
+      if (!this.historyOpen() || !projectId || !this.codex?.gitGraph) return;
+      const { page, reload } = this.gitGraphRequest();
+      const previous = page ? untracked(this.gitGraphHistory) : null;
+      const controller = new AbortController();
+      onCleanup(() => controller.abort());
+      const filters = this.logFilters();
+      const fetchPage = (cursor?: GitGraphPage) => this.codex!.gitGraph!(projectId, controller.signal, cursor, filters);
+      const load = async () => {
+        let result = await fetchPage(page);
+        if (!reload || result.state !== 'ready' || !result.nextPage) return result;
+        // Swap all rows together so a selected commit on a later page stays visible.
+        const commits = [...result.commits];
+        while (result.nextPage) {
+          controller.signal.throwIfAborted();
+          result = await fetchPage(result.nextPage);
+          if (result.state !== 'ready') return result;
+          commits.push(...result.commits);
+        }
+        return { ...result, commits };
+      };
+      void load().then(
+        result => {
+          if (controller.signal.aborted) return;
+          this.gitGraphLoadingMore.set(false);
+          if (previous?.state !== 'ready') this.gitGraphHistory.set(result);
+          else if (result.state === 'ready') {
+            this.gitGraphHistory.set({ ...result, commits: [...previous.commits, ...result.commits] });
+          } else this.gitGraphMoreError.set('The local checkout is unavailable. Use Refresh to load history again.');
+        },
+        error => {
+          if (controller.signal.aborted) return;
+          this.gitGraphLoadingMore.set(false);
+          if (page || reload) this.gitGraphMoreError.set(message(error));
+          else this.gitGraphHistory.set({ state: 'error', error: message(error) });
+        },
+      );
+    });
+    effect(() => {
+      if (this.historyView() === 'history' && !this.gitGraphMoreError()) this.loadMoreGitGraph();
+    });
+    this.destroyRef.onDestroy(this.browserNotifications.onCardOpen((itemId, projectId) => void this.openNotificationCard(itemId, projectId)));
     this.destroyRef.onDestroy(this.references.attach(this.referenceHost.nativeElement));
     this.destroyRef.onDestroy(() => this.referenceTransition.clear());
     const subscription = this.references.requested.subscribe(item => void this.openReference(item));
@@ -463,6 +638,7 @@ export class App {
       const preview = this.previewContext();
       this.activityOpen.set(false);
       this.codexRuns.set([]);
+      this.browserNotifications.reset();
       this.codexSyncError.set('');
       if (!userId || !this.codex?.overview) return;
       let stopped = false;
@@ -477,7 +653,10 @@ export class App {
         try {
           const runs = await this.codex!.overview!();
           failures = 0;
-          if (!stopped) { this.codexRuns.set(runs); this.codexSyncError.set(''); }
+          if (!stopped) {
+            this.updateCodexRuns(runs);
+            this.codexSyncError.set('');
+          }
         } catch (error) {
           failures = Math.min(failures + 1, 5);
           if (!stopped) this.codexSyncError.set((preview
@@ -524,6 +703,7 @@ export class App {
       this.panelsReadyFor.set(null);
       this.accountMenuOpen.set(false);
       this.activityOpen.set(false);
+      this.historyBranchesOpen.set(false);
       this.shortcutsOpen.set(false);
       this.view.set('board');
       this.archived.set(false);
@@ -557,6 +737,15 @@ export class App {
         ));
       }
     });
+  }
+  private async openNotificationCard(itemId: string, projectId: string): Promise<void> {
+    if (!this.auth.user() || !this.store.projects().some(project => project.id === projectId)) return;
+    if (this.store.projectId() !== projectId) await this.selectProject(projectId);
+    const item = this.store.items().find(candidate => candidate.id === itemId);
+    if (item) {
+      this.openItem(item);
+      this.activityOpen.set(false);
+    }
   }
   column(status: Status): Item[] {
     return this.lanes().get(status) ?? [];
@@ -592,11 +781,16 @@ export class App {
       connectionProjectId: this.liveConnectionProject()?.id ?? null,
       activityOpen: this.activityOpen(), shortcutsOpen: this.shortcutsOpen(),
       view: this.view(), archived: this.archived(),
+      historyView: this.historyView(),
+      historyBranchesOpen: this.historyBranchesOpen(),
     });
   }
 
   async selectProject(id: string, fromReference = false): Promise<void> {
     if (!this.store.projects().some(project => project.id === id)) return;
+    if (id !== this.store.projectId()) {
+      this.historyBranchesOpen.set(false);
+    }
     if (!fromReference) this.clearReferenceNavigation();
     this.settingsOpen.set(false);
     this.connectionProject.set(null);
@@ -613,6 +807,8 @@ export class App {
         settingsSection: this.settingsOpen() ? this.settingsSection() : null,
         connectionProjectId: null, activityOpen: this.activityOpen(), shortcutsOpen: this.shortcutsOpen(),
         view: this.view(), archived: false,
+        historyView: id === this.store.projectId() ? this.historyView() : undefined,
+        historyBranchesOpen: this.historyBranchesOpen(),
       });
     }
     await this.store.selectProject(id);
@@ -653,6 +849,8 @@ export class App {
       if (saved.storyId && !story) return;
       this.view.set(saved.view);
       this.archived.set(saved.archived);
+      this.historyBranchesOpen.set(saved.historyBranchesOpen === true);
+      if (saved.historyView && saved.projectId) this.selectStoryView(saved.historyView);
       if (story) this.openItem(story);
       if (saved.settingsSection) this.openSettings(saved.settingsSection, saved.settingsProjectId ?? saved.projectId);
       const connection = this.store.projects().find(project => project.id === saved.connectionProjectId);
@@ -687,7 +885,19 @@ export class App {
       if (current()) this.error.set(`The source story could not be opened: ${message(error)}`);
     }
   }
-  openItem(item: Item | null = null, status: Status = "ideas"): void {
+  async openPlanningStory(id: string): Promise<void> {
+    const projectId = this.store.projectId();
+    let item = this.store.items().find(story => story.id === id);
+    if (!item) {
+      await this.store.refreshItems(true);
+      if (this.store.projectId() !== projectId) return;
+      item = this.store.items().find(story => story.id === id);
+    }
+    if (item) this.openItem(item);
+    else this.error.set('This story is unavailable. Refresh the project and try again.');
+  }
+
+  openItem(item: Item | null = null, status: Status = "ideas", milestoneId?: string): void {
     if (this.referenceNavigating()) return;
     if (this.panel()) {
       if (this.panel()?.item?.id === item?.id) return;
@@ -699,9 +909,14 @@ export class App {
     this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.panelLane = this.panelOpener?.closest('.board-column')?.querySelector('.lane-toggle')?.getAttribute('aria-controls') ?? null;
     this.panelError.set("");
-    this.panel.set({ item, status });
+    this.panel.set({ item, status, milestoneId });
     if (item) this.recordStoryOpening(item);
   }
+  clickCard(event: MouseEvent, item: Item): void {
+    if (event.target instanceof Element && event.target.closest('a')) return;
+    this.openItem(item);
+  }
+
   activateCard(event: KeyboardEvent, item: Item): void {
     if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return;
     event.preventDefault();
@@ -792,7 +1007,12 @@ export class App {
         if (previous) this.referenceHistory.update(history => history.slice(0, -1));
         else if (source) this.referenceHistory.update(history => [...history.slice(-49), { item: source, position: sourcePosition }]);
         else this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        const position = previous?.position ?? { ...sourcePosition, scrollTop: 0, stacked: sourcePosition.fullscreen };
+        const position = previous?.position ?? {
+          scrollTop: 0,
+          fullscreen: sourcePosition.fullscreen,
+          stacked: sourcePosition.fullscreen,
+          follow: sourcePosition.follow,
+        };
         this.showReference(item, position, !previous, content);
         return this.referenceRendered(item.id, current);
       }, { stacked: !previous && sourcePosition.fullscreen });
@@ -810,7 +1030,15 @@ export class App {
     } finally {
       if (current()) {
         this.referenceNavigating.set(false);
-        afterNextRender(() => { if (current()) this.itemPanel()?.focusReference(); }, { injector: this.injector });
+        afterNextRender(() => {
+          if (!current()) return;
+          const panel = this.itemPanel();
+          // The return animation can change the scroll range as the panel resizes.
+          if (previous && panel?.item()?.id === target.id) {
+            panel.restoreScrollPosition(previous.position.scrollTop);
+          }
+          panel?.focusReference();
+        }, { injector: this.injector });
       }
     }
   }
@@ -855,6 +1083,8 @@ export class App {
       this.error.set(message(e));
     }
   }
+  readonly setContextStory = (itemId: string, contextItemId: string, linked: boolean): Promise<void> =>
+    this.store.setContextStory(itemId, contextItemId, linked);
   readonly persistCard = async (draft: ItemDraft): Promise<void> => {
     const item = this.openPanelItem();
     if (!item || this.openPanelRemoved()) throw new Error('This story is no longer available.');
@@ -871,6 +1101,15 @@ export class App {
     } catch (e) {
       this.panelError.set(message(e));
     }
+  }
+  async openFork(item: Item): Promise<void> {
+    const account = this.accountId();
+    await this.store.refreshItems(true);
+    if (account !== this.accountId() || item.project_id !== this.store.projectId()) return;
+    this.store.items.update(items => items.some(candidate => candidate.id === item.id) ? items : [...items, item]);
+    this.clearReferenceNavigation();
+    this.showReference(item, null, false);
+    this.notify('Story forked');
   }
   async archiveItem(): Promise<void> {
     const item = this.openPanelItem();
@@ -906,6 +1145,13 @@ export class App {
       this.error.set(message(e));
     }
   }
+  appendLanePlaceholder(event: CdkDragEnter<Status, unknown>): void {
+    if (event.item.dropContainer === event.container) return;
+    // Sorting is disabled, so this position stays fixed until the card leaves.
+    event.container.element.nativeElement
+      .querySelector('.column-items')
+      ?.appendChild(event.item.getPlaceholderElement());
+  }
   drop(event: CdkDragDrop<Status, Status, Item>): void {
     if (event.previousContainer !== event.container)
       void this.changeStatus(event.item.data, event.container.data);
@@ -921,6 +1167,7 @@ export class App {
   async signOut(): Promise<void> {
     try {
       await this.auth.signOut();
+      this.signInPhase.set('idle');
     } catch (e) {
       this.error.set(message(e));
     }

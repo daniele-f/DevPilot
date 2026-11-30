@@ -1,0 +1,1 @@
+alter table codex_text_settings drop column restrict_title_rewrites;

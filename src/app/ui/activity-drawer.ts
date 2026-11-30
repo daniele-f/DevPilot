@@ -1,4 +1,6 @@
-import { CardText } from './card-references';
+import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
+import { CardText, MarkdownLabel } from './card-references';
+import { NoteContent } from './note-content';
 import { ErrorNotice } from './error-notice';
 import { A11yModule, CdkTrapFocus } from '@angular/cdk/a11y';
 import { DOCUMENT } from '@angular/common';
@@ -16,7 +18,7 @@ export interface ActivityGroup {
 
 @Component({
   selector: 'dp-activity-drawer',
-  imports: [CardText, ErrorNotice, A11yModule, Icon],
+  imports: [BrandLoadingStatus, CardText, MarkdownLabel, NoteContent, ErrorNotice, A11yModule, Icon],
   templateUrl: './activity-drawer.html',
   styleUrls: ['./activity-drawer.css', './story-open.css'],
   host: { '(keydown.escape)': 'escape($event)' },
@@ -30,6 +32,7 @@ export class ActivityDrawer {
   readonly count = input(0);
   readonly busy = input(false);
   readonly approving = input('');
+  readonly mergePhase = input<LoadingPhase>('idle');
   readonly error = input('');
   readonly canApprove = input.required<(run: CodexOverview) => boolean>();
   readonly close = output<void>();
@@ -80,8 +83,7 @@ export class ActivityDrawer {
       : run.approval ? 'Approval needed' : 'Your input is needed';
   }
   reviewHint(run: CodexOverview): string {
-    return run.worktree?.status === 'merged' ? 'Changes merged. Final acceptance remains yours.'
-      : this.canApprove()(run) ? 'Approve merges the prepared version you tested.' : 'Open the story to prepare and test this version.';
+    return this.canApprove()(run) ? 'Mark the tested story Done.' : 'Open the story to prepare and test this version.';
   }
   showDetails(entry: CodexOverview, group: string, element: HTMLElement): void {
     this.keepDetails();

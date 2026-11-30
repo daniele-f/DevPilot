@@ -6,6 +6,7 @@ import { CODEX_RUNS } from '../core/codex-runs';
 import { PREVIEW_CONTEXT } from '../core/preview-context';
 import { message } from '../core/store';
 import { Icon } from './icon';
+import { BrandLoadingStatus } from './brand-loading-status';
 import { RewriteHighlight } from './rewrite-highlight';
 
 let nextBubbleId = 0;
@@ -17,10 +18,11 @@ function generationId(): string {
 
 @Component({
   selector: 'dp-rewrite-text',
-  imports: [A11yModule, OverlayModule, Icon, NgTemplateOutlet, RewriteHighlight],
-  host: { '(window:resize)': 'refreshPlacement()' },
+  imports: [BrandLoadingStatus, A11yModule, OverlayModule, Icon, NgTemplateOutlet, RewriteHighlight],
+  host: { '(window:resize)': 'refreshPlacement()', '[class.composer]': 'composer()' },
   template: `
     <div class="rewrite-field"><ng-content />
+    <div [class.codex-composer-actions]="composer()">
     @if (client?.rewrite) {
       <button #trigger type="button" class="rewrite-trigger" cdkOverlayOrigin #origin="cdkOverlayOrigin"
         [attr.aria-label]="'Rewrite ' + label() + ' using AI'"
@@ -36,6 +38,8 @@ function generationId(): string {
         <ng-container [ngTemplateOutlet]="bubble" />
       </ng-template>
     }
+    <ng-content select="[composer-control]" />
+    </div>
     </div>
     @if (open() && !side()) {
       <div class="rewrite-inline"><ng-container [ngTemplateOutlet]="bubble" /></div>
@@ -47,10 +51,10 @@ function generationId(): string {
           cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown)="$event.stopPropagation()"
           (keydown.escape)="onOverlayKeydown($event)">
           <strong>Rewrite with AI</strong>
+          <dp-brand-loading-status size="compact" [label]="'Rewriting ' + label()" [context]="context()"
+            [phase]="working() ? 'pending' : suggestion() && !stale() ? 'success' : 'idle'" />
           <div class="rewrite-body" aria-live="polite" [attr.aria-busy]="working()">
-            @if (working()) {
-              <div class="rewrite-loading" role="status"><span class="rewrite-spinner" aria-hidden="true"></span>Rewriting your text...</div>
-            } @else if (error()) {
+            @if (error()) {
               <p class="error" role="alert">{{error()}}</p>
               @if (previewContext(); as preview) { <a [href]="preview.mainUrl">Open main workspace</a> }
             } @else if (suggestion(); as preview) {
@@ -61,7 +65,7 @@ function generationId(): string {
           </div>
           <div class="rewrite-actions">
             @if (suggestion()) {
-              <button type="button" class="secondary" [disabled]="disabled() || stale() || working()" (click)="accept()">Replace text</button>
+<button type="button" class="secondary" [disabled]="disabled() || stale() || working()" [title]="disabled() ? 'Unavailable because rewriting is disabled' : stale() ? 'This rewrite is no longer current' : working() ? 'Unavailable while the rewrite is being generated' : null" (click)="accept()">Replace text</button>
             }
             <button type="button" class="text-button" cdkFocusInitial (click)="cancel()">Cancel</button>
           </div>
@@ -76,16 +80,13 @@ function generationId(): string {
     .rewrite-trigger { position: absolute; bottom: 6px; left: 8px; z-index: 3; display: grid; place-items: center; width: 28px; height: 28px; padding: 4px; border: 1px solid transparent; border-radius: 6px; background: var(--input); color: var(--ai-author); cursor: pointer; }
     .rewrite-trigger:hover:not(:disabled), .rewrite-trigger[aria-expanded="true"] { background: var(--hover); border-color: var(--border); }
     .rewrite-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    :host(.composer) .rewrite-trigger { position: static; flex: none; background: transparent; }
     .rewrite-bubble { display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; width: min(420px, calc(100vw - 24px)); max-height: min(480px, calc(100dvh - 24px)); padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--raised); color: var(--text); box-shadow: var(--shadow); font-size: 14px; line-height: 1.6; font-weight: 400; }
     .rewrite-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
     .rewrite-body p { margin: 0; }
     .rewrite-body p + p { margin-top: 10px; }
     .rewrite-content { white-space: pre-wrap; user-select: text; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--input); }
     .rewrite-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex-shrink: 0; }
-    .rewrite-loading { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
-    .rewrite-spinner { width: 18px; height: 18px; flex-shrink: 0; border: 2px solid var(--border); border-top-color: var(--ai-author); border-radius: 50%; animation: rewrite-spin 800ms linear infinite; }
-    @keyframes rewrite-spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .rewrite-spinner { animation: none; } }
   `],
 })
 export class RewriteText {
@@ -99,6 +100,7 @@ export class RewriteText {
   readonly confirmedText = input<string | null>(null);
   private readonly lastConfirmation = signal<{ text: string; context: string; project: string; field: string } | null>(null);
   readonly disabled = input(false);
+  readonly composer = input(false);
   readonly generateTitle = input(false);
   readonly acceptedTitle = output<string>();
   readonly accepted = output<string>();

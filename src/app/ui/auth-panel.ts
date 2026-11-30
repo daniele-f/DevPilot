@@ -1,6 +1,7 @@
+import type { LoadingPhase } from './brand-loading-status';
 import { ErrorNotice } from './error-notice';
 import { QuickAccept } from "./quick-accept";
-import { Component, inject, signal } from "@angular/core";
+import { Component, inject, output, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { AUTH } from "../core/auth";
 import { message } from "../core/store";
@@ -12,7 +13,7 @@ import { Icon } from "./icon";
     <div class="auth-layout">
       <section class="auth-story">
         <div class="brand">
-          <span class="brand-mark">➤</span> DevPilot<span class="version"
+          <span class="brand-mark"><svg viewBox="0 0 22 22" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span> DevPilot<span class="version"
             >v0.1</span
           >
         </div>
@@ -117,7 +118,7 @@ import { Icon } from "./icon";
           @if (notice()) {
             <p class="notice" role="status">{{ notice() }}</p>
           }
-          <button class="primary auth-submit" [disabled]="busy()">
+          <button class="primary auth-submit" [disabled]="busy()" title="Unavailable while the account request is processing">
             {{
               busy()
                 ? "Please wait…"
@@ -169,12 +170,14 @@ export class AuthPanel {
   readonly auth = inject(AUTH);
   readonly mode = signal<"signin" | "signup" | "reset">("signin");
   readonly busy = signal(false);
+  readonly signInPhase = output<LoadingPhase>();
   readonly error = signal("");
   readonly notice = signal("");
   email = "";
   password = "";
   remember = false;
   switchMode(mode: "signin" | "signup" | "reset"): void {
+    this.signInPhase.emit('idle');
     this.mode.set(mode);
     this.error.set("");
     this.notice.set("");
@@ -182,6 +185,8 @@ export class AuthPanel {
   }
   async submit(): Promise<void> {
     if (this.busy()) return;
+    const signingIn = this.mode() === 'signin' && !this.auth.recovery();
+    if (signingIn) this.signInPhase.emit('pending');
     this.busy.set(true);
     this.error.set("");
     this.notice.set("");
@@ -198,7 +203,9 @@ export class AuthPanel {
         this.notice.set("If an account exists, you’ll receive a reset link.");
       } else await this.auth.signIn(this.email.trim(), this.password, this.remember);
       this.password = "";
+      if (signingIn) this.signInPhase.emit('success');
     } catch (error) {
+      if (signingIn) this.signInPhase.emit('idle');
       this.error.set(message(error));
     } finally {
       this.busy.set(false);

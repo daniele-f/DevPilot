@@ -4,6 +4,7 @@ import { Account, AccountAuth } from "./auth";
 import { Repository, StoryView } from "./repository";
 import { NoteEvent } from "./note-events";
 import { CardImage, NoteImageUpload } from './note-images';
+import type { ProjectPlanning } from './project-planning';
 import {
   Item,
   Activity,
@@ -87,6 +88,25 @@ export class LocalAuth implements AccountAuth {
 
 export class LocalRepository implements Repository {
   constructor(private readonly api: LocalApi) {}
+  private planningPath(projectId: string): string {
+    return `/projects/${encodeURIComponent(projectId)}/planning`;
+  }
+  readonly planning: ProjectPlanning = {
+    read: projectId => this.api.call(this.planningPath(projectId)),
+    milestones: projectId => this.api.call(this.planningPath(projectId) + '/milestones'),
+    saveMilestone: (projectId, value, id) => this.api.call(
+      this.planningPath(projectId) + '/milestones' + (id ? '/' + encodeURIComponent(id) : ''), id ? 'PATCH' : 'POST', value),
+    link: (projectId, storyId, milestoneId) => this.api.call(
+      `/projects/${encodeURIComponent(projectId)}/items/${encodeURIComponent(storyId)}`, 'PATCH', { milestone_id: milestoneId }),
+    preview: projectId => this.api.call(this.planningPath(projectId) + '/preview', 'POST', {}),
+    cancel: (projectId, token) => this.api.call(this.planningPath(projectId) + '/preview/' + encodeURIComponent(token), 'DELETE'),
+    publish: (projectId, token, notes) => this.api.call(this.planningPath(projectId) + '/publish', 'POST', { token, notes }),
+    commit: (projectId, releaseId) => this.api.call(this.planningPath(projectId) + '/commits/' + encodeURIComponent(releaseId)),
+  };
+  setContextStory(itemId: string, contextItemId: string, linked: boolean): Promise<Item> {
+    return this.api.call(`/items/${encodeURIComponent(itemId)}/context-stories/${encodeURIComponent(contextItemId)}`,
+      linked ? 'PUT' : 'DELETE');
+  }
   storyViews(projectId: string): Promise<StoryView[]> {
     return this.api.call(`/projects/${encodeURIComponent(projectId)}/story-views`);
   }
@@ -143,7 +163,12 @@ export class LocalRepository implements Repository {
     return this.api.call(
       `/projects/${encodeURIComponent(projectId)}/items${id ? "/" + encodeURIComponent(id) : ""}`,
       id ? "PATCH" : "POST",
-      validateItem(draft),
+      {
+        ...validateItem(draft),
+        ...(!id && draft.context_story_ids?.length ? { context_story_ids: draft.context_story_ids } : {}),
+        ...(!id && draft.codex_model ? { codex_model: draft.codex_model } : {}),
+        ...(!id && draft.milestone_id ? { milestone_id: draft.milestone_id } : {}),
+      },
     );
   }
   archiveItem(id: string, archived: boolean): Promise<Item> {

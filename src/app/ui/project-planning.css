@@ -1,0 +1,73 @@
+.planning-section, .planning-group {
+  display: grid;
+  gap: 12px;
+}
+
+.planning-section {
+  gap: 20px;
+}
+
+.planning-heading, .planning-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.planning-heading {
+  justify-content: space-between;
+}
+
+button.text-button {
+  justify-self: start;
+  text-align: left;
+}
+
+.planning-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.planning-list:empty {
+  display: none;
+}
+
+.planning-list li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+
+.planning-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.story-link {
+  flex: 1 1 16rem;
+}
+
+.release-preview {
+  width: min(760px, 100%);
+}
+
+.release-preview footer {
+  flex-wrap: wrap;
+}
+
+.release-notes {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.planning-copy, pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
