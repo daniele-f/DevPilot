@@ -37,6 +37,7 @@ export interface ReleasePreview {
   token: string;
   branch: string;
   version: string | null;
+  requested_version?: string;
   stories: (PlanningStory & { ready: boolean; readiness: string })[];
   in_progress: number;
   ready: boolean;
@@ -65,7 +66,7 @@ export interface ProjectPlanning {
   milestones(projectId: string): Promise<Milestone[]>;
   saveMilestone(projectId: string, value: Pick<Milestone, 'name' | 'goal'> | { complete: true }, id?: string): Promise<Milestone>;
   link(projectId: string, storyId: string, milestoneId: string): Promise<void>;
-  preview(projectId: string): Promise<ReleasePreview>;
+  preview(projectId: string, version?: string): Promise<ReleasePreview>;
   cancel(projectId: string, token: string): Promise<void>;
   resolve(projectId: string, token: string, signal: AbortSignal): Promise<ReleasePreview>;
   cancelRecovery(projectId: string, token: string): Promise<void>;

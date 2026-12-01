@@ -389,7 +389,11 @@ export async function startLocalServer({
           else if (method === 'GET' && action === 'milestones' && !id) result = planning.milestones(userId, projectId);
           else if (action === 'milestones' && ((method === 'POST' && !id) || (method === 'PATCH' && id)))
             result = planning.milestone(userId, projectId, await body(request), id);
-          else if (method === 'POST' && action === 'preview' && !id) result = planning.preview(userId, projectId);
+          else if (method === 'POST' && action === 'preview' && !id) {
+            const value = request.headers['content-type'] || Number(request.headers['content-length']) || request.headers['transfer-encoding']
+              ? await body(request) : {};
+            result = planning.preview(userId, projectId, value.version);
+          }
           else if (method === 'DELETE' && action === 'preview' && id) result = planning.cancel(userId, projectId, id);
           else if (method === 'POST' && action === 'resolve' && id) {
             const controller = new AbortController();

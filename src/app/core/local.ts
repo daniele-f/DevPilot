@@ -98,7 +98,7 @@ export class LocalRepository implements Repository {
       this.planningPath(projectId) + '/milestones' + (id ? '/' + encodeURIComponent(id) : ''), id ? 'PATCH' : 'POST', value),
     link: (projectId, storyId, milestoneId) => this.api.call(
       `/projects/${encodeURIComponent(projectId)}/items/${encodeURIComponent(storyId)}`, 'PATCH', { milestone_id: milestoneId }),
-    preview: projectId => this.api.call(this.planningPath(projectId) + '/preview', 'POST', {}),
+    preview: (projectId, version) => this.api.call(this.planningPath(projectId) + '/preview', 'POST', { version }),
     cancel: (projectId, token) => this.api.call(this.planningPath(projectId) + '/preview/' + encodeURIComponent(token), 'DELETE'),
     resolve: (projectId, token, signal) =>
       this.api.call(this.planningPath(projectId) + '/resolve/' + encodeURIComponent(token), 'POST', undefined, signal),
