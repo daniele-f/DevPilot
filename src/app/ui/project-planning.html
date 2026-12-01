@@ -81,7 +81,7 @@
         <ul class="planning-list">
           @for (entry of milestoneReleases(); track entry.release.id) {
             <li>
-              <button type="button" class="text-button story-link" (click)="openRelease(entry.release.id)">Release {{ entry.release.number }}</button>
+              <button type="button" class="text-button story-link" (click)="openRelease(entry.release.id)">{{ releaseLabel(entry.release) }}</button>
               <time [attr.datetime]="entry.release.published_at">{{ entry.release.published_at | date:'mediumDate' }}</time>
               <span class="muted">{{ entry.count }} from this milestone · {{ entry.release.stories.length }} shipped across the project</span>
             </li>
@@ -141,7 +141,7 @@
       <button type="button" class="text-button" (click)="releaseId.set(null); commit.set(null)">All releases</button>
       <div class="planning-heading">
         <div>
-          <h2 id="releases-heading">Release {{ record.number }}</h2>
+          <h2 id="releases-heading">{{ releaseLabel(record) }}</h2>
           <p class="muted">{{ record.published_at | date:'medium' }} · {{ record.stories.length }}
             {{ record.stories.length === 1 ? 'story' : 'stories' }} · {{ record.branch }}</p>
         </div>
@@ -184,7 +184,7 @@
       <ul class="planning-list">
         @for (record of state().releases; track record.id) {
           <li>
-            <button type="button" class="text-button story-link" (click)="openRelease(record.id)">Release {{ record.number }}</button>
+            <button type="button" class="text-button story-link" (click)="openRelease(record.id)">{{ releaseLabel(record) }}</button>
             <time [attr.datetime]="record.published_at">{{ record.published_at | date:'mediumDate' }}</time>
             <span class="muted">{{ record.stories.length }} {{ record.stories.length === 1 ? 'story' : 'stories' }} · {{ record.branch }}</span>
           </li>
@@ -258,6 +258,9 @@
           <dp-error-notice [error]="previewProblem()" />
         }
         @if (preview(); as draft) {
+          @if (draft.version; as version) {
+            <p>Release version <code>{{ version }}</code></p>
+          }
           <p class="muted">{{ draft.stories.length }} included · {{ draft.in_progress }} in progress</p>
           @if (draft.problem) {
             <dp-error-notice [error]="draft.problem" />
