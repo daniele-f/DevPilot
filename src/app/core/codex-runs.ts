@@ -32,7 +32,6 @@ export interface CodexAttention {
   options: { label: string; value: string }[];
 }
 export type CodexAttentionAction = 'approve_proposal' | 'retry' | 'recover_session' | 'finish_brainstorm' | 'stop_brainstorm' | 'resolve_conflicts';
-export type CodexWorkspaceMode = 'worktree' | 'direct';
 export interface BrainstormThread {
   id: string;
   note_id: string | null;
@@ -42,7 +41,6 @@ export interface BrainstormThread {
 }
 export interface CodexRun {
   worktree?: CardWorktree | null;
-  workspace_mode?: CodexWorkspaceMode | null;
   preview?: { status: 'stopped' | 'starting' | 'running' | 'stopping' | 'failed'; url: string; error: string };
   brainstorm_thread_id?: string | null;
   brainstorm_finished?: number;
@@ -132,7 +130,7 @@ export interface CodexClient {
   config(projectId: string): Promise<{ cwd: string }>;
   configure(projectId: string, cwd: string): Promise<{ cwd: string }>;
   state(itemId: string): Promise<CodexRun | null>;
-  start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction, workspaceMode?: CodexWorkspaceMode): Promise<CodexRun>;
+  start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<CodexRun>;
   reply(itemId: string, value: { request_id: string | number; decision?: 'accept' | 'acceptRemembered' | 'decline'; answers?: Record<string, string> }): Promise<CodexRun>;
   stop(itemId: string): Promise<CodexRun>;
 }
@@ -271,12 +269,11 @@ export class LocalCodexRuns implements CodexClient {
   config(projectId: string): Promise<{ cwd: string }> { return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex`); }
   configure(projectId: string, cwd: string): Promise<{ cwd: string }> { return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex`, 'PUT', { cwd }); }
   state(itemId: string): Promise<CodexRun | null> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`); }
-  async start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction, workspaceMode?: CodexWorkspaceMode): Promise<CodexRun> {
+  async start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<CodexRun> {
     const pending = this.storyModelSaves.get(itemId);
     if (pending) await pending;
     return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`, 'POST', {
       ...(mode ? { mode } : {}), ...(action ? { action } : {}),
-      ...(workspaceMode ? { workspace_mode: workspaceMode } : {}),
       ...(message?.trim() ? { message: message.trim() } : {}),
     });
   }
