@@ -124,13 +124,17 @@ async function openNoteActions(note: HTMLElement): Promise<HTMLButtonElement[]> 
 }
 
 describe('story panel Escape dismissal', () => {
-  it('dismisses a blank new story while its title input is focused', async () => {
+  it('clears focus before dismissing a blank new story', async () => {
     const { fixture, app } = await setup();
     app.openItem();
     await fixture.whenStable();
     const input = fixture.nativeElement.querySelector('#item-title') as HTMLTextAreaElement;
     input.focus();
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    expect(app.panel()).not.toBeNull();
+    expect(document.activeElement).not.toBe(input);
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await fixture.whenStable();
     expect(app.panel()).toBeNull();
   });
@@ -149,21 +153,22 @@ describe('story panel Escape dismissal', () => {
     expect(app.panel()).not.toBeNull();
   });
 
-  it('returns through linked side panels and fullscreen windows one level at a time', async () => {
+  it('returns through linked workspaces one level at a time', async () => {
     const linked = { ...item, id: 'linked-escape', card_number: 10000029, title: 'Linked story' };
     const { fixture, app } = await setup({ items: async () => [item, linked] });
     for (const fullscreen of [false, true]) {
       app.openItem(item);
       await fixture.whenStable();
       const parent = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
-      parent.fullscreen.set(fullscreen);
+      if (fullscreen) parent.openWorkspace('story');
+      await fixture.whenStable();
       TestBed.inject(CardReferences).requested.next(linked);
       await fixture.whenStable();
       await vi.waitFor(() => expect(app.referenceNavigating()).toBe(false));
       await fixture.whenStable();
       expect(app.panel()?.item?.id).toBe(linked.id);
-      const input = fixture.nativeElement.querySelector('dp-item-panel textarea') as HTMLTextAreaElement;
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      const sheet = fixture.nativeElement.querySelector('dp-item-panel .item-sheet') as HTMLElement;
+      sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       await fixture.whenStable();
       await vi.waitFor(() => expect(app.referenceNavigating()).toBe(false));
       await fixture.whenStable();
@@ -218,103 +223,20 @@ describe('linked-card back navigation', () => {
   afterEach(() => vi.restoreAllMocks());
   const linked = { ...item, id: 'linked', card_number: 10000028, title: 'Linked story' };
 
-  it('synchronizes both mode directions across a side-panel chain while preserving drafts and return history', async () => {
-    const third = { ...linked, id: 'third', card_number: 10000029 };
-    const fourth = { ...linked, id: 'fourth', card_number: 10000030 };
-    const { fixture, app } = await setup({ items: async () => [item, linked, third, fourth] });
-    const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
-    const settled = async () => {
-      await fixture.whenStable();
-      await vi.waitFor(() => expect(app.referenceNavigating()).toBe(false));
-      await fixture.whenStable();
-    };
+  it('expands into the Story tab with the current draft and returns to the side panel', async () => {
+    const { fixture, app } = await setup();
     app.openItem(item);
-    await settled();
-    TestBed.inject(CardReferences).requested.next(linked);
-    await settled();
-    TestBed.inject(CardReferences).requested.next(third);
-    await settled();
-    const current = panel();
-    current.draft.title = 'Unfinished title';
-    for (const fullscreen of [true, false, true]) {
-      const label = fullscreen ? 'Expand story to fullscreen' : 'Minimise story to side panel';
-      (fixture.nativeElement.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement).click();
-      await settled();
-      expect(panel()).toBe(current);
-      expect(panel().draft.title).toBe('Unfinished title');
-      expect(panel().fullscreen()).toBe(fullscreen);
-      expect(app.referenceHistory().map(visit => visit.position.fullscreen)).toEqual([fullscreen, fullscreen]);
-      expect(app.referenceHistory().map(visit => visit.position.stacked)).toEqual([false, fullscreen]);
-      expect(panel().initialPosition()?.stacked).toBe(fullscreen);
-      const parents = Array.from(document.querySelectorAll('.card-transition-underlay .item-sheet'));
-      expect(parents).toHaveLength(2);
-      expect(parents.every(parent => parent.classList.contains('item-sheet-fullscreen') === fullscreen)).toBe(true);
-    }
-    current.draft.title = third.title;
-    TestBed.inject(CardReferences).requested.next(fourth);
-    await settled();
-    expect(panel().fullscreen()).toBe(true);
-    app.backToReference();
-    await settled();
-    expect(app.panel()?.item?.id).toBe(third.id);
-    expect(panel().fullscreen()).toBe(true);
-    (fixture.nativeElement.querySelector('dp-item-panel [aria-label="Close story"]') as HTMLButtonElement).click();
-    await settled();
-    expect(app.panel()?.item?.id).toBe(linked.id);
-    expect(panel().fullscreen()).toBe(true);
-    (fixture.nativeElement.querySelector('dp-item-panel .sheet-backdrop') as HTMLElement).click();
-    await settled();
-    expect(app.panel()?.item?.id).toBe(item.id);
-    expect(panel().fullscreen()).toBe(true);
-    expect(panel().initialPosition()?.stacked).toBe(false);
-    app.closeItem();
-    expect(document.querySelector('.card-transition-layer')).toBeNull();
-  });
-
-  it('collapses the whole fullscreen chain without losing drafts and restores side panels through all return controls', async () => {
-    const third = { ...linked, id: 'third', card_number: 10000029 };
-    const fourth = { ...linked, id: 'fourth', card_number: 10000030 };
-    const { fixture, app } = await setup({ items: async () => [item, linked, third, fourth] });
-    const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
-    const settled = async () => {
-      await fixture.whenStable();
-      await vi.waitFor(() => expect(app.referenceNavigating()).toBe(false));
-      await fixture.whenStable();
-    };
-    app.openItem(item);
-    await settled();
-    panel().toggleFullscreen();
-    await settled();
-    TestBed.inject(CardReferences).requested.next(linked);
-    await settled();
-    TestBed.inject(CardReferences).requested.next(third);
-    await settled();
-    const current = panel();
-    current.draft.title = 'Unfinished title';
-    (fixture.nativeElement.querySelector('[aria-label="Minimise story to side panel"]') as HTMLButtonElement).click();
-    await settled();
-    expect(panel()).toBe(current);
-    expect(panel().draft.title).toBe('Unfinished title');
-    expect(panel().fullscreen()).toBe(false);
-    expect(app.referenceHistory().map(visit => visit.item.id)).toEqual([item.id, linked.id]);
-    expect(app.referenceHistory().every(visit => !visit.position.fullscreen && !visit.position.stacked)).toBe(true);
-    expect(document.querySelector('.card-transition-underlay .item-sheet-fullscreen')).toBeNull();
-    current.draft.title = third.title;
-    TestBed.inject(CardReferences).requested.next(fourth);
-    await settled();
-    expect(panel().fullscreen()).toBe(false);
-    app.backToReference();
-    await settled();
-    expect(app.panel()?.item?.id).toBe(third.id);
-    expect(panel().fullscreen()).toBe(false);
-    (fixture.nativeElement.querySelector('dp-item-panel [aria-label="Close story"]') as HTMLButtonElement).click();
-    await settled();
-    expect(app.panel()?.item?.id).toBe(linked.id);
-    expect(panel().fullscreen()).toBe(false);
-    (fixture.nativeElement.querySelector('dp-item-panel .sheet-backdrop') as HTMLElement).click();
-    await settled();
-    expect(app.panel()?.item?.id).toBe(item.id);
-    expect(panel().fullscreen()).toBe(false);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    panel.draft.title = 'Unfinished title';
+    fixture.nativeElement.querySelector('[aria-label="Expand story to fullscreen"]').click();
+    await fixture.whenStable();
+    expect(panel.workspaceView()).toBe('story');
+    expect(panel.draft.title).toBe('Unfinished title');
+    fixture.nativeElement.querySelector('.story-workspace-header button').click();
+    await fixture.whenStable();
+    expect(panel.workspaceView()).toBeNull();
+    expect(panel.draft.title).toBe('Unfinished title');
   });
 
   it('omits the inline title hint while a saved note is being edited', async () => {
@@ -336,42 +258,33 @@ describe('linked-card back navigation', () => {
     expect(panel.notes()[0].body).toBe(note.body);
   });
 
-  it('opens smaller fullscreen references repeatedly and restores each saved fullscreen presentation on Back', async () => {
+  it.each([false, true])('preserves the alignment and view of linked stories (expanded: %s)', async expanded => {
     const third = { ...linked, id: 'third', card_number: 10000029 };
-    const { fixture, app } = await setup({ items: async () => [item, linked, third] });
+    const { fixture, app, waitForReference } = await setup({ items: async () => [item, linked, third] });
     const panel = () => fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
-    const settled = async () => {
-      await fixture.whenStable();
-      await vi.waitFor(() => expect(app.referenceNavigating()).toBe(false));
-      await fixture.whenStable();
-    };
     app.openItem(item);
-    await settled();
-    panel().fullscreen.set(true);
-    await settled();
-    TestBed.inject(CardReferences).requested.next(linked);
-    await settled();
-    expect(panel().fullscreen()).toBe(true);
-    expect(panel().initialPosition()?.stacked).toBe(true);
-    TestBed.inject(CardReferences).requested.next(third);
-    await settled();
-    expect(panel().initialPosition()?.stacked).toBe(true);
-    expect(app.referenceHistory().at(-1)?.position.stacked).toBe(true);
+    await fixture.whenStable();
+    if (expanded) panel().openWorkspace('story');
+    await fixture.whenStable();
+    for (const story of [linked, third]) {
+      TestBed.inject(CardReferences).requested.next(story);
+      await waitForReference();
+      expect(panel().workspaceView()).toBe('story');
+      expect(panel().referenceSheet()?.classList.contains('item-sheet-workspace-right')).toBe(!expanded);
+      expect(panel().referenceSheet()?.classList.contains('item-sheet-reference-narrow')).toBe(expanded || story === third);
+    }
     app.backToReference();
-    await settled();
-    expect(app.panel()?.item?.id).toBe(linked.id);
-    expect(panel().initialPosition()?.stacked).toBe(true);
+    await waitForReference();
+    expect(panel().item()?.id).toBe(linked.id);
+    expect(panel().workspaceView()).toBe('story');
     app.backToReference();
-    await settled();
-    expect(app.panel()?.item?.id).toBe(item.id);
-    expect(panel().fullscreen()).toBe(true);
-    expect(panel().initialPosition()?.stacked).toBe(false);
-    app.closeItem();
-    expect(document.querySelector('.card-transition-underlay')).toBeNull();
+    await waitForReference();
+    expect(panel().item()?.id).toBe(item.id);
+    expect(panel().workspaceView()).toBe(expanded ? 'story' : null);
   });
 
   it.each([
-    { control: 'top-right X', selector: '.sheet-header [aria-label="Close story"]' },
+    { control: 'workspace Back', selector: '.story-workspace-header button' },
     { control: 'outside click', selector: '.sheet-backdrop' },
   ])('returns through $control, preserves unsaved-change choices, and closes the first card', async ({ selector }) => {
     const { fixture, app } = await setup({ items: async () => [item, linked] });
@@ -397,7 +310,7 @@ describe('linked-card back navigation', () => {
     await settled();
     expect(app.panel()?.item?.id).toBe(item.id);
     expect(app.referenceHistory()).toHaveLength(0);
-    close();
+    (fixture.nativeElement.querySelector('.sheet-header [aria-label="Close story"]') as HTMLButtonElement).click();
     await settled();
     expect(app.panel()).toBeNull();
   });
@@ -1354,11 +1267,13 @@ describe("workspace session lifecycle", () => {
     expect(fixture.nativeElement.querySelector(".description-actions")).toBeNull();
     expect(fixture.nativeElement.querySelector(".item-timestamp")).toBeNull();
     expect(fixture.nativeElement.querySelector(".acceptance-section").open).toBe(false);
+    fixture.nativeElement.querySelector("#edit-item-description").click();
+    await fixture.whenStable();
     const description = fixture.nativeElement.querySelector('[name="description"]') as HTMLTextAreaElement;
     description.value = "Unconfirmed description";
     description.dispatchEvent(new Event("input"));
     await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector(".description-actions button").textContent.trim()).toBe("Save");
+    expect(fixture.nativeElement.querySelector(".description-actions button.primary").textContent.trim()).toBe("Save");
     panel.draft.priority = "high";
     await panel.saveFields(["priority"]);
     await fixture.whenStable();
@@ -1413,6 +1328,11 @@ describe("workspace session lifecycle", () => {
     const { fixture, app } = await setup({}, client);
     app.openItem(item);
     await fixture.whenStable();
+    const nextAction = fixture.nativeElement.querySelector('dp-story-work-entry button') as HTMLButtonElement;
+    expect(nextAction.textContent).toContain('Answer Codex');
+    nextAction.click();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.item-sheet-workspace')).not.toBeNull();
     const request = fixture.nativeElement.querySelector('.codex-followup');
     expect(request.textContent).toContain(run.summary);
     const reply = request.querySelector('textarea') as HTMLTextAreaElement;
@@ -1425,6 +1345,10 @@ describe("workspace session lifecycle", () => {
     await fixture.whenStable();
     expect(start).toHaveBeenCalledWith(item.id, 'Approved, use the Brainstorm lane.', undefined, undefined);
     expect(fixture.nativeElement.querySelector('.codex-followup')).toBeNull();
+    fixture.nativeElement.querySelector('.story-workspace-header button').click();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.item-sheet-workspace')).toBeNull();
+    expect(app.panel()?.item?.id).toBe(item.id);
   });
   it("approves a proposal without typing a reply", async () => {
     const run: CodexRun = { id: 'run1', status: 'needs_input', cwd: 'C:/project', thread_id: 'thread1', summary: 'Approve the proposed workflow?', pending: [], attention: { kind: 'proposal', options: [] } };
@@ -1435,6 +1359,8 @@ describe("workspace session lifecycle", () => {
     };
     const { fixture, app } = await setup({}, client);
     app.openItem(item);
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('dp-story-work-entry button').click();
     await fixture.whenStable();
     const button = fixture.nativeElement.querySelector('.codex-approve-proposal') as HTMLButtonElement;
     await vi.waitFor(() => expect(button.disabled).toBe(false));

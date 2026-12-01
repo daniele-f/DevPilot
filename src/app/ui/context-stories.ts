@@ -5,11 +5,10 @@ import { referenceHref } from './card-reference-text';
 import { CardReferences, MarkdownLabel } from './card-references';
 import { suggestContextStories } from './context-story-suggestions';
 import { ErrorNotice } from './error-notice';
-import { ContextStoryModePicker, type ContextStoryMode } from './context-story-mode-picker';
+import { ContextStoryModePicker } from './context-story-mode-picker';
 import { ContextStorySearch } from './context-story-search';
 
 export interface ContextStoriesView {
-  mode: ContextStoryMode;
   query: string;
   resultsScrollTop: number;
 }
@@ -43,8 +42,8 @@ export interface ContextStoriesView {
           }
         </ul>
       }
-      <dp-context-story-mode-picker #modePicker [mode]="pickerMode()" searchControls="context-story-search-panel"
-        (modeChange)="setPickerMode($event)" />
+      <dp-context-story-mode-picker #modePicker [searchOpen]="searchOpen()" searchControls="context-story-search-panel"
+        (searchOpenChange)="setSearchOpen($event)" />
       <ng-template #storyLabel let-story>
         @let title = story.title | markdownLabel;
         @if (story.card_number; as number) {
@@ -79,23 +78,21 @@ export interface ContextStoriesView {
           }
         }
       </div>
-      @if (suggestions(); as results) {
-        @if (results.length) {
-          <h4>Suggested stories</h4>
-          <ul aria-label="Suggested stories">
-            @for (story of results; track story.id) {
-              <li>
-                <div class="story-title">
-                  <ng-container [ngTemplateOutlet]="storyLabel" [ngTemplateOutletContext]="{ $implicit: story }" />
-                </div>
-                <button type="button" class="secondary" [attr.aria-label]="'Link suggested story #' + story.card_number"
-                  [disabled]="busy()" (click)="changeLink(story.id, true, modePicker.suggestionsButton().nativeElement, story.card_number)">Link</button>
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="muted suggestion-empty">No suggested stories available to link.</p>
-        }
+      @let results = suggestions();
+      @if (results.length) {
+        <h4 #suggestionsHeading tabindex="-1">Suggested stories</h4>
+        <ul aria-label="Suggested stories">
+          @for (story of results; track story.id) {
+            <li>
+              <div class="story-title">
+                <ng-container [ngTemplateOutlet]="storyLabel" [ngTemplateOutletContext]="{ $implicit: story }" />
+              </div>
+              <button type="button" class="secondary" [attr.aria-label]="'Link suggested story #' + story.card_number"
+                [disabled]="busy()"
+                (click)="changeLink(story.id, true, results.length > 1 ? suggestionsHeading : modePicker.searchButton().nativeElement, story.card_number)">Link</button>
+            </li>
+          }
+        </ul>
       }
       @if (error()) { <dp-error-notice context="Could not update context stories." [error]="error()" /> }
       <p role="status" class="sr-only">{{ announcement() }}</p>
@@ -106,7 +103,6 @@ export interface ContextStoriesView {
     h3 { font-size: 16px; margin: 0 0 6px; }
     h4 { font-size: 14px; margin: 12px 0 6px; }
     p { margin: 0 0 12px; }
-    .suggestion-empty { margin: 12px 0 0; }
     ul { display: grid; gap: 4px; list-style: none; margin: 8px 0; padding: 0; }
     .matches { max-height: 15rem; overflow-y: auto; }
     li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px; }
@@ -127,11 +123,10 @@ export class ContextStories {
   readonly busy = input(false);
   readonly references = inject(CardReferences);
   readonly referenceHref = referenceHref;
-  readonly pickerMode = linkedSignal<readonly [string, string | null], ContextStoriesView['mode'] | null>({
+  readonly searchOpen = linkedSignal({
     source: () => [this.projectId(), this.itemId()],
-    computation: () => this.initialView()?.mode ?? null,
+    computation: () => !!this.initialView(),
   });
-  readonly searchOpen = computed(() => this.pickerMode() === 'search');
   readonly query = linkedSignal({
     source: () => [this.projectId(), this.itemId()],
     computation: () => this.initialView()?.query ?? '',
@@ -144,9 +139,7 @@ export class ContextStories {
   private readonly projectStories = computed(() =>
     this.references.items().filter(story => story.project_id === this.projectId() && story.id !== this.itemId()));
   private readonly linkableStories = computed(() => this.projectStories().filter(story => !this.linkedIds().has(story.id)));
-  readonly suggestions = computed(() => this.pickerMode() === 'suggestions'
-    ? suggestContextStories(this.title(), this.description(), this.linkableStories(), this.currentNumber())
-    : null);
+  readonly suggestions = computed(() => suggestContextStories(this.title(), this.description(), this.linkableStories(), this.currentNumber()));
   readonly linkedStories = computed(() => this.projectStories().filter(story => this.linkedIds().has(story.id)));
   readonly unavailableDraftLinks = computed(() => {
     if (this.itemId()) return [];
@@ -171,26 +164,16 @@ export class ContextStories {
   }
 
   visitView(): ContextStoriesView | undefined {
-    const mode = this.pickerMode();
-    if (!mode) return undefined;
+    if (!this.searchOpen()) return undefined;
     return {
-      mode,
       query: this.query(),
       resultsScrollTop: this.searchResults()?.nativeElement.scrollTop ?? 0,
     };
   }
 
-  setPickerMode(mode: ContextStoryMode | null): void {
-    this.pickerMode.set(mode);
-    if (mode === null) this.query.set('');
-    if (mode !== 'suggestions') {
-      this.announcement.set('');
-      return;
-    }
-    const count = this.suggestions()?.length ?? 0;
-    this.announcement.set(count
-      ? `Found ${count} suggested ${count === 1 ? 'story' : 'stories'}.`
-      : 'No suggested stories available to link.');
+  setSearchOpen(open: boolean): void {
+    this.searchOpen.set(open);
+    if (!open) this.query.set('');
   }
 
   async changeLink(storyId: string, linked: boolean, focusTarget: HTMLElement, cardNumber?: number): Promise<void> {

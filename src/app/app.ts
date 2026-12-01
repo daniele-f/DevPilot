@@ -154,7 +154,7 @@ export class App {
   private readonly browserNotifications = inject(BrowserNotifications);
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
   readonly previewChecklistSidePanelOpen = computed(() =>
-    this.activityOpen() || (!!this.panel() && !this.itemPanel()?.fullscreen()));
+    this.activityOpen() || (!!this.panel() && !this.itemPanel()?.workspaceView()));
   private readonly settingsPage = viewChild<SettingsPage>('settingsPage');
   readonly codexRuns = signal<CodexOverview[]>([]);
   readonly codexSyncError = signal('');
@@ -195,7 +195,7 @@ export class App {
     this.codexRuns.set(runs);
     this.browserNotifications.observe(BrowserNotifications.entries(runs));
   }
-  readonly attentionRequest = signal(0);
+  readonly attentionRequest = signal<{ itemId: string } | null>(null);
   readonly attentionOpening = signal(false);
   readonly codexByItem = computed(() => new Map(this.codexRuns().map(run => [run.item.id, run])));
   codexWorking(id: string): boolean { return ['starting', 'running'].includes(this.codexByItem().get(id)?.status ?? ''); }
@@ -212,7 +212,7 @@ export class App {
       }
       if (this.store.projectId() !== run.item.project_id) await this.selectProject(run.item.project_id);
       if (!this.panel()) this.openItem(this.store.items().find(item => item.id === run.item.id) ?? run.item);
-      this.attentionRequest.update(value => value + 1);
+      this.attentionRequest.set({ itemId: run.item.id });
       this.activityOpen.set(false);
     } finally { this.attentionOpening.set(false); }
   }
@@ -919,7 +919,6 @@ export class App {
         const story = this.store.items().find(candidate => candidate.id === item.id);
         if (!story) break;
         this.openItem(story);
-        this.attentionRequest.update(value => value + 1);
         return;
       }
       if (current()) this.error.set(`Source story #${number} is unavailable or you do not have access to it.`);
@@ -952,6 +951,7 @@ export class App {
     this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.panelLane = this.panelOpener?.closest('.board-column')?.querySelector('.lane-toggle')?.getAttribute('aria-controls') ?? null;
     this.panelError.set("");
+    this.attentionRequest.set(null);
     this.panel.set({ item, status, milestoneId });
     if (item) this.recordStoryOpening(item);
   }
@@ -978,14 +978,6 @@ export class App {
     if (!previous || this.referenceNavigating()) return;
     this.itemPanel()?.requestReferenceNavigation(() => void this.navigateReference(previous.item, previous),
       'Discard your unsaved changes and return to the previous story?');
-  }
-  referenceFullscreenChanged(fullscreen: boolean): void {
-    this.referenceHistory.update(history => history.map((visit, index) => ({
-      ...visit, position: { ...visit.position, fullscreen, stacked: fullscreen && index > 0 },
-    })));
-    const position = this.itemPanel()?.visitPosition() ?? this.referencePosition();
-    if (position) this.referencePosition.set({ ...position, fullscreen, stacked: fullscreen && this.referenceHistory().length > 0 });
-    this.referenceTransition.setFullscreenMode(fullscreen);
   }
   private clearReferenceNavigation(): void {
     this.referenceNavigationVersion++;
@@ -1026,7 +1018,7 @@ export class App {
     const account = this.accountId();
     const source = this.openPanelItem();
     const sourcePanel = this.itemPanel();
-    const sourcePosition = sourcePanel?.visitPosition() ?? { scrollTop: 0, fullscreen: false, follow: null };
+    const sourcePosition = sourcePanel?.visitPosition() ?? { scrollTop: 0, workspaceView: null, follow: null };
     const version = ++this.referenceNavigationVersion;
     const current = () => version === this.referenceNavigationVersion && account === this.accountId();
     this.referenceNavigating.set(true);
@@ -1053,13 +1045,14 @@ export class App {
         else this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const position = previous?.position ?? {
           scrollTop: 0,
-          fullscreen: sourcePosition.fullscreen,
-          stacked: sourcePosition.fullscreen,
-          follow: sourcePosition.follow,
+          workspaceView: 'story',
+          rightAligned: !!source && (!sourcePosition.workspaceView || !!sourcePosition.rightAligned),
+          narrowReference: !!sourcePosition.workspaceView,
+          follow: null,
         };
         this.showReference(item, position, !previous, content);
         return this.referenceRendered(item.id, current);
-      }, { stacked: !previous && sourcePosition.fullscreen });
+      });
     } catch (error) {
       if (!current()) return;
       this.referenceTransition.cancel();

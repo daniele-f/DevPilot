@@ -4,6 +4,7 @@ const INITIALIZATION_STORAGE_KEY = 'devpilot-initialization-expanded';
 const CODEX_STATS_STORAGE_KEY = 'devpilot-show-codex-stats';
 const DATE_FORMAT_STORAGE_KEY = 'devpilot-date-format';
 const TIME_FORMAT_STORAGE_KEY = 'devpilot-time-format';
+const STORY_SECTIONS_STORAGE_KEY = 'devpilot-story-sections';
 
 export const dateFormatOptions = [
   { key: 'month-name', label: 'Nov 29', pattern: 'MMM d, y', withoutYear: 'MMM d' },
@@ -28,12 +29,13 @@ function timestampFormatsFor(date: DateFormat, time: TimeFormat) {
     time: time.pattern,
     timeSeconds: time.withSeconds,
     dateTime: `${date.pattern} · ${time.pattern}`,
+    compactDateTime: `${date.pattern} · ${time.pattern}`,
     dateTimeSeconds: `${date.pattern} · ${time.withSeconds}`,
     dateTimeZone: `${date.pattern} · ${time.withSeconds} z`,
   };
-  const withoutYear = { ...withYear, date: date.withoutYear };
-  return (value: Timestamp) => value != null && new Date(value).getFullYear() < new Date().getFullYear()
-    ? withYear : withoutYear;
+  const withoutYear = { ...withYear, date: date.withoutYear, compactDateTime: `${date.withoutYear} · ${time.pattern}` };
+  return (value: Timestamp) => value == null || new Date(value).getFullYear() === new Date().getFullYear()
+    ? withoutYear : withYear;
 }
 
 export const defaultTimestampFormats = timestampFormatsFor(dateFormatOptions[0], timeFormatOptions[0]);
@@ -61,6 +63,19 @@ function readCodexStatVisibility(stat: CodexStat | 'fiveHour' | 'weekly'): boole
 export class SettingsPreferences {
   private readonly expanded = signal(true);
   readonly initializationExpanded = this.expanded.asReadonly();
+  private readonly storySections = signal<Record<string, boolean>>({});
+
+  storySectionExpanded(section: string): boolean {
+    return this.storySections()[section] ?? false;
+  }
+
+  setStorySectionExpanded(section: string, expanded: boolean): void {
+    if (this.storySectionExpanded(section) !== expanded) {
+      this.storySections.update(current => ({ ...current, [section]: expanded }));
+      try { localStorage.setItem(STORY_SECTIONS_STORAGE_KEY, JSON.stringify(this.storySections())); }
+      catch { /* The in-memory choice still survives navigation. */ }
+    }
+  }
   private readonly codexStatsVisible = signal(defaultCodexStatsVisibility);
   readonly codexStatsVisibility = this.codexStatsVisible.asReadonly();
   private readonly selectedDateFormat = signal<DateFormat>(dateFormatOptions[0]);
@@ -71,6 +86,12 @@ export class SettingsPreferences {
   readonly timestampFormats = (value: Timestamp) => this.selectTimestampFormats()(value);
 
   constructor() {
+    try {
+      const sections: unknown = JSON.parse(localStorage.getItem(STORY_SECTIONS_STORAGE_KEY) ?? '{}');
+      if (sections && typeof sections === 'object' && !Array.isArray(sections)) {
+        this.storySections.set(Object.fromEntries(Object.entries(sections).filter(([, value]) => typeof value === 'boolean')));
+      }
+    } catch { /* Keep sections collapsed if storage is unavailable or malformed. */ }
     try {
       const saved = localStorage.getItem(INITIALIZATION_STORAGE_KEY);
       if (saved === 'true' || saved === 'false') this.expanded.set(saved === 'true');

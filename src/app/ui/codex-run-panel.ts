@@ -1,12 +1,12 @@
 import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
-import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, TemplateRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { CODEX_RUNS, CardRewrite, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { LocalApiError } from '../core/local';
 import { message } from '../core/store';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { SettingsPreferences } from '../core/settings-preferences';
 import { NoteContent } from './note-content';
 import { BrainstormThread } from '../core/codex-runs';
@@ -14,14 +14,193 @@ import { NoteDrafts } from '../core/note-drafts';
 import { CardImageUploads } from '../core/card-image-uploads';
 import { ImageDrafts } from '../core/image-drafts';
 import { CodexMessageField } from './codex-message-field';
+import { storyRunStage, type StoryWorkStage } from './story-workspace';
+import { StoryDisclosure } from './story-disclosure';
+import { SwitchControl } from './switch-control';
+import type { Note } from '../core/models';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, DatePipe, NoteContent, CodexMessageField],
+  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, DatePipe, NgTemplateOutlet, NoteContent, CodexMessageField, StoryDisclosure, SwitchControl],
   template: `
-    @if (client) {
+    @if (client && !useWorkspace()) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
-        <header><h3 #workHeading id="codex-work-heading" tabindex="-1">Codex work</h3><span role="status">{{statusLabel()}}@if (run()?.id && run()?.status === 'starting') { <span class="loading-dots" aria-hidden="true">…</span> }</span></header>
+        <header><h3 #workHeading id="codex-work-heading" tabindex="-1">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
+        <ng-container [ngTemplateOutlet]="rewriteBlock" />
+        <ng-container [ngTemplateOutlet]="permissionsBlock" />
+        <ng-container [ngTemplateOutlet]="conversationBlock" />
+        <ng-container [ngTemplateOutlet]="statusBlock" />
+        <ng-container [ngTemplateOutlet]="worktreeBlock" />
+        <ng-container [ngTemplateOutlet]="recoveryBlock" />
+        <ng-container [ngTemplateOutlet]="attentionBlock" />
+        <ng-container [ngTemplateOutlet]="oldActions" />
+      </section>
+    }
+
+    @if (client && workspaceStage(); as stage) {
+      <div class="codex-run-panel codex-stage">
+        <header class="codex-stage-heading">
+          <h2 #workHeading tabindex="-1">{{stage === 'brainstorm' ? 'Agree on what to build' : stage === 'build' ? 'Build' : item().status === 'done' ? 'Review complete' : 'Review the changes'}}</h2>
+          <span class="muted" role="status">{{stageStatus()}}</span>
+        </header>
+        <ng-container [ngTemplateOutlet]="statusBlock" />
+        @switch (stage) {
+          @case ('brainstorm') {
+            <div class="codex-stage-grid codex-stage-grid-conversation">
+              <section class="codex-stage-section" aria-label="Conversation">
+                <ng-container [ngTemplateOutlet]="conversationBlock" />
+                @if (loaded() && !thread() && !run()?.brainstorm_thread_id) {
+                  <h3>Conversation</h3>
+                  <p class="muted">No brainstorm has started for this story.</p>
+                }
+                @if (brainstormSummary(); as summary) {
+                  <h3>Brainstorm summary</h3>
+                  <dp-note-content [body]="summary" />
+                }
+                @if (showStageComposer('brainstorm')) {
+                  <ng-container [ngTemplateOutlet]="stageComposer" [ngTemplateOutletContext]="{mode: 'brainstorm'}" />
+                }
+              </section>
+              <div class="codex-stage-stack">
+                @if (liveStage() === 'brainstorm') {
+                  <ng-container [ngTemplateOutlet]="attentionBlock" />
+                  <ng-container [ngTemplateOutlet]="recoveryBlock" />
+                  <ng-container [ngTemplateOutlet]="stopAction" />
+                }
+                @if (threads().length > 1 || (!thread() && threads().length)) {
+                  <details class="codex-stage-section" dpStoryDisclosure="past-discussions">
+                    <summary>Past discussions</summary>
+                    @for (discussion of threads(); track discussion.id) {
+                      <button type="button" class="text-button" (click)="openThread(discussion.id, true)"
+                        [attr.aria-current]="discussion.id === thread()?.id ? 'true' : null">
+                        {{discussion.created_at | date:timestampFormats(discussion.created_at).dateTime}}{{discussion.closed_at ? ' · Closed' : ' · Open'}}
+                      </button>
+                    }
+                  </details>
+                }
+              </div>
+            </div>
+          }
+          @case ('build') {
+            <div class="codex-stage-grid codex-stage-grid-conversation">
+              <div class="codex-stage-stack">
+                @if (liveStage() === 'build') {
+                  <ng-container [ngTemplateOutlet]="attentionBlock" />
+                  <ng-container [ngTemplateOutlet]="recoveryBlock" />
+                  <ng-container [ngTemplateOutlet]="stopAction" />
+                }
+                @if (showStageComposer('build')) {
+                  <section class="codex-stage-section">
+                    <h3>{{run()?.id && !run()?.brainstorm_finished ? 'Continue the build' : 'Start a build'}}</h3>
+                    <ng-container [ngTemplateOutlet]="stageComposer" [ngTemplateOutletContext]="{mode: 'implementation'}" />
+                  </section>
+                }
+                <section class="codex-stage-section">
+                  <h3>Progress</h3>
+                  @if (liveStage() === 'build' && !showFollowup() && (run()?.status === 'interrupted' || run()?.status === 'review') && !run()?.brainstorm_finished && run()?.summary) {
+                    <dp-note-content [body]="run()!.summary" />
+                  } @else if (progressNotes().length) {
+                    @for (note of progressNotes(); track note.id) {
+                      <article class="codex-stage-progress">
+                        <time class="muted" [attr.datetime]="note.created_at">{{note.created_at | date:timestampFormats(note.created_at).dateTime}}</time>
+                        <dp-note-content [body]="note.body" />
+                      </article>
+                    }
+                  } @else {
+                    <p class="muted">Build updates will appear here.</p>
+                  }
+                </section>
+              </div>
+              @if (run()?.worktree || permissions()) {
+                <details class="codex-stage-section" dpStoryDisclosure="run-details">
+                  <summary>Run details</summary>
+                  @if (run()?.worktree; as workspace) {
+                    <dl class="codex-run-details">
+                      <dt>Branch</dt><dd>{{workspace.branch}}</dd>
+                      <dt>Folder</dt><dd>{{workspace.path}}</dd>
+                    </dl>
+                    <ng-container [ngTemplateOutlet]="previewControls" [ngTemplateOutletContext]="{allowStart: !active()}" />
+                  }
+                  <ng-container [ngTemplateOutlet]="permissionsBlock" />
+                </details>
+              }
+            </div>
+          }
+          @case ('review') {
+            @if (rewriteProposal() || rewriteNotice()) {
+              <ng-container [ngTemplateOutlet]="rewriteBlock" />
+            }
+            <div class="codex-stage-grid">
+              <section class="codex-stage-section">
+                <h3>What changed and how to test</h3>
+                @if (reviewHandoff(); as handoff) {
+                  <dp-note-content [body]="handoff" />
+                } @else {
+                  <p class="muted">The review handoff will appear here when changes are ready.</p>
+                }
+              </section>
+              <div class="codex-stage-stack">
+                @if (run()?.worktree) {
+                  <ng-container [ngTemplateOutlet]="worktreeBlock" />
+                } @else if (item().acceptance_criteria?.length) {
+                  <section class="codex-stage-section">
+                    <ng-container [ngTemplateOutlet]="reviewChecklist()" />
+                  </section>
+                }
+                @if (item().status === 'testing' && !active()) {
+                  <details class="codex-stage-section" dpStoryDisclosure="request-changes">
+                    <summary>Request changes</summary>
+                    <ng-container [ngTemplateOutlet]="stageComposer" [ngTemplateOutletContext]="{mode: 'implementation', feedback: true}" />
+                  </details>
+                }
+              </div>
+            </div>
+          }
+        }
+      </div>
+    }
+
+    <ng-template #stopAction>
+      @if (active()) {
+        <div><button type="button" class="secondary" (click)="stop()" [disabled]="working()">Stop Codex work</button></div>
+      }
+    </ng-template>
+    <ng-template #previewControls let-allowStart="allowStart">
+      @if (item().status !== 'done' && !item().archived_at && (allowStart || previewCanStop())) {
+        <div class="codex-actions">
+          @if (previewCanStop()) {
+            @if (run()?.preview?.status === 'running') {
+              <a [class.primary]="workspaceStage() === 'review'" [class.text-button]="workspaceStage() !== 'review'" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
+            } @else if (run()?.preview?.status === 'stopping') {
+              <span role="status">Stopping preview<span class="loading-dots" aria-hidden="true">…</span></span>
+            }
+            <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
+          } @else {
+            <button type="button" [class.primary]="workspaceStage() === 'review'" [class.secondary]="workspaceStage() !== 'review'"
+              (click)="workspaceAction('start-preview')" [disabled]="working()">Start preview</button>
+          }
+        </div>
+      }
+    </ng-template>
+    <ng-template #stageComposer let-mode="mode" let-feedback="feedback">
+      <div class="codex-stage-stack">
+        <label for="codex-stage-message">{{feedback ? 'What needs to change?' : mode === 'brainstorm' ? 'Message for Codex' : 'Build instructions'}} @if (!feedback) { <span class="muted">optional</span> }</label>
+        <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
+          fieldId="codex-stage-message" [label]="feedback ? 'What needs to change?' : 'Message for Codex'" [rows]="3"
+          [(text)]="followup" [disabled]="working()" [chooseModel]="!item().archived_at && item().status !== 'done'"
+          (confirm)="(!feedback || followup.trim()) && startStage(mode)" />
+        <div class="codex-actions">
+          <button type="button" class="primary" (click)="startStage(mode)" [disabled]="!canStart() || (feedback && !followup.trim())">
+            {{feedback ? 'Send changes to Codex' : mode === 'brainstorm' ? (thread() && !thread()?.closed_at ? 'Continue brainstorming' : 'Start brainstorming') : (run()?.id && !run()?.brainstorm_finished ? 'Continue build' : 'Start build')}}
+          </button>
+          @if (!feedback && hasNoteDraft()) {
+            <button type="button" class="secondary" (click)="sendNoteDraft.emit(mode)" [disabled]="!canStart()">Use note draft with Codex</button>
+          }
+        </div>
+        @if (blocked()) { <p class="muted">Go back to the story and finish any edits before starting Codex.</p> }
+      </div>
+    </ng-template>
+    <ng-template #rewriteBlock>
         @if (rewriteProposal(); as proposal) {
           <section #rewriteReview class="codex-request" aria-label="Proposed card text changes" tabindex="-1">
             <h4>Proposed card text changes</h4>
@@ -44,17 +223,19 @@ import { CodexMessageField } from './codex-message-field';
           </section>
         }
         @if (rewriteNotice()) { <p role="status">{{rewriteNotice()}}</p> }
-        @if (client.cardRewrite && !rewriteAvailable()) {
+        @if (client?.cardRewrite && !rewriteAvailable()) {
           <p class="muted" role="status">Restart DevPilot to enable card text proposal review. You can still respond to this story below.</p>
         }
-        @if (client.cardPermissions && loaded() && !permissions()) {
+    </ng-template>
+    <ng-template #permissionsBlock>
+        @if (client?.cardPermissions && loaded() && !permissions()) {
           <p class="muted" role="status">Restart DevPilot to enable tool-permission settings. You can still respond to this story below.</p>
         }
-        @if (client.cardPermissions && permissions()) {
+        @if (client?.cardPermissions && permissions()) {
           <div class="tool-permissions">
-            <label><input type="checkbox" [checked]="permissions()?.effective_auto_approve ?? false"
+            <label dpSwitch [checked]="permissions()?.effective_auto_approve ?? false"
               [disabled]="!permissions() || working() || permissions()?.project_auto_approve || !!item().archived_at"
-              (change)="setToolPermissions($event)" aria-describedby="card-tool-permissions-help" /> Auto-approve tool permissions</label>
+              (checkedChange)="setToolPermissions($event)" descriptionId="card-tool-permissions-help">Auto-approve tool permissions</label>
             <p id="card-tool-permissions-help" class="muted">
               @if (permissions()?.project_auto_approve) {
                 Enabled for all cards in this project. To change this card, turn off project auto-approval in
@@ -65,10 +246,12 @@ import { CodexMessageField } from './codex-message-field';
             </p>
           </div>
         }
+    </ng-template>
+    <ng-template #conversationBlock>
         @if (thread(); as discussion) {
           <section #brainstormChat class="brainstorm-chat" aria-label="Brainstorm thread" tabindex="-1">
-            <header><h3>Brainstorm thread</h3><span>{{discussion.closed_at ? 'Closed · Read only' : 'Open'}}</span>
-              <button type="button" class="text-button" (click)="closeThread()">Hide thread</button>
+            <header><h3>{{workspaceStage() ? 'Conversation' : 'Brainstorm thread'}}</h3><span>{{discussion.closed_at ? 'Closed · Read only' : 'Open'}}</span>
+              @if (!workspaceStage()) { <button type="button" class="text-button" (click)="closeThread()">Hide thread</button> }
             </header>
             <div class="brainstorm-messages" tabindex="0" aria-label="Chat log">
               @for (entry of discussion.messages || []; track entry.sequence) {
@@ -94,6 +277,8 @@ import { CodexMessageField } from './codex-message-field';
             }
           </div>
         }
+    </ng-template>
+    <ng-template #statusBlock>
         <dp-brand-loading-status label="Connecting Codex to this story" [context]="item().id" [phase]="codexLoadingPhase()" />
         @if (active()) {
           <p class="codex-current-activity">
@@ -109,9 +294,11 @@ import { CodexMessageField } from './codex-message-field';
         @if (drafts.storageFailed()) {
           <p class="error" role="status">Your Codex drafts are kept for this session, but browser storage is unavailable. Copy them before refreshing or leaving this page.</p>
         }
+    </ng-template>
+    <ng-template #worktreeBlock>
         @if (run()?.worktree; as workspace) {
           <section class="codex-request" aria-label="Card worktree and preview">
-            <h4>Card workspace</h4>
+            <h3>{{workspaceStage() ? 'Testing preview' : 'Card workspace'}}</h3>
             <dp-brand-loading-status [label]="workspaceLoadingLabel()" [context]="item().id" [phase]="workspaceLoadingPhase()" />
             @if (item().forked_from_number && item().status !== 'done') {
               <fieldset [disabled]="working() || active()">
@@ -121,24 +308,14 @@ import { CodexMessageField } from './codex-message-field';
                 <p class="muted">Changing the destination requires preparing and testing again.</p>
               </fieldset>
             }
-            @if (item().status !== 'done') {
-            <div class="codex-actions">
-              @if (previewStarting()) {
-                <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()" title="Unavailable while Codex is working">Stop preview</button>
-              } @else if (run()?.preview?.status === 'running') {
-                <a class="text-button" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
-                <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()" title="Unavailable while Codex is working">Stop preview</button>
-              } @else if (run()?.preview?.status === 'stopping') {
-                <span role="status">Stopping preview<span class="loading-dots" aria-hidden="true">…</span></span>
-                <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()" title="Unavailable while Codex is working">Stop preview</button>
-              } @else {
-                <button type="button" class="secondary" (click)="workspaceAction('start-preview')" [disabled]="working()" title="Unavailable while Codex is working">Start preview</button>
-              }
-            </div>
-            @if (run()?.preview?.url) { <p class="muted">{{run()?.preview?.url}}</p> }
+            <ng-container [ngTemplateOutlet]="previewControls" [ngTemplateOutletContext]="{ allowStart: !workspaceStage() || workspace.merge_mode === 'manual' || workspace.status === 'prepared' }" />
+            @if (item().status !== 'done' && !item().archived_at) {
+            @if (!workspaceStage() && run()?.preview?.url) { <p class="muted">{{run()?.preview?.url}}</p> }
             @if (run()?.preview?.error) { <dp-error-notice context="This story’s preview failed." [error]="(run()?.preview?.error) || 'No error explanation was provided.'" /> }
             }
-            @if (item().status === 'done') {
+            @if (item().archived_at) {
+              <p>Restore this story to continue testing.</p>
+            } @else if (item().status === 'done') {
               <p role="status">Story accepted. See Done Stories for its release status.</p>
             } @else if (workspace.merge_mode === 'manual') {
               <p>Branch retained for manual merging into {{workspace.target_branch}}.</p>
@@ -146,22 +323,44 @@ import { CodexMessageField } from './codex-message-field';
             } @else {
               <p>Prepare the result, test it in this card’s preview, then accept the tested version.</p>
               <div class="codex-actions">
-                <button type="button" class="secondary" (click)="workspaceAction('prepare')" [disabled]="working() || active() || blocked()" title="Unavailable while Codex is working, the preview is active, or edits are blocked">Prepare for testing</button>
+                @if (workspace.status !== 'prepared' || !workspaceStage()) {
+                  <button type="button" [class.primary]="!!workspaceStage() && !workspace.conflicted" [class.secondary]="!workspaceStage() || workspace.conflicted"
+                    (click)="workspaceAction('prepare')" [disabled]="working() || active() || blocked()" title="Unavailable while Codex is working or edits are blocked">Prepare for testing</button>
+                }
                 @if (workspace.conflicted) {
                   <button type="button" class="secondary" (click)="start('', 'implementation', 'resolve_conflicts')" [disabled]="!canStart()" title="Configure Codex and finish any blocked edits first">Resolve conflicts with Codex</button>
                 }
-                <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()" title="Unavailable while Codex is working or the preview is active">Leave branch for manual merge</button>
+                @if (!workspaceStage()) {
+                  <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()" title="Unavailable while Codex is working or the preview is active">Leave branch for manual merge</button>
+                }
               </div>
               @if (workspace.conflicted) {
                 <p>Codex will back up unfinished work, resolve compatible changes and run checks before preparing again. You will need to retest the result.</p>
               }
               @if (workspace.status === 'prepared') {
                 <p>Preparation starts this card’s preview automatically. Once it is ready, open it and test this version before approving. Source or target changes require preparation and testing again.</p>
-                <button type="button" class="primary" (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked()" title="Unavailable while Codex is working, the preview is active, or edits are blocked">I tested this version, mark Done</button>
+                @if (workspaceStage()) {
+                  <label dpSwitch [checked]="testedVersion()" (checkedChange)="confirmTestedVersion($event)">I tested the prepared version</label>
+                }
+                <button type="button" [class.secondary]="!!workspaceStage()" [class.primary]="!workspaceStage()"
+                  (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked() || (!!workspaceStage() && !testedVersion())">I tested this version, mark Done</button>
               }
+              @if (workspaceStage()) {
+                <details dpStoryDisclosure="testing-and-merge-options"><summary>Testing and merge options</summary>
+                  @if (workspace.status === 'prepared') {
+                    <button type="button" class="secondary" (click)="workspaceAction('prepare')" [disabled]="working() || active() || blocked()">Prepare again</button>
+                  }
+                  <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()">Leave branch for manual merge</button>
+                </details>
+              }
+            }
+            @if (workspaceStage() === 'review') {
+              <ng-container [ngTemplateOutlet]="reviewChecklist()" />
             }
           </section>
         }
+    </ng-template>
+    <ng-template #recoveryBlock>
         @if (run()?.status === 'failed') {
           <dp-error-notice context="Codex work failed." [error]="(run()?.summary) || 'No error explanation was provided.'" />
           @if (run()?.recovery_available) {
@@ -177,6 +376,8 @@ import { CodexMessageField } from './codex-message-field';
         } @else if (run()?.recovery_status === 'failed') {
           <p role="status">Recovery did not complete. Check the error above before trying again.</p>
         }
+    </ng-template>
+    <ng-template #attentionBlock>
         @if (showFollowup()) {
           <section class="codex-request codex-followup">
             <h4>{{attentionHeading()}}</h4>
@@ -191,8 +392,15 @@ import { CodexMessageField } from './codex-message-field';
               <p class="muted">Choose a suggestion or write your own answer. You can edit it before sending.</p>
             }
             @if (run()?.attention?.kind === 'proposal') {
-              <button type="button" class="primary codex-approve-proposal" (click)="continueAttention('proposal')"
-                [disabled]="!canStart()">{{run()?.attention?.proposal_action === 'start_brainstorm' ? 'Start brainstorming' : 'Approve proposal'}}</button>
+              <div class="codex-actions">
+                @if (workspaceStage() === 'brainstorm' && item().status === 'brainstorm' && run()?.brainstorm_thread_id && run()?.attention?.proposal_action !== 'start_brainstorm') {
+                  <button type="button" class="primary codex-approve-proposal" (click)="approveAndBuild()" [disabled]="!canStart()">Approve &amp; start build</button>
+                  <button type="button" class="secondary" (click)="continueAttention('proposal')" [disabled]="!canStart()">Approve for later</button>
+                } @else {
+                  <button type="button" class="primary codex-approve-proposal" (click)="continueAttention('proposal')"
+                    [disabled]="!canStart()">{{run()?.attention?.proposal_action === 'start_brainstorm' ? 'Start brainstorming' : 'Approve proposal'}}</button>
+                }
+              </div>
             } @else if (run()?.attention?.kind === 'action_required' && run()?.attention?.external_action?.trim()) {
               <dp-note-content [body]="run()?.attention?.external_action || ''" />
               <button type="button" class="primary" (click)="continueAttention('action_required')"
@@ -219,7 +427,7 @@ import { CodexMessageField } from './codex-message-field';
             <button type="button" [class.primary]="!!followup.trim()" [class.secondary]="!followup.trim()" (click)="start()"
               [disabled]="!followup.trim() || !canStart()">Send reply</button>
             @if (brainstorming()) {
-              <button type="button" class="secondary" (click)="start(undefined, 'implementation')"
+              <button type="button" class="secondary" (click)="startStage('implementation')"
                 [disabled]="!canStart()">Start working on this</button>
             }
             @if (blocked()) { <p class="muted">Save your story edits and finish any note edit before replying.</p> }
@@ -263,6 +471,8 @@ import { CodexMessageField } from './codex-message-field';
             }
           </section>
         }
+    </ng-template>
+    <ng-template #oldActions>
         @if (active()) {
           <button type="button" class="secondary" (click)="stop()" [disabled]="working()" title="Unavailable while Codex is finishing the current request">Stop Codex work</button>
         } @else if (!composer() && (run()?.status !== 'needs_input' || run()?.brainstorm_finished)) {
@@ -287,8 +497,7 @@ import { CodexMessageField } from './codex-message-field';
         @if (!composer() && item().status === 'testing') {
             <button type="button" class="secondary" (click)="start(undefined, 'brainstorm')" [disabled]="!canStart()" title="Configure Codex and finish any blocked edits first">Brainstorm</button>
         }
-      </section>
-    }
+    </ng-template>
   `,
   styles: `
     .rewrite-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
@@ -325,7 +534,7 @@ export class CodexRunPanel implements OnChanges {
   private readonly injector = inject(Injector);
   private selectedThread: string | null = null;
   private threadRequest = 0;
-  readonly canShowReplies = computed(() => !this.run()?.brainstorm_thread_id ||
+  readonly canShowReplies = computed(() => !this.client?.thread || !this.run()?.brainstorm_thread_id ||
     this.thread()?.id === this.run()?.brainstorm_thread_id && !this.thread()?.closed_at);
   readonly showFollowup = computed(() => this.canShowReplies() && this.run()?.status === 'needs_input' &&
     !this.run()?.brainstorm_finished && !this.run()?.pending?.length);
@@ -335,9 +544,9 @@ export class CodexRunPanel implements OnChanges {
   closeThread(): void { this.selectedThread = null; this.threadRequest++; this.thread.set(null); }
   async openThread(id: string, reveal = false): Promise<void> {
     if (!this.client?.thread) return;
+    if (id !== this.selectedThread || reveal) this.error.set('');
     this.selectedThread = id;
     const request = ++this.threadRequest, generation = this.generation;
-    this.error.set('');
     try {
       const thread = await this.client.thread(this.item().id, id);
       if (request === this.threadRequest && generation === this.generation && !this.destroyed) {
@@ -350,6 +559,14 @@ export class CodexRunPanel implements OnChanges {
     } catch (e) { if (request === this.threadRequest && generation === this.generation && !this.destroyed) this.error.set(message(e)); }
   }
   readonly item = input.required<Item>();
+  readonly useWorkspace = input(false);
+  readonly workspaceStage = input<StoryWorkStage | null>(null);
+  readonly reviewChecklist = input<TemplateRef<unknown> | null>(null);
+  readonly workspaceVisit = input(0);
+  readonly progressNotes = input<Note[]>([]);
+  readonly hasNoteDraft = input(false);
+  readonly sendNoteDraft = output<'brainstorm' | 'implementation'>();
+  readonly stageStarted = output<{ visit: number; stage: StoryWorkStage }>();
   readonly toolPermissionsSettings = output<void>();
   readonly statusRequested = output<void>();
   readonly toolPermissionsSettingsUrl = computed(() => '?settings-project=' + encodeURIComponent(this.item().project_id) + '#settings-tool-permissions');
@@ -359,6 +576,64 @@ export class CodexRunPanel implements OnChanges {
   readonly run = signal<CodexRun | null>(null);
   readonly permissions = signal<CardToolPermissions | null>(null);
   readonly brainstorming = computed(() => ['ideas', 'brainstorm'].includes(this.item().status));
+  readonly liveStage = computed(() => storyRunStage(this.item(), this.run()));
+  readonly stageStatus = computed(() => {
+    if (!this.loaded()) return 'Connecting to Codex';
+    const stage = this.workspaceStage();
+    if (stage === 'review') {
+      if (this.item().status === 'done') return 'Accepted';
+      if (this.rewriteProposal()) return 'Text changes need your approval';
+      return this.item().status === 'testing' ? 'Ready for your review' : 'Review';
+    }
+    return stage === this.liveStage() ? this.statusLabel() : '';
+  });
+  readonly brainstormSummary = computed(() => {
+    const run = this.run();
+    return run?.brainstorm_finished && run.brainstorm_thread_id === this.thread()?.id ? run.summary : '';
+  });
+  readonly reviewHandoff = computed(() => {
+    const run = this.run();
+    return (run?.status === 'review' && run.summary.trim()) ||
+      this.progressNotes().find(note => note.body.startsWith('Ready for your review'))?.body ||
+      (this.item().status === 'testing' ? this.item().next_action?.trim() || this.progressNotes()[0]?.body : '') || '';
+  });
+  private readonly tested = signal('');
+  private readonly preparedVersion = computed(() => {
+    const worktree = this.run()?.worktree;
+    return worktree?.status === 'prepared' && worktree.review_head && worktree.review_base
+      ? JSON.stringify([this.item().id, worktree.review_head, worktree.review_base])
+      : '';
+  });
+  readonly testedVersion = computed(() => !!this.preparedVersion() && this.tested() === this.preparedVersion());
+
+  confirmTestedVersion(checked: boolean): void {
+    this.tested.set(checked ? this.preparedVersion() : '');
+  }
+
+  showBrainstorm(threadId?: string): void {
+    const id = threadId ?? this.run()?.brainstorm_thread_id ?? this.threads().at(-1)?.id;
+    if (id && id !== this.selectedThread) void this.openThread(id, !!threadId);
+  }
+
+  showStageComposer(stage: 'brainstorm' | 'build'): boolean {
+    if (!this.loaded() || this.item().archived_at || this.item().status === 'done' || this.active()) return false;
+    if (stage === 'build' && this.item().status === 'testing') return false;
+    if (stage === 'brainstorm' && this.liveStage() === 'build' && this.showFollowup()) return false;
+    return stage !== this.liveStage() || this.run()?.status !== 'needs_input' || !!this.run()?.brainstorm_finished;
+  }
+
+  async startStage(mode: 'brainstorm' | 'implementation'): Promise<void> {
+    const visit = this.workspaceVisit();
+    if (await this.start(undefined, mode) && this.useWorkspace())
+      this.stageStarted.emit({ visit, stage: mode === 'brainstorm' ? 'brainstorm' : 'build' });
+  }
+
+  async approveAndBuild(): Promise<void> {
+    const visit = this.workspaceVisit();
+    if (!await this.start(undefined, undefined, 'approve_proposal')) return;
+    this.stageStarted.emit({ visit, stage: 'build' });
+    await this.start('', 'implementation');
+  }
   readonly yesNoAnswers = computed(() => {
     const run = this.run();
     if (run?.status !== 'needs_input' || run.attention?.kind !== 'question' || run.attention.answer_type !== 'yes_no') return [];
@@ -370,6 +645,7 @@ export class CodexRunPanel implements OnChanges {
   private readonly workspaceWait = signal<'prepare' | 'start-preview' | 'merge' | 'resolve_conflicts' | null>(null);
   readonly previewStartPending = signal(false);
   readonly previewStarting = computed(() => this.previewStartPending() || this.run()?.preview?.status === 'starting');
+  readonly previewCanStop = computed(() => this.previewStarting() || this.run()?.preview?.status === 'running' || this.run()?.preview?.status === 'stopping');
   readonly workspaceLoadingLabel = computed(() => {
     const wait = this.workspaceWait();
     if (wait === 'prepare') return this.run()?.preview?.status === 'starting' ? 'Starting the testing preview' : 'Preparing for testing';
@@ -410,7 +686,7 @@ export class CodexRunPanel implements OnChanges {
     const run = this.run();
     if (run?.status === 'waiting') return run.pending.some(request => request.kind === 'approval')
       ? 'Codex is waiting for your approval below.' : 'Codex is waiting for your reply below.';
-    return 'Codex is working on this story. Follow its progress in the notes above.';
+    return this.useWorkspace() ? 'Codex is working on this story.' : 'Codex is working on this story. Follow its progress in the notes above.';
   });
   readonly statusLabel = computed(() => {
     const run = this.run();
@@ -440,6 +716,7 @@ export class CodexRunPanel implements OnChanges {
     this.launchPending.set(false);
     this.workspaceRequestPending.set(false);
     this.workspaceWait.set(null);
+    this.tested.set('');
     this.closeThread(); this.threads.set([]);
     this.run.set(null); this.permissions.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.error.set('');
     void this.load(this.generation);
@@ -473,6 +750,7 @@ export class CodexRunPanel implements OnChanges {
       this.rewriteProposal.set(review.proposal); this.rewriteAvailable.set(review.available);
       this.threads.set(threads);
       if (this.selectedThread) void this.openThread(this.selectedThread);
+      else if (this.workspaceStage() === 'brainstorm') this.showBrainstorm();
       this.configured.set(!!settings.cwd);
       this.loaded.set(true);
     } catch (e) {
@@ -532,10 +810,13 @@ export class CodexRunPanel implements OnChanges {
       afterNextRender(() => this.workHeading()?.nativeElement.focus(), { injector: this.injector });
     });
   }
-  continueAttention(kind: 'proposal' | 'action_required'): void {
+  async continueAttention(kind: 'proposal' | 'action_required'): Promise<void> {
     if (this.run()?.status !== 'needs_input' || this.run()?.attention?.kind !== kind) return;
     if (kind === 'action_required' && !this.run()?.attention?.external_action?.trim()) return;
-    void this.start(undefined, undefined, kind === 'proposal' ? 'approve_proposal' : 'retry');
+    const visit = this.workspaceVisit();
+    const startsBrainstorm = this.run()?.attention?.proposal_action === 'start_brainstorm';
+    const started = await this.start(undefined, undefined, kind === 'proposal' ? 'approve_proposal' : 'retry');
+    if (started && startsBrainstorm && this.useWorkspace()) this.stageStarted.emit({ visit, stage: 'brainstorm' });
   }
   stop(): void { void this.act(item => this.client!.stop(item.id), run => this.run.set(run)); }
   openToolPermissionsSettings(event: MouseEvent): void {
@@ -543,15 +824,14 @@ export class CodexRunPanel implements OnChanges {
     event.preventDefault();
     this.toolPermissionsSettings.emit();
   }
-  setToolPermissions(event: Event): void {
-    const control = event.target as HTMLInputElement;
-    const enabled = control.checked;
-    control.checked = this.permissions()?.effective_auto_approve ?? false;
-    if (!this.client?.cardPermissions || !this.permissions() || this.permissions()?.project_auto_approve) return;
+  setToolPermissions(enabled: boolean): void {
+    const permissions = this.permissions();
+    if (!this.client?.cardPermissions || !permissions || permissions.project_auto_approve || this.working() || this.item().archived_at) return;
     void this.act(item => this.client!.cardPermissions!(item.id, enabled), permissions => this.permissions.set(permissions));
   }
   async workspaceAction(action: CardWorkspaceAction): Promise<void> {
     if (!this.client?.workspaceAction || this.working() || (action === 'start-preview' && this.previewStarting())) return;
+    if (action === 'prepare' || action === 'destination') this.tested.set('');
     const generation = this.generation;
     const wait = action === 'prepare' || action === 'start-preview' || action === 'merge' ? action : null;
     this.workspaceWait.set(wait);

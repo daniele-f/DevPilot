@@ -1,26 +1,21 @@
 import { Component, ElementRef, input, output, viewChild } from '@angular/core';
 
-export type ContextStoryMode = 'search' | 'suggestions';
-
 @Component({
   selector: 'dp-context-story-mode-picker',
   template: `
     <div class="picker-modes" role="group" aria-label="Find context stories">
       <button #search type="button" [attr.aria-controls]="searchControls()"
-        [attr.aria-pressed]="mode() === 'search'" (click)="modeChange.emit('search')">Search story</button>
-      <button #suggestions type="button" [attr.aria-pressed]="mode() === 'suggestions'"
-        (click)="modeChange.emit('suggestions')">Suggested stories</button>
+        [attr.aria-expanded]="searchOpen()" (click)="searchOpenChange.emit(!searchOpen())">Search story</button>
     </div>
-    @if (mode(); as activeMode) {
+    @if (searchOpen()) {
       <button type="button" class="secondary" aria-label="Done finding context stories"
-        (click)="close(activeMode === 'search' ? search : suggestions)">Done</button>
+        (click)="close(search)">Done</button>
     }
   `,
   styles: [`
     :host { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .picker-modes {
-      display: inline-grid;
-      grid-template-columns: auto minmax(0, 1fr);
+      display: inline-flex;
       min-inline-size: 0;
       gap: 2px;
       padding: 3px;
@@ -47,7 +42,7 @@ export type ContextStoryMode = 'search' | 'suggestions';
       border-end-end-radius: 6px;
     }
     .picker-modes button:hover { background: var(--hover); }
-    .picker-modes button[aria-pressed="true"] {
+    .picker-modes button[aria-expanded="true"] {
       border-color: var(--accent);
       background: var(--accent);
       color: var(--accent-ink);
@@ -59,14 +54,13 @@ export type ContextStoryMode = 'search' | 'suggestions';
   `],
 })
 export class ContextStoryModePicker {
-  readonly mode = input.required<ContextStoryMode | null>();
+  readonly searchOpen = input.required<boolean>();
   readonly searchControls = input<string>();
-  readonly modeChange = output<ContextStoryMode | null>();
+  readonly searchOpenChange = output<boolean>();
   readonly searchButton = viewChild.required<ElementRef<HTMLButtonElement>>('search');
-  readonly suggestionsButton = viewChild.required<ElementRef<HTMLButtonElement>>('suggestions');
 
   close(button: HTMLButtonElement): void {
-    this.modeChange.emit(null);
+    this.searchOpenChange.emit(false);
     button.focus({ preventScroll: true });
   }
 }
