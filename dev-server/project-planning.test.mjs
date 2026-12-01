@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -83,6 +83,9 @@ test('milestone completion preserves rough stories and links preserve story note
 
 test('publishing requires the current project-wide batch and preserves the released acceptance after reopening', async t => {
   const { request, projectPath, item, repo } = await setup(t);
+  await writeFile(join(repo, 'package.json'), '{"name":"devpilot","version":"9.0.0"}\n');
+  git(repo, 'add', 'package.json');
+  git(repo, 'commit', '-m', 'Unrelated npm package with the same name');
   const planning = projectPath + '/planning';
   const milestone = await request(planning + '/milestones', 'POST', { name: 'Reviews', goal: 'Save time' });
   const otherMilestone = await request(planning + '/milestones', 'POST', { name: 'Board', goal: 'Reduce reflow' });
@@ -106,7 +109,10 @@ test('publishing requires the current project-wide batch and preserves the relea
   await request(planning + '/publish', 'POST', { token: refreshed.token, notes: 'Shipped' }, 409);
   assert.equal(git(repo, 'rev-parse', 'HEAD'), changedMain);
   const reviewedMain = await request(planning + '/preview', 'POST', {});
+  assert.equal(reviewedMain.version, '0.1.0');
   const release = await request(planning + '/publish', 'POST', { token: reviewedMain.token, notes: 'Shipped' });
+  assert.equal(release.version, reviewedMain.version);
+  assert.equal(JSON.parse(git(repo, 'show', 'main:package.json')).version, '9.0.0');
   const published = new Map((await projectItems()).map(story => [story.id, story.published_with_milestone]));
   assert.equal(published.get(first.id), true);
   assert.equal(published.get(second.id), false);
@@ -125,7 +131,37 @@ test('publishing requires the current project-wide batch and preserves the relea
   assert.equal(state.releases[0].stories[0].title, 'Accepted');
   assert.equal(state.releases[0].stories[0].milestone.name, 'Reviews');
   assert.equal(state.releases[0].notes, 'Shipped');
-  assert.deepEqual((await request(planning + '/preview', 'POST', {})).stories.map(story => story.id), [first.id]);
+  const nextPreview = await request(planning + '/preview', 'POST', {});
+  assert.deepEqual(nextPreview.stories.map(story => story.id), [first.id]);
+  assert.equal(nextPreview.version, '0.1.1');
+});
+
+test('DevPilot publication commits the previewed version to both package files', async t => {
+  const { request, projectPath, item, repo } = await setup(t);
+  const manifest = { name: 'devpilot', version: '2.4.9' };
+  await writeFile(join(repo, 'package.json'), JSON.stringify(manifest));
+  await writeFile(join(repo, 'package-lock.json'), JSON.stringify({ ...manifest, packages: {
+    '': manifest, 'node_modules/other': { version: '1.0.0' },
+  } }));
+  await mkdir(join(repo, 'dev-server'));
+  await writeFile(join(repo, 'dev-server/project-planning.mjs'), '');
+  await mkdir(join(repo, 'scripts'));
+  await writeFile(join(repo, 'scripts/verify-production.mjs'), '');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'DevPilot package');
+
+  await item('Ready', 'done');
+  const planning = projectPath + '/planning';
+  const preview = await request(planning + '/preview', 'POST', {});
+  assert.equal(preview.version, '2.4.10');
+  assert.equal(JSON.parse(git(repo, 'show', 'main:package.json')).version, '2.4.9');
+  const release = await request(planning + '/publish', 'POST', { token: preview.token, notes: '' });
+  assert.equal(release.version, preview.version);
+  assert.equal(JSON.parse(git(repo, 'show', `${release.commit}:package.json`)).version, release.version);
+  const lock = JSON.parse(git(repo, 'show', `${release.commit}:package-lock.json`));
+  assert.equal(lock.version, release.version);
+  assert.equal(lock.packages[''].version, release.version);
+  assert.equal(lock.packages['node_modules/other'].version, '1.0.0');
 });
 
 test('parallel reviews become stale and conflicts are resolved before acceptance', async t => {
@@ -184,24 +220,33 @@ test('an interrupted publication records the confirmed batch once after main has
   const story = await item('Interrupted release', 'done');
   const planning = projectPath + '/planning';
   const preview = await request(planning + '/preview', 'POST', {});
-  updateDatabase(databasePath, db => db.exec(`create trigger fail_release before insert on project_releases
-    begin select raise(abort,'interrupted release'); end;`));
-  await request(planning + '/publish', 'POST', { token: preview.token, notes: 'Confirmed notes' }, 500);
-  assert.equal(git(repo, 'rev-parse', 'main'), preview.commit);
-  const confirmedAt = updateDatabase(databasePath, db => {
-    db.exec('drop trigger fail_release');
-    return db.prepare('select confirmed_at from release_drafts where token=?').get(preview.token).confirmed_at;
-  });
-  git(repo, 'commit', '--allow-empty', '-m', 'Main moved after publication');
+  updateDatabase(databasePath, db => db.prepare(`insert into project_releases
+    (id,project_id,number,branch,commit_hash,root,notes,published_at)
+    values ('legacy',?,1,'main',?,?,'Old notes','2026-11-28T21:00:00.000Z')`)
+    .run(projectPath.split('/').at(-1), git(repo, 'rev-parse', 'HEAD'), repo));
+ updateDatabase(databasePath, db => db.exec(`create trigger fail_release before insert on project_releases
+   begin select raise(abort,'interrupted release'); end;`));
+ await request(planning + '/publish', 'POST', { token: preview.token, notes: 'Confirmed notes' }, 500);
+ assert.equal(git(repo, 'rev-parse', 'main'), preview.commit);
+ const confirmedAt = updateDatabase(databasePath, db => {
+   db.exec('drop trigger fail_release');
+   return db.prepare('select confirmed_at from release_drafts where token=?').get(preview.token).confirmed_at;
+ });
+ git(repo, 'commit', '--allow-empty', '-m', 'Main moved after publication');
   const state = await request(planning);
-  assert.equal(state.releases.length, 1);
-  const [release] = state.releases;
+  assert.equal(state.releases.length, 2);
+  const [release, legacy] = state.releases;
+  assert.equal(release.number, 2);
+  assert.equal(legacy.number, 1);
+  assert.equal(legacy.version, null);
+  assert.equal(release.version, '0.1.0');
+  assert.equal(release.version, preview.version);
   assert.equal(release.stories[0].id, story.id);
   assert.equal(release.notes, 'Confirmed notes');
   assert.equal(release.published_at, confirmedAt);
   assert.equal(state.draft, null);
   assert.equal((await request(planning + '/publish', 'POST', { token: preview.token, notes: 'Confirmed notes' })).id, release.id);
-  assert.equal((await request(planning)).releases.length, 1);
+  assert.equal((await request(planning)).releases.length, 2);
 });
 
 test('publication can resume after Git updated only the checkout and preserves additional local work', async t => {
