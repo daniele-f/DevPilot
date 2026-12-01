@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Workspace } from './workspace.mjs';
 import { CodexRuns } from './codex-runs.mjs';
+import { integrationRef } from './project-integration.mjs';
 
 const cwd = await mkdtemp(join(tmpdir(), 'dp-runs-'));
 const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -946,6 +947,7 @@ test('conflict recovery backs up before launch and prepares only staged compatib
   const file = `conflict-${story.id}.txt`;
   await writeFile(join(run.cwd, file), 'card\n');
   await writeFile(join(cwd, file), 'target\n'); git('add', file); git('commit', '-m', 'target for recovery');
+  git('update-ref', integrationRef(project.id), 'HEAD');
   assert.equal((await request(`${base}/prepare`, 'POST', {})).status, 409);
   const head = git('rev-parse', 'HEAD');
   const conflicted = (await request(base)).body;
@@ -1572,6 +1574,7 @@ for (const mode of ['conflictquestion', 'conflictunresolved', 'conflictunstaged'
     const file = 'conflict-' + story.id + '.txt';
     await writeFile(join(run.cwd, file), 'card');
     await writeFile(join(cwd, file), 'target'); git('add', file); git('commit', '-m', 'target');
+    git('update-ref', integrationRef(project.id), 'HEAD');
     assert.equal((await request(base + '/prepare', 'POST', {})).status, 409);
     await request(base + '/manual', 'POST', {});
     assert.equal((await request(base, 'POST', { action: 'resolve_conflicts' })).status, 409);
@@ -1594,6 +1597,7 @@ test('active recovery rejects duplicate starts and interruption never prepares',
   const file = 'conflict-' + story.id + '.txt';
   await writeFile(join(run.cwd, file), 'card');
   await writeFile(join(cwd, file), 'target'); git('add', file); git('commit', '-m', 'target');
+  git('update-ref', integrationRef(project.id), 'HEAD');
   await request(base + '/prepare', 'POST', {});
   await request(base, 'POST', { action: 'resolve_conflicts' });
   await wait(story.id, r => r?.status === 'waiting');
