@@ -251,50 +251,52 @@
     <section class="project-modal release-preview" role="dialog" aria-modal="true" aria-labelledby="release-preview-heading"
       cdkTrapFocus [cdkTrapFocusAutoCapture]="true"
       (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); cancelPreview()">
-      <h2 id="release-preview-heading" tabindex="-1" cdkFocusInitial>Prepare release</h2>
-      <p>{{ projectName() }} · Target branch <code>main</code></p>
-      @if (previewProblem()) {
-        <dp-error-notice [error]="previewProblem()" />
-      }
-      @if (preview(); as draft) {
-        <p class="muted">{{ draft.stories.length }} included · {{ draft.in_progress }} in progress</p>
-        @if (draft.problem) {
-          <dp-error-notice [error]="draft.problem" />
-        } @else if (draft.conflict; as conflict) {
-          <div class="planning-group">
-            <p role="status">{{ conflict.problem }}</p>
-            <button type="button" class="secondary" (click)="reviewedConflict.set(!reviewedConflict())" [attr.aria-expanded]="reviewedConflict()">Review conflict</button>
-            @if (reviewedConflict()) {
-              @for (file of conflict.files; track file) { <div><code>{{ file }}</code></div> }
-              @if (conflict.review_ref) {
-              <p>Reopen the affected story and merge the prepared changes into its worktree.</p>
-              <p><code>git merge {{ conflict.review_ref }}</code></p>
-              <p>Resolve the conflicts, prepare for testing, and accept the updated story before refreshing the batch.</p>
-              }
-              <button type="button" class="text-button" (click)="reviewStory(conflict.story_id)">Open affected story</button>
-            }
-          </div>
-        } @else if (draft.ready) {
-          <p role="status">Combined merge check passed.</p>
-        } @else if (draft.stories.length) {
-          <p role="status">The combined merge check is waiting for the stories below.</p>
-        } @else {
-          <p role="status">There are no Done stories awaiting release.</p>
+      <div class="release-preview-content">
+        <h2 id="release-preview-heading" tabindex="-1" cdkFocusInitial>Prepare release</h2>
+        <p>{{ projectName() }} · Target branch <code>main</code></p>
+        @if (previewProblem()) {
+          <dp-error-notice [error]="previewProblem()" />
         }
-        <ul class="planning-list">
-          @for (story of draft.stories; track story.id) {
-            <li>
-              <button type="button" class="text-button story-link" (click)="reviewStory(story.id)">{{ story.title }}</button>
-              <span class="muted">{{ story.milestone?.name ?? 'No milestone' }}</span>
-              <span>{{ story.readiness }}{{ draft.conflict?.story_id === story.id ? ' · Needs attention' : '' }}</span>
-            </li>
+        @if (preview(); as draft) {
+          <p class="muted">{{ draft.stories.length }} included · {{ draft.in_progress }} in progress</p>
+          @if (draft.problem) {
+            <dp-error-notice [error]="draft.problem" />
+          } @else if (draft.conflict; as conflict) {
+            <div class="planning-group">
+              <p role="status">{{ conflict.problem }}</p>
+              <button type="button" class="secondary" (click)="reviewedConflict.set(!reviewedConflict())" [attr.aria-expanded]="reviewedConflict()">Review conflict</button>
+              @if (reviewedConflict()) {
+                @for (file of conflict.files; track file) { <div><code>{{ file }}</code></div> }
+                @if (conflict.review_ref) {
+                  <p>Reopen the affected story and merge the prepared changes into its worktree.</p>
+                  <p><code>git merge {{ conflict.review_ref }}</code></p>
+                  <p>Resolve the conflicts, prepare for testing, and accept the updated story before refreshing the batch.</p>
+                }
+                <button type="button" class="text-button" (click)="reviewStory(conflict.story_id)">Open affected story</button>
+              }
+            </div>
+          } @else if (draft.ready) {
+            <p role="status">Combined merge check passed.</p>
+          } @else if (draft.stories.length) {
+            <p role="status">The combined merge check is waiting for the stories below.</p>
+          } @else {
+            <p role="status">There are no Done stories awaiting release.</p>
           }
-        </ul>
-        <label class="release-notes">Release notes<textarea name="releaseNotes" rows="5" maxlength="20000"
-          [(ngModel)]="notes" [disabled]="busy()"></textarea></label>
-      } @else if (busy()) {
-        <p role="status">Checking the release batch…</p>
-      }
+          <ul class="planning-list">
+            @for (story of draft.stories; track story.id) {
+              <li>
+                <button type="button" class="text-button story-link" (click)="reviewStory(story.id)">{{ story.title }}</button>
+                <span class="muted">{{ story.milestone?.name ?? 'No milestone' }}</span>
+                <span>{{ story.readiness }}{{ draft.conflict?.story_id === story.id ? ' · Needs attention' : '' }}</span>
+              </li>
+            }
+          </ul>
+          <label class="release-notes">Release notes<textarea name="releaseNotes" rows="5" maxlength="20000"
+            [(ngModel)]="notes" [disabled]="busy()"></textarea></label>
+        } @else if (busy()) {
+          <p role="status">Checking the release batch…</p>
+        }
+      </div>
       <footer [dpConfirmationOptions]="true">
         <button type="button" class="secondary" [disabled]="busy()" (click)="cancelPreview()">Cancel</button>
         <button type="button" class="secondary" [disabled]="busy()" (click)="prepare(true)">Refresh batch</button>

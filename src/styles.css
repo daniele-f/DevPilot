@@ -2091,7 +2091,8 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   .project-modal h2 {
     font-size: 23px;
   }
-  .project-modal > p {
+  .project-modal > p,
+  .project-modal > .release-preview-content > p {
     font-size: 15px;
     margin: 9px 0 24px;
     line-height: 1.7;
