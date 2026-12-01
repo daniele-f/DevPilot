@@ -117,7 +117,16 @@ export async function startLocalServer({
       .get(userId);
     return user ? { id: user.id, email: user.username } : null;
   };
+  let closed = false;
+  let requests = 0;
+  let oauthRequests = 0;
   const server = createServer(async (request, response) => {
+    if (closed) {
+      response.writeHead(503, { Connection: 'close' });
+      response.end();
+      return;
+    }
+    requests++;
     response.setHeader("Content-Type", "application/json");
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
@@ -151,6 +160,8 @@ export async function startLocalServer({
         fail(403, 'Sign in or out in the main workspace. Preview authentication is read-only.');
       if (path.startsWith("/.well-known/") || ["/authorize", "/token", "/register", "/revoke", "/oauth/consent"].includes(path)) {
         oauthRouter ??= oauth.router();
+        oauthRequests++;
+        response.once('close', () => { oauthRequests--; });
         oauthRouter(request, response);
         return;
       }
@@ -513,6 +524,8 @@ export async function startLocalServer({
               : error.message,
         }),
       );
+    } finally {
+      requests--;
     }
   });
   try {
@@ -525,7 +538,6 @@ export async function startLocalServer({
     db.close();
     throw error;
   }
-  let closed = false;
   // One small shared server-side query, regardless of how many clients connect.
   // SQL triggers make notifications include committed out-of-process writes too.
   const changeTimer = setInterval(() => {
@@ -546,8 +558,16 @@ export async function startLocalServer({
       workspace.changes.emit("items", { userId: row.user_id, projectId: row.project_id });
     }
   }, 500);
-  return {
+  const api = {
     url: `http://127.0.0.1:${server.address().port}`,
+    restartWhenIdle() {
+      const activePreview = [...codex.previews.entries.values()].some(entry =>
+        ['starting', 'running', 'stopping'].includes(entry.status));
+      if (closed || requests || oauthRequests || codex.live.size || codex.conflictPreparations.size ||
+          planning.recoveries.size || rewrites.active.size || activePreview)
+        return null;
+      return api.close();
+    },
     close: async () => {
       if (closed) return;
       closed = true;
@@ -564,12 +584,29 @@ export async function startLocalServer({
       if (authDb !== db) authDb.close();
     },
   };
+  return api;
+}
+
+export function enableLauncherRestart(api) {
+  if (!process.connected) return;
+  process.on('message', message => {
+    if (message !== 'devpilot-api-restart') return;
+    const closing = api.restartWhenIdle();
+    if (closing) {
+      void closing.then(() => process.exit(75), error => {
+        console.error('Unable to close the local DevPilot API:', error);
+        process.exit(1);
+      });
+    } else if (process.connected) process.send('devpilot-api-busy');
+  });
+  process.send('devpilot-api-ready');
 }
 if (
   process.argv[1] &&
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 ) {
   const server = await startLocalServer();
+  enableLauncherRestart(server);
   console.log(`DevPilot local SQLite API: ${server.url}`);
   console.log(`Database: ${resolve(".local/devpilot.sqlite")}`);
   for (const signal of ["SIGINT", "SIGTERM"])

@@ -35,7 +35,7 @@ Stop the dev server before copying the database for a backup. `.local/` is ignor
 npm start
 ```
 
-Open [DevPilot locally](http://localhost:4200). Keep the launcher running; **Ctrl+C** stops both Angular and the local API. Frontend changes reload automatically. The local API stays running while Codex works, including when it edits backend files. Restart the launcher after the run finishes to apply backend changes; existing valid login sessions persist. The launcher checks API capabilities before starting Angular. All browsers using this server share the same local database file.
+Open [DevPilot locally](http://localhost:4200). Keep the launcher running. **Ctrl+C** stops both Angular and the local API. Frontend changes reload automatically. When the checkout on local `main` gets committed API or local migration changes, the launcher restarts the API after active requests, Codex runs, and card previews finish. Angular stays running and valid login sessions persist. For backend edits outside that workflow, restart the launcher manually once Codex is idle. All browsers using this server share the same local database file.
 
 ## Test on a phone through Tailscale
 

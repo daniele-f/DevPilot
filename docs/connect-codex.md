@@ -31,7 +31,7 @@ New replies appear in the story as your own notes, without a work-folder announc
 
 Keep DevPilot and its local API running while work is active. Run history, thread IDs and notes persist in SQLite; the stdio agent process does not survive API shutdown. A missing CLI, missing ChatGPT sign-in or App Server startup failure appears as a failed run on the story. Browser interaction and frontend tests remain the user's responsibility.
 
-The launcher keeps the API process stable during agent work. Backend file edits do not restart it automatically. After Codex finishes, restart the launcher to apply backend changes; restarting during a run interrupts that run. Frontend changes still reload automatically.
+The launcher reloads committed backend changes on local `main` once the API is idle. It waits for active Codex runs and card previews to finish. To apply uncommitted backend edits or work on another branch, wait for the run to finish and restart the launcher manually. Frontend changes reload automatically.
 
 If a failed run reports **already has an active writer**, choose **Recover Codex session** in the story's Codex work section. This starts a fresh conversation using the saved story, notes and previous reply; it does not unlock or stop another conversation. Recovery runs only when you press the button. The page reports recovery progress and confirms success once Codex accepts a new turn, or shows the error if it cannot start. A later work failure is still shown separately from session recovery.
 

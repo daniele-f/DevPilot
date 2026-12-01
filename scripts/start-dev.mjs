@@ -4,7 +4,7 @@ import { inspectDevelopment } from "./dev-status.mjs";
 import { workspaceIdentity } from "../dev-server/workspace-identity.mjs";
 import { acquireDevInstance } from "./dev-instance.mjs";
 import { detectTailscaleAddress } from "./tailscale.mjs";
-import { launchLocalApi } from './local-api-process.mjs';
+import { superviseLocalApi } from './local-api-process.mjs';
 import { installShutdownPrompt } from './shutdown-prompt.mjs';
 
 const tailscale = process.argv.includes("--tailscale");
@@ -23,6 +23,7 @@ const children = [];
 let stopping = false;
 let instance;
 let disposeShutdownPrompt;
+let apiSupervisor;
 const confirmClose = process.env.DEVPILOT_CONFIRM_CLOSE === '1' && !!process.stdin.isTTY;
 function launch(args) {
   const child = spawn(process.execPath, args, {
@@ -46,7 +47,8 @@ function stop(code = 0) {
   if (stopping) return;
   stopping = true;
   instance?.close();
-  for (const child of children) {
+  const api = apiSupervisor?.stop();
+  for (const child of api ? [...children, api] : children) {
     if (child.exitCode !== null || !child.pid) continue;
     // Only terminate process trees created by this launcher.
     if (process.platform === "win32")
@@ -81,7 +83,13 @@ try {
     throw new Error(
       "DevPilot is already running. Stop it from its original command window with Ctrl+C before starting again.",
     );
-  track(launchLocalApi({ stdio: confirmClose ? ['ignore', 'inherit', 'inherit'] : 'inherit' }));
+  apiSupervisor = superviseLocalApi({
+    stdio: [confirmClose ? 'ignore' : 'inherit', 'inherit', 'inherit'],
+    onExit: (error, code) => {
+      if (error) console.error(error.message);
+      stop(code);
+    },
+  });
   let ready = false;
   for (let attempt = 0; attempt < 40 && !stopping; attempt++) {
     try {
@@ -105,7 +113,7 @@ try {
     );
   console.log("Local SQLite API: http://127.0.0.1:4202");
   console.log(`Database: ${resolve(".local/devpilot.sqlite")}`);
-  console.log("Local login: dev / dev. Restart this launcher to apply backend changes after Codex finishes.");
+  console.log("Local login: dev / dev. Committed backend changes on local main reload when the API is idle.");
   if (tailscale) {
     console.log(`Phone and PC URL: ${frontendUrl}`);
     console.log("Keep Tailscale connected on both devices. Press Ctrl+C here to stop DevPilot.");
