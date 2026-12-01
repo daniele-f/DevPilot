@@ -39,7 +39,7 @@ import { PreviewPreferences } from '../core/preview-preferences';
           @if (loadError()) {
             <p role="alert">{{loadError()}} <button type="button" (click)="refresh()">Retry</button></p>
           } @else if (!value()) {
-            <p role="status">Loading checklist…</p>
+            <p role="status">Loading checklist<span class="loading-dots" aria-hidden="true">…</span></p>
           }
           @if (value(); as checklist) {
             @for (entry of checklist.criteria; track $index; let index = $index) {
