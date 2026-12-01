@@ -959,10 +959,15 @@ test('conflict recovery backs up before launch and prepares only staged compatib
   const head = git('rev-parse', 'HEAD');
   const conflicted = (await request(base)).body;
   assert.equal(conflicted.worktree.conflicted, true);
+  const updatedTitle = 'Keep compatible conflict resolutions';
+  assert.equal((await request(`/projects/${project.id}/items/${story.id}`, 'PATCH', { title: updatedTitle })).status, 200);
   const started = await request(base, 'POST', { mode: 'implementation', action: 'resolve_conflicts' });
   assert.equal(started.status, 200, JSON.stringify(started.body));
   const prepared = await wait(story.id, r => r?.worktree?.status === 'prepared');
   assert.equal(prepared.status, 'review');
+  assert.equal(git('show', '-s', '--format=%B', prepared.worktree.review_head),
+    `Resolve main merge conflicts for “${updatedTitle}”\n\nDevPilot card #${story.card_number}`);
+  assert.equal(git('rev-parse', `${prepared.worktree.review_head}^2`), head);
   assert.equal(git('rev-parse', 'HEAD'), head, 'recovery never merges main');
   const notes = (await request(`/items/${story.id}/notes`)).body;
   assert.ok(notes.some(n => n.author === 'codex' && n.body.includes('Conflict recovery backup:')));
