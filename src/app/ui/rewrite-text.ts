@@ -1,6 +1,6 @@
 import { A11yModule } from '@angular/cdk/a11y';
 import { CdkConnectedOverlay, ConnectedPosition, Overlay, OverlayModule } from '@angular/cdk/overlay';
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT } from '@angular/common';
 import { afterEveryRender, Component, DestroyRef, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { CODEX_RUNS } from '../core/codex-runs';
 import { PREVIEW_CONTEXT } from '../core/preview-context';
@@ -10,6 +10,11 @@ import { BrandLoadingStatus } from './brand-loading-status';
 import { RewriteHighlight } from './rewrite-highlight';
 
 let nextBubbleId = 0;
+const anchoredPositions: ConnectedPosition[] = [
+  { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 8 },
+  { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -8 },
+];
+
 // getRandomValues also works on the local network's plain HTTP origin.
 function generationId(): string {
   const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -18,7 +23,7 @@ function generationId(): string {
 
 @Component({
   selector: 'dp-rewrite-text',
-  imports: [BrandLoadingStatus, A11yModule, OverlayModule, Icon, NgTemplateOutlet, RewriteHighlight],
+  imports: [BrandLoadingStatus, A11yModule, OverlayModule, Icon, RewriteHighlight],
   host: { '(window:resize)': 'refreshPlacement()', '[class.composer]': 'composer()' },
   template: `
     <div class="rewrite-field"><ng-content />
@@ -31,29 +36,20 @@ function generationId(): string {
         [disabled]="disabled() || working() || !projectId() || !text().trim() || unchangedSinceConfirmation()"
         (click)="rewrite()"><dp-icon name="sparkles" /></button>
       <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin"
-        [cdkConnectedOverlayOpen]="open() && side()" [cdkConnectedOverlayPositions]="positions()"
+        [cdkConnectedOverlayOpen]="open()" [cdkConnectedOverlayPositions]="positions()"
+        cdkConnectedOverlayUsePopover="inline" [cdkConnectedOverlayDisableClose]="true"
         [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="12"
         [cdkConnectedOverlayFlexibleDimensions]="false" [cdkConnectedOverlayScrollStrategy]="scrollStrategy"
         (overlayKeydown)="onOverlayKeydown($event)">
-        <ng-container [ngTemplateOutlet]="bubble" />
-      </ng-template>
-    }
-    <ng-content select="[composer-control]" />
-    </div>
-    </div>
-    @if (open() && !side()) {
-      <div class="rewrite-inline"><ng-container [ngTemplateOutlet]="bubble" /></div>
-    }
-    <ng-template #bubble>
         <section class="rewrite-bubble" role="dialog" [id]="bubbleId" [attr.aria-label]="label() + ' AI rewrite'"
-          [style.width.px]="side() ? bubbleWidth() : null"
+          [style.width.px]="bubbleWidth()"
           (wheel)="onPanelWheel($event)"
           cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown)="$event.stopPropagation()"
           (keydown.escape)="onOverlayKeydown($event)">
           <strong>Rewrite with AI</strong>
           <dp-brand-loading-status size="compact" [label]="'Rewriting ' + label()" [context]="context()"
             [phase]="working() ? 'pending' : suggestion() && !stale() ? 'success' : 'idle'" />
-          <div class="rewrite-body" aria-live="polite" [attr.aria-busy]="working()">
+          <div class="rewrite-body" aria-live="polite" [attr.aria-busy]="working()" (wheel)="$event.stopPropagation()">
             @if (error()) {
               <p class="error" role="alert">{{error()}}</p>
               @if (previewContext(); as preview) { <a [href]="preview.mainUrl">Open main workspace</a> }
@@ -70,13 +66,15 @@ function generationId(): string {
             <button type="button" class="text-button" cdkFocusInitial (click)="cancel()">Cancel</button>
           </div>
         </section>
-    </ng-template>
+      </ng-template>
+    }
+    <ng-content select="[composer-control]" />
+    </div>
+    </div>
   `,
   styles: [`
     :host { display: block; position: relative; min-width: 0; width: 100%; }
     .rewrite-field { position: relative; }
-    .rewrite-inline { margin-top: 10px; }
-    .rewrite-inline .rewrite-bubble { width: 100%; max-width: 100%; }
     .rewrite-trigger { position: absolute; bottom: 6px; left: 8px; z-index: 3; display: grid; place-items: center; width: 28px; height: 28px; padding: 4px; border: 1px solid transparent; border-radius: 6px; background: var(--input); color: var(--ai-author); cursor: pointer; }
     .rewrite-trigger:hover:not(:disabled), .rewrite-trigger[aria-expanded="true"] { background: var(--hover); border-color: var(--border); }
     .rewrite-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -110,9 +108,8 @@ export class RewriteText {
   readonly error = signal('');
   readonly suggestion = signal<{ text: string; title?: string; original: string; context: string; project: string } | null>(null);
   readonly bubbleId = `rewrite-bubble-${++nextBubbleId}`;
-  readonly side = signal(false);
-  readonly bubbleWidth = signal(420);
-  readonly positions = signal<ConnectedPosition[]>([]);
+  readonly bubbleWidth = signal<number | null>(null);
+  readonly positions = signal(anchoredPositions);
   readonly scrollStrategy = inject(Overlay).scrollStrategies.reposition({ scrollThrottle: 0 });
   private readonly connected = viewChild(CdkConnectedOverlay);
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
@@ -148,7 +145,7 @@ export class RewriteText {
     afterEveryRender(() => {
       if (!this.open()) return;
       this.refreshPlacement();
-      if (this.side()) this.connected()?.overlayRef?.updatePosition();
+      this.connected()?.overlayRef?.updatePosition();
     });
   }
   refreshPlacement(): void {
@@ -156,9 +153,11 @@ export class RewriteText {
     const button = this.trigger()?.nativeElement.getBoundingClientRect();
     const card = this.host.nativeElement.closest('.item-sheet')?.getBoundingClientRect();
     const available = card ? card.left - 24 : 0;
-    const side = !!button && available >= 240;
-    this.side.set(side);
-    if (!side || !button || !card) return;
+    if (!button || !card || available < 240) {
+      this.bubbleWidth.set(null);
+      this.positions.set(anchoredPositions);
+      return;
+    }
     this.bubbleWidth.set(Math.min(420, available));
     const offsetX = card.left - button.left - 12;
     if (this.positions()[0]?.offsetX !== offsetX) {
@@ -177,9 +176,9 @@ export class RewriteText {
     return confirmed !== null && normalize(this.text()) === normalize(confirmed);
   }
   onPanelWheel(event: WheelEvent): void {
+    // The top-layer popover is still a descendant of the story sheet in the DOM.
+    event.stopPropagation();
     this.panelWheel.emit(event);
-    // Inline bubbles also have a native path to the sheet; do not scroll twice.
-    if (event.defaultPrevented) event.stopPropagation();
   }
   async rewrite(): Promise<void> {
     if (!this.client?.rewrite || this.disabled() || this.working() || !this.text().trim() || !this.projectId() || this.unchangedSinceConfirmation()) return;

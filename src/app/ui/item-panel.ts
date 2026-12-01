@@ -605,7 +605,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         </button> }
       </footer>
       @if (item(); as current) {
-          <div class="story-workspace-scroll" [hidden]="!workspaceStage()" #workspaceScroll>
+          <div class="story-workspace-scroll" [hidden]="!workspaceStage()" cdkScrollable #workspaceScroll>
             <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [useWorkspace]="true" [workspaceStage]="workspaceStage()"
               [workspaceVisit]="workspaceVisit()" [reviewChecklist]="reviewChecklist"
               [progressNotes]="workNotes()" [hasNoteDraft]="!!noteBody.trim() || !!draftQuote() || !!noteImagePreviews().length"
