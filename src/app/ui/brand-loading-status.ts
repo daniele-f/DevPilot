@@ -26,7 +26,7 @@ export type LoadingPhase = 'idle' | 'pending' | 'success';
     @for (instance of instances(); track instance) {
       <div class="loading-status" aria-hidden="true">
         <dp-brand-loader #loader [size]="size()" />
-        <span class="loading-label" [style.visibility]="phase() === 'pending' ? null : 'hidden'">{{ label() }}</span>
+        <span class="loading-label" [style.visibility]="phase() === 'pending' ? null : 'hidden'">{{ label() }}@if (showDots() && phase() === 'pending') { <span class="loading-dots" aria-hidden="true">…</span> }</span>
       </div>
     }
   `,
@@ -34,6 +34,7 @@ export type LoadingPhase = 'idle' | 'pending' | 'success';
 export class BrandLoadingStatus implements OnChanges {
   readonly phase = input.required<LoadingPhase>();
   readonly label = input.required<string>();
+  readonly showDots = input(false);
   readonly size = input<BrandLoaderSize>('standard');
   readonly context = input<string | null>(null);
   protected readonly instances = signal<number[]>([]);

@@ -21,7 +21,7 @@ import { RichMarkdownEditor } from './rich-markdown-editor';
         <dp-markdown-field label="Description">
           <textarea dpRichMarkdown [richMarkdownKey]="'fork:' + source().id" id="fork-description" name="description" [(ngModel)]="description" maxlength="20000" rows="5" [disabled]="busy() || loading() || !options()"></textarea>
         </dp-markdown-field>
-        @if (loading()) { <p class="muted" role="status">Checking starting code…</p> }
+        @if (loading()) { <p class="muted" role="status">Checking starting code<span class="loading-dots" aria-hidden="true">…</span></p> }
         @if (options()?.ask) {
           <fieldset [disabled]="busy() || loading()">
             <legend>Include changes made since the latest commit?</legend>
@@ -36,7 +36,7 @@ import { RichMarkdownEditor } from './rich-markdown-editor';
           <button type="button" class="secondary" [disabled]="busy() || loading()" title="Unavailable while starting-code options are loading" (click)="loadOptions()">Reload starting-code options</button>
         }
         <footer><button type="button" class="secondary" [disabled]="busy()" title="Unavailable while the fork is being created" (click)="dialog.close()">Cancel</button>
-          <button type="submit" class="primary" [disabled]="busy() || loading() || !options()" title="Load starting-code options before creating the fork">{{busy() ? 'Forking…' : 'Create fork'}}</button></footer>
+          <button type="submit" class="primary" [disabled]="busy() || loading() || !options()" title="Load starting-code options before creating the fork">@if (busy()) { <span>Forking<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Create fork }</button></footer>
       </form>
     </dialog>`,
   styles: `
