@@ -119,9 +119,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         <dp-preview-badge [labelOnly]="true" />
         @if (!item()) { <span class="eyebrow">NEW STORY</span> }
         @if (item()?.card_number; as number) {
-          <button type="button" class="card-number-copy" (click)="copyCardNumber()"
-            [attr.aria-label]="'Copy #'+number+' and title to clipboard'" title="Copy story ID and title">#{{number}}</button>
-          <span class="muted card-copy-status" role="status">{{numberCopied() ? 'Copied' : ''}}</span>
+          <ng-container [ngTemplateOutlet]="cardNumber" [ngTemplateOutletContext]="{number}" />
         }
         @if (item()?.forked_from_number; as number) {
           <span class="muted">Forked from <dp-card-text [text]="'#' + number" /></span>
@@ -301,7 +299,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes & activity. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
               <div class="acceptance-row">
-                <input type="checkbox" [name]="'criterionChecked'+i" [ngModel]="entry.completed" (ngModelChange)="checkCriterion(i, $event)" [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'" [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(i+1))" [disabled]="editingCriteria() || rewriteBlocked() || fieldImagesPending()" />
+                <ng-container [ngTemplateOutlet]="criterionCheckbox" [ngTemplateOutletContext]="{entry, index: i}" />
                 <div class="criterion-editor">
                   @if (editingCriteria()) {
                   <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
@@ -588,8 +586,14 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         <div class="story-workspace" [hidden]="!workspaceStage()">
           <header class="story-workspace-header">
             <button #backToStory type="button" class="secondary" (click)="returnToStory()"><dp-icon name="arrow-left" /> Back to story</button>
-            <span class="story-workspace-title"><dp-card-text [text]="current.title" /></span>
+            <div class="story-workspace-title card-heading">
+              @if (current.card_number; as number) {
+                <ng-container [ngTemplateOutlet]="cardNumber" [ngTemplateOutletContext]="{number}" />
+              }
+              <dp-card-text [text]="current.title" />
+            </div>
             <dp-preview-badge [labelOnly]="true" />
+            @if (copyError()) { <dp-error-notice context="Story action failed." [error]="copyError()" /> }
           </header>
           <nav class="story-workspace-nav" aria-label="Codex stages">
             @for (stage of workspaceStages; track stage.id) {
@@ -599,7 +603,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           </nav>
           <div class="story-workspace-scroll" #workspaceScroll>
             <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [useWorkspace]="true" [workspaceStage]="workspaceStage()"
-              [workspaceVisit]="workspaceVisit()"
+              [workspaceVisit]="workspaceVisit()" [reviewChecklist]="reviewChecklist"
               [progressNotes]="workNotes()" [hasNoteDraft]="!!noteBody.trim() || !!draftQuote() || !!noteImagePreviews().length"
               (sendNoteDraft)="requestWork($event)" (stageStarted)="onWorkspaceStageStarted($event)"
               (statusRequested)="openStatusSelector()" (toolPermissionsSettings)="requestClose('tool-permissions')" />
@@ -609,6 +613,34 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
       <!-- Floating preview tools belong to the story's modal and focus boundary. -->
       <ng-content select="dp-preview-checklist" />
     </section>
+    <ng-template #cardNumber let-number="number">
+      <button type="button" class="card-number-copy" (click)="copyCardNumber()"
+        [attr.aria-label]="'Copy #'+number+' and title to clipboard'" title="Copy story ID and title">#{{number}}</button>
+      <span class="muted card-copy-status" role="status">{{numberCopied() ? 'Copied' : ''}}</span>
+    </ng-template>
+    <ng-template #criterionCheckbox let-entry="entry" let-index="index" let-review="review">
+      <input type="checkbox" [ngModelOptions]="{standalone: true}" [ngModel]="entry.completed" (ngModelChange)="checkCriterion(index, $event)"
+        [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'"
+        [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(index+1))"
+        [disabled]="busy() || saving() || editingCriteria() || rewriteBlocked() || fieldImagesPending() || (review && (item()?.status !== 'testing' || !!item()?.archived_at))" />
+    </ng-template>
+    <ng-template #reviewChecklist>
+      @if (draft.acceptance_criteria?.length) {
+        <details>
+          <summary>Acceptance checklist <span class="muted">{{completedCriteria()}} / {{draft.acceptance_criteria?.length}}</span></summary>
+          @if (saveError()) {
+            <dp-error-notice context="Story action failed." [error]="saveError()" />
+            <button type="button" class="text-button" (click)="retrySave()">Retry saving</button>
+          }
+          @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
+            <div class="acceptance-row">
+              <ng-container [ngTemplateOutlet]="criterionCheckbox" [ngTemplateOutletContext]="{entry, index: i, review: true}" />
+              <div class="criterion-editor"><dp-note-content [body]="entry.text" /></div>
+            </div>
+          }
+        </details>
+      }
+    </ng-template>
   `,
 })
 export class ItemPanel implements OnInit, OnChanges {
@@ -1649,7 +1681,6 @@ export class ItemPanel implements OnInit, OnChanges {
     event.stopPropagation();
     event.preventDefault();
     if (this.confirmation() || this.missingTitle() || this.navigationBusy()) return;
-    if (this.workspaceStage()) { this.returnToStory(); return; }
     this.requestPanelDismiss();
   }
   requestReferenceNavigation(navigate: () => void, message = 'Discard your unsaved changes and open the referenced story?'): void {
@@ -1663,6 +1694,7 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   requestPanelDismiss(): void {
     if (this.confirmation() || this.confirmationBusy()) return;
+    if (this.workspaceStage()) { this.returnToStory(); return; }
     if (this.canGoBack()) this.backRequested.emit();
     else this.requestClose();
   }
@@ -1766,7 +1798,7 @@ export class ItemPanel implements OnInit, OnChanges {
     return !this.criteriaDraftReady || !!this.criteriaDraftConflict() || this.imageFields().some(field => field.draftKey().startsWith('criterion:') && (!field.draftReady() || !!field.pendingRestore() || field.reading() || field.uploading()));
   }
   async checkCriterion(index: number, completed: boolean): Promise<void> {
-    if (this.editingCriteria() || this.rewriteBlocked() || this.fieldImagesPending()) return;
+    if (this.busy() || this.saving() || this.editingCriteria() || this.rewriteBlocked() || this.fieldImagesPending()) return;
     const entry = this.draft.acceptance_criteria?.[index];
     if (!entry) return;
     entry.completed = completed;

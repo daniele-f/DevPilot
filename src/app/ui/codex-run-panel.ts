@@ -1,7 +1,7 @@
 import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
-import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, TemplateRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { CODEX_RUNS, CardRewrite, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { LocalApiError } from '../core/local';
@@ -111,7 +111,7 @@ import type { Note } from '../core/models';
                 @if (run()?.worktree || permissions()) {
                   <details>
                     <summary>Run details</summary>
-                    <ng-container [ngTemplateOutlet]="runDetails" />
+                    <ng-container [ngTemplateOutlet]="runDetails" [ngTemplateOutletContext]="{showPreview: true}" />
                   </details>
                 }
               </section>
@@ -129,19 +129,14 @@ import type { Note } from '../core/models';
                 } @else {
                   <p class="muted">The review handoff will appear here when changes are ready.</p>
                 }
-                @if (item().acceptance_criteria?.length) {
-                  <details><summary>Acceptance checklist</summary>
-                    <ul>
-                      @for (entry of item().acceptance_criteria || []; track $index) {
-                        <li><span class="muted">{{entry.completed ? 'Checked' : 'Open'}} · </span><dp-card-text [text]="entry.text" /></li>
-                      }
-                    </ul>
-                  </details>
-                }
               </section>
               <div class="codex-stage-stack">
                 @if (run()?.worktree) {
                   <ng-container [ngTemplateOutlet]="worktreeBlock" />
+                } @else if (item().acceptance_criteria?.length || permissions()) {
+                  <section class="codex-stage-section">
+                    <ng-container [ngTemplateOutlet]="reviewDetails" />
+                  </section>
                 }
                 @if (item().status === 'testing' && !active()) {
                   <details class="codex-stage-section">
@@ -161,14 +156,23 @@ import type { Note } from '../core/models';
         <div><button type="button" class="secondary" (click)="stop()" [disabled]="working()">Stop Codex work</button></div>
       }
     </ng-template>
-    <ng-template #runDetails>
+    <ng-template #reviewDetails>
+      <ng-container [ngTemplateOutlet]="reviewChecklist()" />
+      @if (run()?.worktree || permissions()) {
+        <details>
+          <summary>Run details</summary>
+          <ng-container [ngTemplateOutlet]="runDetails" />
+        </details>
+      }
+    </ng-template>
+    <ng-template #runDetails let-showPreview="showPreview">
       @if (run()?.worktree; as workspace) {
         <dl class="codex-run-details">
           <dt>Branch</dt><dd>{{workspace.branch}}</dd>
           <dt>Folder</dt><dd>{{workspace.path}}</dd>
         </dl>
       }
-      @if (run()?.worktree) {
+      @if (showPreview && run()?.worktree) {
         <ng-container [ngTemplateOutlet]="previewControls" [ngTemplateOutletContext]="{ allowStart: !active() }" />
       }
       <ng-container [ngTemplateOutlet]="permissionsBlock" />
@@ -361,6 +365,9 @@ import type { Note } from '../core/models';
                   <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()">Leave branch for manual merge</button>
                 </details>
               }
+            }
+            @if (workspaceStage() === 'review') {
+              <ng-container [ngTemplateOutlet]="reviewDetails" />
             }
           </section>
         }
@@ -566,6 +573,7 @@ export class CodexRunPanel implements OnChanges {
   readonly item = input.required<Item>();
   readonly useWorkspace = input(false);
   readonly workspaceStage = input<StoryWorkStage | null>(null);
+  readonly reviewChecklist = input<TemplateRef<unknown> | null>(null);
   readonly workspaceVisit = input(0);
   readonly progressNotes = input<Note[]>([]);
   readonly hasNoteDraft = input(false);
