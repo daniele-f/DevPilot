@@ -153,9 +153,16 @@ export class Workspace {
     return this.project(id, userId);
   }
   deleteProject(userId, id) {
-    this.project(id, userId);
-    this.db.prepare("delete from projects where id=?").run(id);
-    return null;
+    return this.asActor('user', () => {
+      this.project(id, userId);
+      if (this.db.prepare(`select 1 from items i where i.project_id=? and
+        (exists(select 1 from integrated_stories s where s.item_id=i.id)
+          or exists(select 1 from integration_acceptances a where a.item_id=i.id))
+        union all select 1 from release_drafts where project_id=? and confirmed_notes is not null`).get(id, id))
+        fail(409, 'This project has unpublished integration work or a pending release. Resolve it before deleting the project.');
+      this.db.prepare("delete from projects where id=?").run(id);
+      return null;
+    }, userId);
   }
   items(userId, projectId, includeContext = false) {
     this.project(projectId, userId);
@@ -278,6 +285,8 @@ export class Workspace {
     return this.asActor("user", () => {
       const item = this.item(id, userId);
       if (!item.archived_at) fail(400, "Archive this story before permanently deleting it.");
+      if (this.db.prepare('select 1 from integrated_stories where item_id=? union all select 1 from integration_acceptances where item_id=?').get(id, id))
+        fail(409, 'This story has unpublished changes in project integration. Review any correction or revert, then publish before deleting it.');
       this.db.prepare("delete from items where id=? and archived_at is not null").run(id);
       // Stream payloads are retained independently of foreign-key cascades.
       this.db.prepare("delete from note_events where item_id=?").run(id);
