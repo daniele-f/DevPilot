@@ -5,6 +5,7 @@
 
 .planning-section {
   gap: 20px;
+  padding-block-start: 20px;
 }
 
 .planning-heading, .planning-actions {
