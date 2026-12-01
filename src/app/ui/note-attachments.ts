@@ -40,7 +40,7 @@ export interface ImagePreview {
           (click)="files.click()"><dp-icon name="paperclip" /></button>
       </div>
     </div>
-    @if (reading()) { <p role="status">Reading images…</p> }
+    @if (reading()) { <p role="status">Reading images<span class="loading-dots" aria-hidden="true">…</span></p> }
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
   `,
   styles: `

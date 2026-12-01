@@ -179,7 +179,7 @@ export type GitGraphPanelState = GitGraphHistory | { state: 'loading' } | { stat
         </div>
       </header>
       <ng-template #historyLoader>
-        <dp-brand-loading-status class="centered-loading" phase="pending" size="compact" label="Loading Git history…" />
+        <dp-brand-loading-status class="centered-loading" phase="pending" size="compact" label="Loading Git history" [showDots]="true" />
       </ng-template>
       @switch (result.state) {
         @case ('loading') {
@@ -328,7 +328,8 @@ export type GitGraphPanelState = GitGraphHistory | { state: 'loading' } | { stat
             <div class="changes">
               <h3 class="sr-only">Changed files</h3>
 
-                @if (fileMessage()) { <p role="status">{{ fileMessage() }}</p> }
+                @if (fileMessage() === null) { <p role="status">Loading files<span class="loading-dots" aria-hidden="true">…</span></p> }
+                @else if (fileMessage()) { <p role="status">{{ fileMessage() }}</p> }
                 @if (files().length) {
                   <ng-container *ngTemplateOutlet="changeFolder; context: { $implicit: changedTree(), root: true }" />
                 }
@@ -445,7 +446,7 @@ export type GitGraphPanelState = GitGraphHistory | { state: 'loading' } | { stat
           </div>
         </div>
         @if (diffLoading()) {
-          <p role="status">Loading diff<span class="diff-loading-dots" aria-hidden="true">...</span></p>
+          <p role="status">Loading diff<span class="loading-dots" aria-hidden="true">...</span></p>
         } @else if (diffStatus()) { <p role="status">{{ diffStatus() }}</p> }
         @else {
           <div class="diff-body">
@@ -653,7 +654,7 @@ export class GitGraph {
   protected fileTreeLabel(name: string, path: string): string {
     return this.inspectorWords().some(word => word.includes('/') && path.toLowerCase().includes(word)) ? path : name;
   }
-  protected readonly fileMessage = signal('');
+  protected readonly fileMessage = signal<string | null>('');
   readonly branchesOpen = model(false);
   protected readonly branchQuery = signal('');
   protected readonly references = computed(() => {
@@ -754,7 +755,7 @@ export class GitGraph {
       if (!read) { this.fileMessage.set('File changes unavailable.'); return; }
       const controller = new AbortController();
       onCleanup(() => controller.abort());
-      this.fileMessage.set('Loading files…');
+      this.fileMessage.set(null);
       read(hash, controller.signal).then(result => {
         if (controller.signal.aborted) return;
         if (!Array.isArray(result.files)) { this.fileMessage.set('Restart the local API to load changed files.'); return; }
