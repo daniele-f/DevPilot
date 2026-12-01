@@ -57,6 +57,70 @@ describe("local SQLite client", () => {
     expect(auth.user()).toBeNull();
     expect(calls).toEqual(["/api/auth/session", "/api/auth/logout"]);
   });
+  it("restores the original local session after a network failure and an unavailable API", async () => {
+    vi.useFakeTimers();
+    try {
+      const request = vi.fn<typeof fetch>()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(new Response("Bad gateway", { status: 502 }))
+        .mockResolvedValueOnce(Response.json({ id: "local-dev", email: "dev" }));
+      const auth = new LocalAuth(new LocalApi(request));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(auth.ready()).toBe(false);
+      await vi.advanceTimersByTimeAsync(250);
+      expect(auth.ready()).toBe(false);
+      expect(request).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(auth.ready()).toBe(true);
+      expect(auth.user()?.id).toBe("local-dev");
+      expect(request).toHaveBeenCalledTimes(3);
+      for (const [url, options] of request.mock.calls) {
+        expect(url).toBe("/api/auth/session");
+        expect(options).toMatchObject({ method: "GET", credentials: "same-origin" });
+        expect(options?.body).toBeUndefined();
+      }
+    } finally { vi.useRealTimers(); }
+  });
+  it("stops restoring when the server confirms the session is absent", async () => {
+    vi.useFakeTimers();
+    try {
+      const request = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response("Unavailable", { status: 503 }))
+        .mockResolvedValueOnce(Response.json(null));
+      const auth = new LocalAuth(new LocalApi(request));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(auth.ready()).toBe(true);
+      expect(auth.user()).toBeNull();
+      expect(request).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+  it("finishes restoration when the retry window expires", async () => {
+    vi.useFakeTimers();
+    try {
+      const request = vi.fn<typeof fetch>(
+        async () => new Response("Unavailable", { status: 503 }),
+      );
+      const auth = new LocalAuth(new LocalApi(request));
+      await vi.advanceTimersByTimeAsync(23_749);
+      expect(auth.ready()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(auth.ready()).toBe(true);
+      expect(auth.user()).toBeNull();
+      expect(request).toHaveBeenCalledTimes(8);
+    } finally { vi.useRealTimers(); }
+  });
+  it("does not restore a pending session after explicit sign-out", async () => {
+    let resolveSnapshot!: (response: Response) => void;
+    const snapshot = new Promise<Response>(resolve => { resolveSnapshot = resolve; });
+    const api = new LocalApi(async input =>
+      String(input).endsWith("/session") ? snapshot : Response.json(null));
+    const auth = new LocalAuth(api);
+    await auth.signOut();
+    resolveSnapshot(Response.json({ id: "local-dev", email: "dev" }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(auth.ready()).toBe(true);
+    expect(auth.user()).toBeNull();
+  });
   it("sends the exact dev credentials to the local endpoint", async () => {
     let loginBody = "";
     const api = new LocalApi(async (input, options) => {

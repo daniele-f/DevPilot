@@ -56,12 +56,35 @@ export class LocalAuth implements AccountAuth {
   readonly user = signal<Account | null>(null);
   readonly ready = signal(false);
   readonly recovery = signal(false);
+  private readonly restoration = new AbortController();
   constructor(private readonly api: LocalApi) {
-    void api
-      .call<Account | null>("/auth/session")
-      .then((user) => this.user.set(user))
-      .catch(() => this.user.set(null))
-      .finally(() => this.ready.set(true));
+    void this.restoreSession();
+  }
+  private async restoreSession(): Promise<void> {
+    const cancelled = this.restoration.signal;
+    try {
+      for (const delay of [0, 250, 500, 1000, 2000, 4000, 8000, 8000]) {
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+        if (cancelled.aborted) return;
+        const timeout = AbortSignal.timeout(4000);
+        try {
+          const user = await this.api.call<Account | null>("/auth/session", "GET", undefined,
+            AbortSignal.any([cancelled, timeout]));
+          if (!cancelled.aborted) this.user.set(user);
+          return;
+        } catch (error) {
+          const unavailable = error instanceof LocalApiError && (error.status === 0 || error.status >= 500);
+          if (cancelled.aborted || (!unavailable && !timeout.aborted)) return;
+        }
+      }
+    } finally {
+      this.ready.set(true);
+    }
+  }
+  private finishAuthentication(user: Account | null): void {
+    this.restoration.abort();
+    this.user.set(user);
+    this.ready.set(true);
   }
   async signIn(username: string, password: string, remember = false): Promise<void> {
     const user = await this.api.call<Account>("/auth/login", "POST", {
@@ -69,11 +92,11 @@ export class LocalAuth implements AccountAuth {
       password,
       remember,
     });
-    this.user.set(user);
+    this.finishAuthentication(user);
   }
   async signOut(): Promise<void> {
     await this.api.call("/auth/logout", "POST");
-    this.user.set(null);
+    this.finishAuthentication(null);
   }
   async signUp(): Promise<boolean> {
     throw new Error("Account registration is available in production.");
