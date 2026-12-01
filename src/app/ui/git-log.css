@@ -131,11 +131,6 @@ details > .tree-button { width: calc(100% - 10px); }
 .split-row[data-gap-start="right"] .split-right { box-shadow: inset 0 1px var(--error); }
 .split-row.current-change { border-inline-start: 3px solid var(--accent); }
 .diff-counter { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.diff-loading-dots { display: inline-block; }
-@media (prefers-reduced-motion: no-preference) {
-  .diff-loading-dots { animation: diff-ellipsis 1.2s steps(3, end) infinite; }
-  @keyframes diff-ellipsis { from { clip-path: inset(0 100% 0 0); } 75%, to { clip-path: inset(0); } }
-}
 .file-diff h2 { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .diff-body { display: flex; flex: 1; min-height: 0; }
 .diff-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--bg); }

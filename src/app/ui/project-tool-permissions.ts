@@ -13,7 +13,7 @@ import { SwitchControl } from './switch-control';
         <label dpSwitch [checked]="enabled()" [disabled]="!loaded() || saving()" descriptionId="project-tool-permissions-help"
           (checkedChange)="save($event)">Auto-approve tool permissions for all cards</label>
         <p id="project-tool-permissions-help">Automatically approves command and file-change permissions for every card in this project, including new cards. Card toggles stay on and locked until you turn this off. Individual card choices are preserved. Questions, proposals and merges still need your input.</p>
-        @if (saving()) { <p role="status">Saving tool permissions…</p> }
+        @if (saving()) { <p role="status">Saving tool permissions<span class="loading-dots" aria-hidden="true">…</span></p> }
         @if (saved()) { <p role="status">Tool permissions saved.</p> }
         @if (error()) { <dp-error-notice context="Couldn’t load or save tool-permission settings." [error]="error()" /> }
       </div>
