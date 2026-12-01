@@ -82,7 +82,7 @@ import type { Note } from '../core/models';
             </div>
           }
           @case ('build') {
-            <div class="codex-stage-grid codex-stage-grid-conversation">
+            <div class="codex-stage-grid codex-stage-grid-conversation codex-stage-grid-build">
               <div class="codex-stage-stack">
                 @if (liveStage() === 'build') {
                   <ng-container [ngTemplateOutlet]="attentionBlock" />
@@ -95,22 +95,22 @@ import type { Note } from '../core/models';
                     <ng-container [ngTemplateOutlet]="stageComposer" [ngTemplateOutletContext]="{mode: 'implementation'}" />
                   </section>
                 }
-                <section class="codex-stage-section">
-                  <h3>Progress</h3>
-                  @if (liveStage() === 'build' && !showFollowup() && (run()?.status === 'interrupted' || run()?.status === 'review') && !run()?.brainstorm_finished && run()?.summary) {
-                    <dp-note-content [body]="run()!.summary" />
-                  } @else if (progressNotes().length) {
-                    @for (note of progressNotes(); track note.id) {
-                      <article class="codex-stage-progress">
-                        <time class="muted" [attr.datetime]="note.created_at">{{note.created_at | date:timestampFormats(note.created_at).dateTime}}</time>
-                        <dp-note-content [body]="note.body" />
-                      </article>
-                    }
-                  } @else {
-                    <p class="muted">Build updates will appear here.</p>
-                  }
-                </section>
               </div>
+              <section class="codex-stage-section">
+                <h3>Progress</h3>
+                @if (liveStage() === 'build' && !showFollowup() && (run()?.status === 'interrupted' || run()?.status === 'review') && !run()?.brainstorm_finished && run()?.summary) {
+                  <dp-note-content [body]="run()!.summary" />
+                } @else if (progressNotes().length) {
+                  @for (note of progressNotes(); track note.id) {
+                    <article class="codex-stage-progress">
+                      <time class="muted" [attr.datetime]="note.created_at">{{note.created_at | date:timestampFormats(note.created_at).dateTime}}</time>
+                      <dp-note-content [body]="note.body" />
+                    </article>
+                  }
+                } @else {
+                  <p class="muted">Build updates will appear here.</p>
+                }
+              </section>
               @if (run()?.worktree || permissions()) {
                 <details class="codex-stage-section" dpStoryDisclosure="run-details">
                   <summary>Run details</summary>
@@ -119,7 +119,7 @@ import type { Note } from '../core/models';
                       <dt>Branch</dt><dd>{{workspace.branch}}</dd>
                       <dt>Folder</dt><dd>{{workspace.path}}</dd>
                     </dl>
-                    <ng-container [ngTemplateOutlet]="previewControls" [ngTemplateOutletContext]="{allowStart: !active()}" />
+                    <ng-container [ngTemplateOutlet]="previewControls" [ngTemplateOutletContext]="{allowStart: !active(), allowManage: false}" />
                   }
                   <ng-container [ngTemplateOutlet]="permissionsBlock" />
                 </details>
@@ -165,16 +165,19 @@ import type { Note } from '../core/models';
         <div><button type="button" class="secondary" (click)="stop()" [disabled]="working()">Stop Codex work</button></div>
       }
     </ng-template>
-    <ng-template #previewControls let-allowStart="allowStart">
-      @if (item().status !== 'done' && !item().archived_at && (allowStart || previewCanStop())) {
+    <ng-template #previewControls let-allowStart="allowStart" let-allowManage="allowManage">
+      @let previewStatus = run()?.preview?.status;
+      @if (item().status !== 'done' && !item().archived_at && (previewCanStop() ? allowManage || previewStatus === 'stopping' : allowStart)) {
         <div class="codex-actions">
           @if (previewCanStop()) {
-            @if (run()?.preview?.status === 'running') {
+            @if (allowManage && previewStatus === 'running') {
               <a [class.primary]="workspaceStage() === 'review'" [class.text-button]="workspaceStage() !== 'review'" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
-            } @else if (run()?.preview?.status === 'stopping') {
+            } @else if (previewStatus === 'stopping') {
               <span role="status">Stopping preview<span class="loading-dots" aria-hidden="true">…</span></span>
             }
-            <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
+            @if (allowManage) {
+              <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
+            }
           } @else {
             <button type="button" [class.primary]="workspaceStage() === 'review'" [class.secondary]="workspaceStage() !== 'review'"
               (click)="workspaceAction('start-preview')" [disabled]="working()">Start preview</button>
@@ -308,7 +311,7 @@ import type { Note } from '../core/models';
                 <p class="muted">Changing the destination requires preparing and testing again.</p>
               </fieldset>
             }
-            <ng-container [ngTemplateOutlet]="previewControls" [ngTemplateOutletContext]="{ allowStart: !workspaceStage() || workspace.merge_mode === 'manual' || workspace.status === 'prepared' }" />
+            <ng-container [ngTemplateOutlet]="previewControls" [ngTemplateOutletContext]="{ allowStart: !workspaceStage() || workspace.merge_mode === 'manual' || workspace.status === 'prepared', allowManage: true }" />
             @if (item().status !== 'done' && !item().archived_at) {
             @if (!workspaceStage() && run()?.preview?.url) { <p class="muted">{{run()?.preview?.url}}</p> }
             @if (run()?.preview?.error) { <dp-error-notice context="This story’s preview failed." [error]="(run()?.preview?.error) || 'No error explanation was provided.'" /> }
