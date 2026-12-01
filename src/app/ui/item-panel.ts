@@ -325,7 +325,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               <button type="button" class="text-button" (click)="restoreChecklistDraft()">Restore checklist draft</button>
               <button type="button" class="text-button" (click)="discardChecklistDraft()">Discard checklist draft</button>
             }
-            <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes & activity. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
+            <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes and activities. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
               <div class="acceptance-row">
                 <ng-container [ngTemplateOutlet]="criterionCheckbox" [ngTemplateOutletContext]="{entry, index: i}" />
@@ -367,7 +367,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         }
         @if (item(); as current) {
           <details class="story-notes-disclosure" dpStoryDisclosure="notes-and-activity">
-          <summary>Notes &amp; activity <span class="muted">{{notes().length}}</span></summary>
+          <summary>Notes and activities <span class="muted">{{notes().length}}</span></summary>
           <section class="notes" #notesSection>
             @if (notesLoading()) {
               <p class="muted" role="status">Loading notes<span class="loading-dots" aria-hidden="true">…</span></p>

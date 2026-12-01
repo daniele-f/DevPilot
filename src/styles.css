@@ -1898,8 +1898,6 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   }
   .notes {
     margin-top: 34px;
-    border-top: 1px solid var(--border);
-    padding-top: 24px;
   }
   .notes-controls {
     display: flex;
@@ -1917,6 +1915,10 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     flex-direction: column;
     align-items: flex-end;
     gap: 10px;
+  }
+  .notes .note-composer-form {
+    border-block-end: 1px solid var(--border);
+    padding-block-end: 16px;
   }
   .notes .note-composer-top {
     margin-top: 0;
