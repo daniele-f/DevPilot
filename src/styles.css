@@ -202,6 +202,15 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
   }
 }
 @layer components {
+  .loading-dots { display: inline-block; }
+  @media (prefers-reduced-motion: no-preference) {
+    .loading-dots { animation: loading-dots-reveal 1.2s steps(3, end) infinite; }
+    @keyframes loading-dots-reveal {
+      from { clip-path: inset(0 100% 0 0); }
+      75%, to { clip-path: inset(0); }
+    }
+  }
+
   .primary,
   .secondary,
   .danger {

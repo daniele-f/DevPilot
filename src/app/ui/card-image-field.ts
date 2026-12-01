@@ -26,7 +26,7 @@ const imagePattern = () => /!\[([^\]\r\n]*)\]\((\/api\/note-images\/[a-f0-9]{8}-
         <button type="button" class="text-button" [disabled]="disabled()" (click)="restoreSavedDraft()" title="Unavailable while image editing is disabled">Restore draft</button>
         <button type="button" class="text-button" [disabled]="disabled()" (click)="discardSavedDraft()" title="Unavailable while image editing is disabled">Discard draft</button>
       }
-      @if (uploading()) { <p class="muted" role="status">Uploading images…</p> }
+      @if (uploading()) { <p class="muted" role="status">Uploading images<span class="loading-dots" aria-hidden="true">…</span></p> }
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
         @if (hasPending()) { <button type="button" class="text-button" [disabled]="disabled() || uploading() || reading()" title="Unavailable while image editing or another upload is in progress" (click)="upload()">Retry image upload</button> }
