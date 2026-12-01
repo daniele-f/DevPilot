@@ -473,6 +473,7 @@ export class RichMarkdownEditor {
           this.setEmptyState(editor);
           this.resizeDescription();
         });
+        this.syncCaretAfterHardBreak(editor);
       },
       onBlur: () => {
         if (!this.replacing && !this.disposed) this.zone.run(() => this.source.dispatchEvent(new Event('blur')));
@@ -483,6 +484,24 @@ export class RichMarkdownEditor {
       (x, y) => editorReferenceAtPoint(thisEditor.view, this.references.numbers(), x, y));
     this.setEmptyState(thisEditor);
     this.replacing = false;
+  }
+
+  private syncCaretAfterHardBreak({ state, view }: Editor): void {
+    const { selection } = state;
+    if (!selection.empty || selection.$head.nodeBefore?.type.name !== 'hardBreak' || !view.hasFocus()) return;
+    const document = view.dom.ownerDocument;
+    if (!/\bGecko\/\d+/i.test(document.defaultView?.navigator.userAgent ?? '')) return;
+    const domSelection = document.getSelection();
+    if (!domSelection?.isCollapsed) return;
+
+    // ProseMirror 1.43 dropped the Range workaround for Firefox's caret
+    // lag after a <br>. Restore it after the editor has rendered the break.
+    const { node, offset } = view.domAtPos(selection.head, -1);
+    const range = document.createRange();
+    range.setStart(node, offset);
+    range.collapse(true);
+    domSelection.removeAllRanges();
+    domSelection.addRange(range);
   }
 
   private setEmptyState(editor: Editor): void {
