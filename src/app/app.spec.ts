@@ -504,31 +504,58 @@ describe('panel restoration after reload', () => {
     expect(app.panel()?.item?.id).toBe('i2');
   });
 
-  it('restores Settings section, Connections, and auxiliary panels', async () => {
+  it('restores Project Settings and auxiliary panels', async () => {
     writePanelState('u1', { ...saved, storyId: null, settingsSection: 'tool-permissions',
       connectionProjectId: 'p1', activityOpen: true, shortcutsOpen: true });
     const { app } = await setup();
     expect(app.settingsOpen()).toBe(true);
     expect(app.settingsInitialSection()).toBe('tool-permissions');
-    expect(app.connectionProject()?.id).toBe('p1');
+    expect(app.settingsProject()?.id).toBe('p1');
     expect(app.activityOpen()).toBe(true);
     expect(app.shortcutsOpen()).toBe(true);
+  });
+
+  it('restores global Settings without restoring the old project selector', async () => {
+    writePanelState('u1', { ...saved, storyId: null, settingsSection: 'notifications', settingsProjectId: 'p1' });
+    const { app } = await setup();
+    expect(app.settingsInitialSection()).toBe('notifications');
+    expect(app.settingsProject()).toBeNull();
+    expect(app.settingsSections().map(section => section.id)).toEqual(['appearance', 'notifications']);
+  });
+
+  it('uses the settings project to confirm and delete when another project is on the board', async () => {
+    const projects = [
+      { id: 'p1', owner_id: 'u1', name: 'First', created_at: '' },
+      { id: 'p2', owner_id: 'u1', name: 'Second', created_at: '' },
+    ];
+    const deleteProject = vi.fn(async (_id: string) => {});
+    const { app } = await setup({ projects: async () => projects, deleteProject });
+    app.openProjectSettings('p2');
+    app.showProjectForm('delete', 'p2');
+    app.deleteName = 'First';
+    await app.saveProject();
+    expect(deleteProject).not.toHaveBeenCalled();
+    app.deleteName = 'Second';
+    await app.saveProject();
+    expect(deleteProject).toHaveBeenCalledExactlyOnceWith('p2');
+    expect(app.settingsOpen()).toBe(false);
+    expect(app.store.projectId()).toBe('p1');
   });
 
   it('persists closing panels and excludes new-story and project forms', async () => {
     writePanelState('u1', saved);
     const { app, fixture } = await setup();
     app.closeItem();
-    app.openSettings('ai');
+    app.openProjectSettings('p1', 'ai');
     app.activityOpen.set(true);
     await fixture.whenStable();
     expect(readPanelState('u1')).toMatchObject({ storyId: null, settingsSection: 'ai', activityOpen: true });
     app.closeSettings();
     app.activityOpen.set(false);
     app.openItem();
-    app.showProjectForm('delete');
+    app.showProjectForm('delete', 'p1');
     await fixture.whenStable();
-    expect(readPanelState('u1')).toEqual({ ...saved, storyId: null, settingsProjectId: 'p1' });
+    expect(readPanelState('u1')).toEqual({ ...saved, storyId: null, settingsProjectId: null });
     fixture.destroy();
     TestBed.resetTestingModule();
     const reloaded = await setup();
@@ -560,15 +587,22 @@ describe('panel restoration after reload', () => {
     } finally { window.history.replaceState(null, '', original); }
   });
 
-  it('gives explicit Settings links priority over a saved story', async () => {
+  it('opens a linked project’s tool permissions without changing the board project', async () => {
     const original = window.location.href;
-    window.history.replaceState(null, '', '?settings-project=p1#settings-tool-permissions');
+    window.history.replaceState(null, '', '?settings-project=p2#settings-tool-permissions');
     try {
       writePanelState('u1', saved);
-      const { app } = await setup();
+      const { app } = await setup({ projects: async () => [
+        { id: 'p1', owner_id: 'u1', name: 'First', created_at: '' },
+        { id: 'p2', owner_id: 'u1', name: 'Second', created_at: '' },
+      ] });
       expect(app.panel()).toBeNull();
       expect(app.settingsOpen()).toBe(true);
       expect(app.settingsInitialSection()).toBe('tool-permissions');
+      expect(app.settingsProject()?.id).toBe('p2');
+      expect(app.store.projectId()).toBe('p1');
+      app.closeSettings();
+      expect(window.location.hash).toBe('');
     } finally { window.history.replaceState(null, '', original); }
   });
 
