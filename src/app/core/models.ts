@@ -36,6 +36,7 @@ export interface ItemDraft {
   milestone_id?: string | null;
 }
 export interface Item extends ItemDraft {
+  published_with_milestone?: boolean;
   forked_from_id?: string | null;
   forked_from_number?: number | null;
   id: string;
@@ -113,6 +114,7 @@ export function visibleItems(
   return items.filter(
     (i) =>
       Boolean(i.archived_at) === archived &&
+      (archived || i.status !== "done" || !i.published_with_milestone) &&
       `${i.card_number ?? ""} ${i.title} ${i.description}`.toLowerCase().includes(term),
   ).sort((a, b) => (a.lane_position ?? 0) - (b.lane_position ?? 0));
 }
