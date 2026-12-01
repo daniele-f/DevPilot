@@ -16,11 +16,11 @@ import { message } from '../core/store';
         <h3 id="local-codex-heading">{{heading()}}</h3>
         <p>Set up Codex for <strong><dp-card-text [text]="project().name" [links]="false" /></strong> here. Then use <strong>Work on this story</strong> on any story in this project.</p>
         <p class="muted">Codex uses its ChatGPT sign-in on this computer and can edit files in the project folder you choose.</p>
-        @if (loading()) { <p class="muted" role="status">Loading local Codex connection…</p> }
+        @if (loading()) { <p class="muted" role="status">Loading local Codex connection<span class="loading-dots" aria-hidden="true">…</span></p> }
         <label for="local-codex-folder">Local project folder</label>
         <span class="quick-accept-field"><input dpQuickAccept (quickAccept)="save()" id="local-codex-folder" type="text" [(ngModel)]="cwd" placeholder="C:\\Projects\\my-project" [disabled]="loading() || saving()" spellcheck="false" /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
         <p class="muted">Enter an absolute path on the computer running DevPilot. This setting applies to the whole project.</p>
-<button type="button" class="primary" (click)="save()" [disabled]="loading() || saving() || !cwd.trim()" [title]="loading() || saving() ? 'Unavailable while the connection is being saved' : !cwd.trim() ? 'Enter a Codex folder first' : null">{{saving() ? 'Saving…' : savedFolder() ? 'Update Codex connection' : 'Save Codex connection'}}</button>
+<button type="button" class="primary" (click)="save()" [disabled]="loading() || saving() || !cwd.trim()" [title]="loading() || saving() ? 'Unavailable while the connection is being saved' : !cwd.trim() ? 'Enter a Codex folder first' : null">@if (saving()) { <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span> } @else { {{ savedFolder() ? 'Update Codex connection' : 'Save Codex connection' }} }</button>
         @if (savedFolder()) { <p class="muted" role="status">Local Codex configured for this project.</p> }
         @if (error()) { <dp-error-notice context="Couldn’t load or save the Codex connection." [error]="error()" /> }
       </section>

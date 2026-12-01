@@ -1,6 +1,7 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import type { OnChanges, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { STATUSES } from '../core/models';
 import { REPOSITORY } from '../core/repository';
@@ -12,6 +13,7 @@ import { Icon } from './icon';
 
 export type PlanningView = 'milestones' | 'done' | 'releases';
 type DoneFilter = 'all' | 'awaiting' | 'published';
+const defaultDoneFilter: DoneFilter = 'awaiting';
 const emptyState: ProjectPlanningState = { milestones: [], stories: [], releases: [], draft: null };
 const confirmed = (story: CurrentPlanningStory) => story.status !== 'ideas' && story.status !== 'brainstorm';
 
@@ -21,7 +23,7 @@ const confirmed = (story: CurrentPlanningStory) => story.status !== 'ideas' && s
   templateUrl: './project-planning.html',
   styleUrl: './project-planning.css',
 })
-export class ProjectPlanningPanel {
+export class ProjectPlanningPanel implements OnChanges {
   private readonly api = inject(REPOSITORY).planning!;
   readonly projectId = input.required<string>();
   readonly projectName = input.required<string>();
@@ -45,7 +47,7 @@ export class ProjectPlanningPanel {
   readonly previewOpen = signal(false);
   readonly preview = signal<ReleasePreview | null>(null);
   readonly reviewedConflict = signal(false);
-  readonly filter = signal<DoneFilter>('all');
+  readonly filter = signal<DoneFilter>(defaultDoneFilter);
   readonly commit = signal<{ subject: string; summary: string } | null>(null);
   readonly statuses = STATUSES;
   name = '';
@@ -74,6 +76,12 @@ export class ProjectPlanningPanel {
       const id = this.projectId();
       untracked(() => void this.refresh(id));
     });
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['view'] && this.view() === 'done') {
+      this.filter.set(defaultDoneFilter);
+    }
   }
 
   private milestoneRows(completed: boolean) {
@@ -193,7 +201,7 @@ export class ProjectPlanningPanel {
 
   async publish(): Promise<void> {
     const draft = this.preview();
-    if (!draft?.ready || this.previewProblem()) return;
+    if (!draft?.ready || !draft.commit) return;
     await this.perform(async () => {
       const release = await this.api.publish(this.projectId(), draft.token, this.notes);
       this.previewOpen.set(false);

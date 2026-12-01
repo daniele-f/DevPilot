@@ -119,7 +119,7 @@ export class CardWorktrees {
     const card = this.create(source.root, itemId, projectId, head);
     try {
       if (tree) git(card.path, 'restore', '--source', tree, '--staged', '--worktree', '--', '.');
-      return card;
+      return { ...card, fork_snapshot_tree: tree ?? null };
     } catch (error) { this.remove(card); throw error; }
   }
   remove(card) {
@@ -174,10 +174,8 @@ export class CardWorktrees {
     if (requireClean && git(target, 'status', '--porcelain')) fail(409, 'The target folder has uncommitted work. Commit or stash it before merging.');
     return git(target, 'rev-parse', 'HEAD');
   }
-  prepare(card) {
-    // Preparation reads only committed HEAD; main's index and working files
-    // are untouched. Only the final merge needs a clean target checkout.
-    const base = this.target(card, false);
+  prepare(card, base = this.target(card, false), migrationParent = null) {
+    this.validate(card);
     // Never guess how to resolve a Git conflict. The user or a subsequent card
     // run resolves and stages it, then prepares a fresh version for testing.
     if (git(card.path, 'diff', '--name-only', '--diff-filter=U')) fail(409, 'Resolve and stage the conflicts in this card worktree, then prepare again and retest.');
@@ -187,17 +185,19 @@ export class CardWorktrees {
       git(card.path, '-c', 'user.name=DevPilot', '-c', 'user.email=devpilot@local.invalid', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Prepare card result for user testing');
     }
     try {
-      git(card.path, '-c', 'user.name=DevPilot', '-c', 'user.email=devpilot@local.invalid', '-c', 'commit.gpgsign=false', 'merge', '--no-edit', base);
+      for (const head of [base, migrationParent].filter(Boolean))
+        git(card.path, '-c', 'user.name=DevPilot', '-c', 'user.email=devpilot@local.invalid', '-c', 'commit.gpgsign=false',
+          'merge', '--no-edit', '--no-overwrite-ignore', head);
     } catch (error) {
       fail(409, `Merge preparation stopped; work is preserved at ${card.path}. Resolve conflicts, prepare again, then test and approve the new result. ${error.message}`);
     }
     return { ...card, status: 'prepared', review_head: git(card.path, 'rev-parse', 'HEAD'), review_base: base };
   }
-  verifyApproval(card, approval, requireCleanTarget = true) {
+  verifyApproval(card, approval, base) {
     if (approval.approved !== true || !card.review_head || approval.head !== card.review_head || approval.base !== card.review_base)
       fail(409, 'Explicit approval of a prepared and tested version is required.');
-    const base = this.target(card, requireCleanTarget);
-    if (base !== card.review_base || git(card.path, 'rev-parse', 'HEAD') !== card.review_head || git(card.path, 'status', '--porcelain'))
+    this.validate(card);
+    if ((base ?? this.target(card)) !== card.review_base || git(card.path, 'rev-parse', 'HEAD') !== card.review_head || git(card.path, 'status', '--porcelain'))
       fail(409, 'The tested source or target changed. Prepare again, retest and approve the new result.');
   }
   merge(card, approval) {

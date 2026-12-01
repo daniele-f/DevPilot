@@ -208,10 +208,13 @@
       </div>
       <div class="example">
         <dt>Story search</dt>
-        <dd>Use to filter stories by title, description, or story number.</dd>
+        <dd>Filter stories by title, description, or story number, or reopen the last story you viewed.</dd>
         <dd class="sample sample-stack">
-          <label dpStorySearch label="Search sample stories" placeholder="Search stories"
-            [query]="query()" (queryChange)="query.set($event)"></label>
+          <div class="view-search-actions">
+            <button dpReopenLastStory (click)="lastAction.set('Reopened sample story #' + sampleStory.card_number + '.')"></button>
+            <label dpStorySearch label="Search sample stories" placeholder="Search stories"
+              [query]="query()" (queryChange)="query.set($event)"></label>
+          </div>
           <div role="status">
             @for (story of sampleResults(); track story.id) {
               <p class="sample-result"><span class="item-code">#{{ story.card_number }}</span> {{ story.title }}</p>
@@ -343,8 +346,12 @@
       <div class="example">
         <dt>Activity details tooltip</dt>
         <dd>Use next to a timeline entry to show what changed. Hover over or focus the question mark to see the details.</dd>
-        <dd class="sample">
-          <span>Me changed the title</span><dp-activity-tooltip [activity]="sampleActivity" tooltipId="showcase-activity-tooltip" />
+        <dd class="sample sample-stack">
+          <div><span>Me changed the title</span><dp-activity-tooltip [activity]="sampleActivity" tooltipId="showcase-activity-tooltip" /></div>
+          <div><span>Me changed the description</span><dp-activity-tooltip [activity]="sampleDescriptionActivity"
+            tooltipId="showcase-description-activity-tooltip" /></div>
+          <div><span>Codex changed the acceptance checklist</span><dp-activity-tooltip [activity]="sampleChecklistActivity"
+            tooltipId="showcase-checklist-activity-tooltip" /></div>
         </dd>
       </div>
       <div class="example">
@@ -369,6 +376,11 @@
         <dt>Success notice</dt>
         <dd>Use after an action succeeds when the result would otherwise be easy to miss.</dd>
         <dd class="sample"><p class="notice">Sample changes saved.</p></dd>
+      </div>
+      <div class="example">
+        <dt>Loading dots</dt>
+        <dd>Use after a short status label while an action is pending.</dd>
+        <dd class="sample"><p>Loading changes<span class="loading-dots" aria-hidden="true">…</span></p></dd>
       </div>
       <div class="example">
         <dt>Brand loader (Icon start)</dt>

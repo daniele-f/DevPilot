@@ -8,7 +8,7 @@ import { DETAILS_SEPARATOR } from '../core/error-info';
 import { TimelinePreferences } from '../core/timeline-preferences';
 import { ActivityTooltip } from './activity-tooltip';
 import { BoardCardContent } from './board-card-content';
-import { ProjectSummary, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './board-controls';
+import { ProjectSummary, ReopenLastStoryButton, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './board-controls';
 import { BrandLoader } from './brand-loader';
 import { CodexStatusPill } from './codex-status-pill';
 import { CodexModelPicker } from './codex-model-picker';
@@ -51,7 +51,7 @@ function createDemoTimelinePreferences() {
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
     GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
-    StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
+    ReopenLastStoryButton, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, SwitchControl, TimelineFilter, WorkflowSummary,
   ],
   providers: [
@@ -166,6 +166,27 @@ export class UiShowcase {
     field: 'title',
     old_value: 'Add board shortcuts',
     new_value: this.sampleStory.title,
+  };
+  readonly sampleDescriptionActivity: Activity = {
+    ...this.sampleActivity,
+    id: 'sample-description-activity',
+    field: 'description',
+    old_value: 'Let people move betwen lanes and open stories.',
+    new_value: 'Let people move between lanes and open focused stories.',
+  };
+  readonly sampleChecklistActivity: Activity = {
+    ...this.sampleActivity,
+    id: 'sample-checklist-activity',
+    actor: 'codex',
+    field: 'acceptance_criteria',
+    old_value: [
+      { text: 'Reach the lane controls with Tab', completed: false },
+      { text: 'Open a focused story with Enter', completed: true, checked_by: 'user' },
+    ],
+    new_value: [
+      { text: 'Reach the lane controls with Tab', completed: true, checked_by: 'codex' },
+      { text: 'Open a focused story with Enter', completed: false },
+    ],
   };
   readonly sampleResults = computed(() => visibleItems([this.sampleStory], false, this.query()));
   readonly checklist = signal([

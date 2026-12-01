@@ -21,7 +21,7 @@ import { CodexMessageField } from './codex-message-field';
   template: `
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
-        <header><h3 #workHeading id="codex-work-heading" tabindex="-1">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
+        <header><h3 #workHeading id="codex-work-heading" tabindex="-1">Codex work</h3><span role="status">{{statusLabel()}}@if (run()?.id && run()?.status === 'starting') { <span class="loading-dots" aria-hidden="true">…</span> }</span></header>
         @if (rewriteProposal(); as proposal) {
           <section #rewriteReview class="codex-request" aria-label="Proposed card text changes" tabindex="-1">
             <h4>Proposed card text changes</h4>
@@ -95,7 +95,15 @@ import { CodexMessageField } from './codex-message-field';
           </div>
         }
         <dp-brand-loading-status label="Connecting Codex to this story" [context]="item().id" [phase]="codexLoadingPhase()" />
-        @if (active()) { <p class="codex-current-activity"><dp-card-text [compact]="true" [text]="activityLabel()" /></p> }
+        @if (active()) {
+          <p class="codex-current-activity">
+            @if (run()?.status === 'starting') {
+              Connecting Codex to this story<span class="loading-dots" aria-hidden="true">…</span>
+            } @else {
+              <dp-card-text [compact]="true" [text]="activityLabel()" />
+            }
+          </p>
+        }
         @if (loaded() && !configured()) { <p class="muted">Set up local Codex using the project’s <strong>Connect AI</strong> button before starting work.</p> }
         @if (error()) { <dp-error-notice context="Codex action failed." [error]="error()" /> }
         @if (drafts.storageFailed()) {
@@ -108,7 +116,7 @@ import { CodexMessageField } from './codex-message-field';
             @if (item().forked_from_number && item().status !== 'done') {
               <fieldset [disabled]="working() || active()">
                 <legend>Merge destination</legend>
-                <label><input type="radio" name="fork-destination" value="project" [checked]="!workspace.target_item_id" (change)="selectDestination('project', $event)" /> Project branch: {{workspace.project_target_branch}}</label>
+                <label><input type="radio" name="fork-destination" value="project" [checked]="!workspace.target_item_id" (change)="selectDestination('project', $event)" /> Project integration</label>
                 <label><input type="radio" name="fork-destination" value="source" [checked]="!!workspace.target_item_id" [disabled]="!item().forked_from_id" (change)="selectDestination('source', $event)" /> Original story #{{item().forked_from_number}}</label>
                 <p class="muted">Changing the destination requires preparing and testing again.</p>
               </fieldset>
@@ -121,7 +129,7 @@ import { CodexMessageField } from './codex-message-field';
                 <a class="text-button" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
                 <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()" title="Unavailable while Codex is working">Stop preview</button>
               } @else if (run()?.preview?.status === 'stopping') {
-                <span role="status">Stopping preview…</span>
+                <span role="status">Stopping preview<span class="loading-dots" aria-hidden="true">…</span></span>
                 <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()" title="Unavailable while Codex is working">Stop preview</button>
               } @else {
                 <button type="button" class="secondary" (click)="workspaceAction('start-preview')" [disabled]="working()" title="Unavailable while Codex is working">Start preview</button>
@@ -159,11 +167,11 @@ import { CodexMessageField } from './codex-message-field';
           @if (run()?.recovery_available) {
             <p class="muted">Start a new Codex conversation using this story and its saved notes.</p>
             <button type="button" class="primary" (click)="start(undefined, undefined, 'recover_session')"
-              [disabled]="!canStart()">{{working() ? 'Recovering…' : 'Recover Codex session'}}</button>
+              [disabled]="!canStart()">@if (working()) { <span>Recovering<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Recover Codex session }</button>
           }
         }
         @if (run()?.recovery_status === 'starting') {
-          <p role="status">Recovering the Codex session…</p>
+          <p role="status">Recovering the Codex session<span class="loading-dots" aria-hidden="true">…</span></p>
         } @else if (run()?.recovery_status === 'recovered') {
           <p role="status">Session recovered. A new Codex conversation started successfully.</p>
         } @else if (run()?.recovery_status === 'failed') {
@@ -273,7 +281,7 @@ import { CodexMessageField } from './codex-message-field';
           @if (brainstorming()) {
           <button type="button" class="secondary" (click)="start(undefined, 'implementation')" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at" title="Load and configure Codex, then finish blocked edits before starting">Start working on this</button>
           }
-          <button type="button" class="primary" (click)="start()" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at || item().status === 'done'" title="Load and configure Codex, then finish blocked edits before starting">{{working() ? 'Starting…' : brainstorming() ? 'Brainstorm' : run() ? 'Continue work on this story' : 'Work on this story'}}</button>
+          <button type="button" class="primary" (click)="start()" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at || item().status === 'done'" title="Load and configure Codex, then finish blocked edits before starting">@if (working()) { <span>Starting<span class="loading-dots" aria-hidden="true">…</span></span> } @else { {{ brainstorming() ? 'Brainstorm' : run() ? 'Continue work on this story' : 'Work on this story' }} }</button>
           </div>
         }
         @if (!composer() && item().status === 'testing') {
@@ -400,7 +408,6 @@ export class CodexRunPanel implements OnChanges {
   readonly executing = computed(() => ['starting', 'running'].includes(this.run()?.status ?? ''));
   readonly activityLabel = computed(() => {
     const run = this.run();
-    if (run?.status === 'starting') return 'Connecting Codex to this story…';
     if (run?.status === 'waiting') return run.pending.some(request => request.kind === 'approval')
       ? 'Codex is waiting for your approval below.' : 'Codex is waiting for your reply below.';
     return 'Codex is working on this story. Follow its progress in the notes above.';
@@ -409,7 +416,7 @@ export class CodexRunPanel implements OnChanges {
     const run = this.run();
     if (run && !run.id) return 'Not started';
     if (run?.status === 'interrupted' && run.brainstorm_finished) return 'Brainstorm stopped';
-    return run ? { starting: 'Codex starting…', running: 'Codex working', waiting: 'Waiting for you', review: 'Ready for Review', needs_input: 'Waiting for you', failed: 'Codex failed', interrupted: 'Codex stopped' }[run.status] : '';
+    return run ? { starting: 'Codex starting', running: 'Codex working', waiting: 'Waiting for you', review: 'Ready for Review', needs_input: 'Waiting for you', failed: 'Codex failed', interrupted: 'Codex stopped' }[run.status] : '';
   });
   readonly drafts = inject(NoteDrafts);
   readonly fieldUploads = inject(CardImageUploads);
