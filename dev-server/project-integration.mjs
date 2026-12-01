@@ -10,6 +10,11 @@ export const ancestor = (root, before, after) => before === after ||
 export const refHead = (root, ref) => git(root, 'for-each-ref', '--format=%(objectname) %(refname)', ref)
   .split('\n').find(line => line.endsWith(' ' + ref))?.split(' ')[0] ?? null;
 
+export function legacyReviewParent(root, projectId, base) {
+  const legacy = refHead(root, integrationRef(projectId));
+  return legacy && !ancestor(root, legacy, base) ? legacy : null;
+}
+
 const localReceiver = mode => 'git -c core.hooksPath=/dev/null -c core.longpaths=true ' +
   `-c receive.denyCurrentBranch=${mode} -c receive.denyNonFastForwards=true -c receive.advertiseAtomic=true receive-pack`;
 
@@ -80,7 +85,7 @@ export function updateCheckouts(root, head, targets, resumeCheckout = null) {
         fail(409, 'The target checkout changed. Restore the reviewed files or move local edits aside before retrying.');
     } else if (checkout) checkCheckout(checkout, base, head);
   }
-  // Lease both refs during publication. The local receiver also checks and
+  // Lease every ref in the operation. The local receiver also checks and
   // updates the checked-out target, including a linked worktree.
   git(root, '-c', 'protocol.allow=never', '-c', 'protocol.file.allow=always',
     'send-pack', '--atomic', '--no-signed', `--receive-pack=${localReceiver(resumeCheckout ? 'ignore' : 'updateInstead')}`,
@@ -88,10 +93,9 @@ export function updateCheckouts(root, head, targets, resumeCheckout = null) {
     ...targets.map(({ ref }) => `${head}:${ref}`));
 }
 
-export function advanceIntegration(root, projectId, base, head, receipt = null) {
+export function advanceIntegration(root, projectId, base, head) {
   const ref = integrationRef(projectId);
   if (checkoutOf(root, ref)) fail(409, 'Switch the integration worktree to a detached checkout so DevPilot can update the branch.');
-  if (receipt) return updateCheckouts(root, head, [{ ref, base }, { ref: receipt, base: null }]);
   if (!ancestor(root, base, head)) fail(409, 'The reviewed commit does not contain project integration. Prepare it again.');
   git(root, 'update-ref', ref, head, base);
 }

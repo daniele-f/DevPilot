@@ -170,7 +170,6 @@ test('parallel reviews become stale and conflicts are resolved before acceptance
   await writeFile(join(repo, 'shared.txt'), 'same base');
   git(repo, 'add', 'shared.txt');
   git(repo, 'commit', '-m', 'Share file');
-  const base = git(repo, 'rev-parse', 'HEAD');
   const prepare = async title => {
     const story = await item(title, 'todo');
     const path = '/items/' + story.id + '/codex';
@@ -190,10 +189,10 @@ test('parallel reviews become stale and conflicts are resolved before acceptance
   const approve = ({ path, worktree }, expected = 200) =>
     request(path + '/merge', 'POST', { approved: true, head: worktree.review_head, base: worktree.review_base }, expected);
   await approve(first);
-  const ref = 'refs/heads/devpilot/integration/' + projectPath.split('/').at(-1);
+  const ref = 'refs/heads/main';
   assert.equal(git(repo, 'rev-parse', ref), first.worktree.review_head);
   await approve(second, 409);
-  assert.equal(git(repo, 'rev-parse', 'HEAD'), base);
+  assert.equal(git(repo, 'rev-parse', 'HEAD'), first.worktree.review_head);
   await request(second.path + '/prepare', 'POST', {}, 409);
   assert.equal(git(second.worktree.path, 'rev-parse', 'MERGE_HEAD'), first.worktree.review_head);
   await writeFile(join(second.worktree.path, 'shared.txt'), 'Both accepted changes');
@@ -214,6 +213,81 @@ test('parallel reviews become stale and conflicts are resolved before acceptance
   const empty = await request(planning + '/preview', 'POST', {});
   await request(planning + '/preview/' + empty.token, 'DELETE');
   assert.equal((await request(planning)).draft, null);
+});
+
+test('approval leaves origin unchanged and publication pushes the exact reviewed candidate', async t => {
+  const fixture = await setup(t, true);
+  const { request, projectPath, repo } = fixture;
+  const remote = join(dirname(repo), 'origin.git');
+  git(repo, 'init', '--bare', '-b', 'main', remote);
+  git(repo, 'remote', 'add', 'origin', remote);
+  git(repo, 'push', 'origin', 'main');
+  const oldRemote = git(remote, 'rev-parse', 'main');
+  const { path, tree } = await managedStory(fixture, 'Reviewed change');
+  await writeFile(join(tree.path, 'new.txt'), 'approved');
+  const reviewed = await approve(fixture, path);
+  assert.equal(git(repo, 'rev-parse', 'main'), reviewed.review_head);
+  assert.equal(git(remote, 'rev-parse', 'main'), oldRemote);
+  const planning = projectPath + '/planning';
+  const preview = await request(planning + '/preview', 'POST', {});
+  assert.equal(preview.ready, true, JSON.stringify(preview));
+  const { commit } = await request(planning + '/publish', 'POST', { token: preview.token, notes: 'Reviewed release' });
+  assert.equal(commit, preview.commit);
+  assert.equal(git(remote, 'rev-parse', 'main'), preview.commit);
+  assert.equal(git(repo, 'rev-parse', 'main'), preview.commit);
+});
+
+test('publication refuses when origin main moves after preview', async t => {
+  const { request, projectPath, item, repo } = await setup(t);
+  const remote = join(dirname(repo), 'origin.git');
+  git(repo, 'init', '--bare', '-b', 'main', remote);
+  git(repo, 'remote', 'add', 'origin', remote);
+  git(repo, 'push', 'origin', 'main');
+  const local = git(repo, 'rev-parse', 'main');
+  await item('Accepted', 'done');
+  const planning = projectPath + '/planning';
+  const preview = await request(planning + '/preview', 'POST', {});
+  assert.equal(preview.ready, true, JSON.stringify(preview));
+  const other = join(dirname(repo), 'other');
+  git(repo, 'worktree', 'add', '-b', 'other', other, local);
+  git(other, 'commit', '--allow-empty', '-m', 'Another publisher');
+  git(other, 'push', 'origin', 'HEAD:main');
+  const changed = git(remote, 'rev-parse', 'main');
+  const error = await request(planning + '/publish', 'POST', { token: preview.token, notes: '' }, 409);
+  assert.match(error.message, /origin\/main/i);
+  assert.equal(git(remote, 'rev-parse', 'main'), changed);
+  assert.equal(git(repo, 'rev-parse', 'main'), local);
+  assert.deepEqual((await request(planning)).releases, []);
+  const blocked = await request(planning + '/preview', 'POST', {});
+  assert.equal(blocked.ready, false);
+  assert.match(blocked.problem, /Fetch and merge origin\/main/);
+  git(repo, 'fetch', 'origin', 'main');
+  git(repo, 'merge', '--ff-only', 'origin/main');
+  const refreshed = await request(planning + '/preview', 'POST', {});
+  assert.equal(refreshed.ready, true, JSON.stringify(refreshed));
+  assert.equal((await request(planning + '/publish', 'POST', { token: refreshed.token, notes: '' })).commit, refreshed.commit);
+});
+
+test('a rejected push stays unpublished and can resume from the reviewed local commit', async t => {
+  const { request, projectPath, item, repo } = await setup(t);
+  const remote = join(dirname(repo), 'origin.git');
+  git(repo, 'init', '--bare', '-b', 'main', remote);
+  git(repo, 'remote', 'add', 'origin', remote);
+  git(repo, 'push', 'origin', 'main');
+  const oldRemote = git(remote, 'rev-parse', 'main');
+  await item('Accepted', 'done');
+  const planning = projectPath + '/planning';
+  const preview = await request(planning + '/preview', 'POST', {});
+  const publish = expected => request(planning + '/publish', 'POST', { token: preview.token, notes: '' }, expected);
+  git(remote, 'config', 'receive.hideRefs', 'refs/heads/main');
+  await publish(409);
+  assert.equal(git(remote, 'rev-parse', 'main'), oldRemote);
+  assert.equal(git(repo, 'rev-parse', 'main'), preview.commit);
+  assert.deepEqual((await request(planning)).releases, []);
+  git(remote, 'config', '--unset', 'receive.hideRefs');
+  assert.equal((await publish(200)).commit, preview.commit);
+  assert.equal(git(remote, 'rev-parse', 'main'), preview.commit);
+  assert.equal((await request(planning)).releases.length, 1);
 });
 
 async function conflictingBatch(t) {
@@ -288,6 +362,10 @@ test('release conflict recovery keeps failed and canceled drafts retryable and p
 
 test('an interrupted publication records the confirmed batch once after main has advanced', async t => {
   const { request, projectPath, item, repo, databasePath } = await setup(t, true);
+  const remote = join(dirname(repo), 'origin.git');
+  git(repo, 'init', '--bare', '-b', 'main', remote);
+  git(repo, 'remote', 'add', 'origin', remote);
+  git(repo, 'push', 'origin', 'main');
   const story = await item('Interrupted release', 'done');
   const planning = projectPath + '/planning';
   const preview = await request(planning + '/preview', 'POST', {});
@@ -299,11 +377,17 @@ test('an interrupted publication records the confirmed batch once after main has
    begin select raise(abort,'interrupted release'); end;`));
  await request(planning + '/publish', 'POST', { token: preview.token, notes: 'Confirmed notes' }, 500);
  assert.equal(git(repo, 'rev-parse', 'main'), preview.commit);
+ assert.equal(git(remote, 'rev-parse', 'main'), preview.commit);
+ git(repo, 'update-ref', '-d', `refs/devpilot/pushed/${preview.token}`, preview.commit);
  const confirmedAt = updateDatabase(databasePath, db => {
    db.exec('drop trigger fail_release');
    return db.prepare('select confirmed_at from release_drafts where token=?').get(preview.token).confirmed_at;
  });
  git(repo, 'commit', '--allow-empty', '-m', 'Main moved after publication');
+ const other = join(dirname(repo), 'other publisher');
+ git(repo, 'clone', remote, other);
+ git(other, '-c', 'user.name=Other', '-c', 'user.email=other@example.invalid', 'commit', '--allow-empty', '-m', 'Remote main moved');
+ git(other, 'push', 'origin', 'main');
   const state = await request(planning);
   assert.equal(state.releases.length, 2);
   const [release, legacy] = state.releases;
@@ -312,6 +396,7 @@ test('an interrupted publication records the confirmed batch once after main has
   assert.equal(legacy.version, null);
   assert.equal(release.version, '0.1.0');
   assert.equal(release.version, preview.version);
+  assert.equal(release.commit, preview.commit);
   assert.equal(release.stories[0].id, story.id);
   assert.equal(release.notes, 'Confirmed notes');
   assert.equal(release.published_at, confirmedAt);
@@ -323,9 +408,15 @@ test('an interrupted publication records the confirmed batch once after main has
 test('publication can resume after Git updated only the checkout and preserves additional local work', async t => {
   const fixture = await setup(t, true);
   const { request, projectPath, repo, databasePath } = fixture;
-  const { tree, path } = await managedStory(fixture, 'Checkout recovery');
+  const { tree, story } = await managedStory(fixture, 'Checkout recovery', 'done');
   await writeFile(join(tree.path, 'new.txt'), 'candidate');
-  await approve(fixture, path);
+  git(tree.path, 'add', 'new.txt');
+  git(tree.path, 'commit', '-m', 'Legacy accepted change');
+  const head = git(tree.path, 'rev-parse', 'HEAD');
+  git(repo, 'update-ref', 'refs/heads/devpilot/integration/' + story.project_id, head);
+  updateDatabase(databasePath, db => db.prepare(
+    'update items set accepted_head=?,accepted_base=?,accepted_review_base=?,accepted_root=? where id=?')
+    .run(head, tree.creation_head, tree.creation_head, tree.root, story.id));
   const planning = projectPath + '/planning';
   const base = git(repo, 'rev-parse', 'main');
   const notes = 'Confirmed before receiver interrupted';
@@ -426,8 +517,8 @@ test('legacy acceptances migrate through a candidate and their conflict opens in
   assert.equal(git(second.tree.path, 'rev-parse', 'MERGE_HEAD'), first.head);
   await writeFile(join(second.tree.path, 'shared.txt'), 'Both legacy versions');
   git(second.tree.path, 'add', 'shared.txt');
-  await approve(fixture, second.path);
-  assert.equal(git(repo, 'rev-parse', 'main'), base);
+  const reviewed = await approve(fixture, second.path);
+  assert.equal(git(repo, 'rev-parse', 'main'), reviewed.review_head);
   const preview = await request(planning + '/preview', 'POST', {});
   assert.equal(preview.ready, true, JSON.stringify(preview));
   assert.deepEqual(preview.stories.map(story => story.id), [first.story.id, second.story.id]);
@@ -435,7 +526,7 @@ test('legacy acceptances migrate through a candidate and their conflict opens in
   assert.equal(git(repo, 'show', 'main:shared.txt'), 'Both legacy versions');
 });
 
-test('external main conflicts are resolved in a reconciliation worktree and the exact candidate ships', async t => {
+test('legacy integration conflicts are resolved in a reconciliation worktree and the exact candidate ships', async t => {
   const fixture = await setup(t, true);
   const { request, projectPath, repo } = fixture;
   await writeFile(join(repo, 'version.txt'), '1');
@@ -444,6 +535,8 @@ test('external main conflicts are resolved in a reconciliation worktree and the 
   const { tree, path } = await managedStory(fixture, 'Reviewed version');
   await writeFile(join(tree.path, 'version.txt'), '2');
   const integrated = await approve(fixture, path);
+  git(repo, 'update-ref', 'refs/heads/devpilot/integration/' + projectPath.split('/').at(-1), integrated.review_head);
+  git(repo, 'reset', '--hard', integrated.review_base);
   const planning = projectPath + '/planning';
   const original = await request(planning + '/preview', 'POST', {});
   await writeFile(join(repo, 'version.txt'), 'main edit');
@@ -480,8 +573,7 @@ test('interrupted acceptance records the already-integrated review on retry', as
   updateDatabase(databasePath, db => db.exec(`create trigger fail_acceptance before update of accepted_head on items
     when new.accepted_head is not null begin select raise(abort,'interrupted acceptance'); end;`));
   await approve(fixture, path, 500, worktree);
-  assert.equal(git(repo, 'rev-parse', 'refs/heads/devpilot/integration/' + story.project_id), worktree.review_head);
-  assert.notEqual(git(repo, 'rev-parse', 'main'), worktree.review_head);
+  assert.equal(git(repo, 'rev-parse', 'main'), worktree.review_head);
   updateDatabase(databasePath, db => db.exec('drop trigger fail_acceptance'));
   await approve(fixture, path, 200, worktree);
   const draft = await request(projectPath + '/planning/preview', 'POST', {});

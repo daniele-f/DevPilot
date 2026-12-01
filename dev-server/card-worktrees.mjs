@@ -174,7 +174,7 @@ export class CardWorktrees {
     if (requireClean && git(target, 'status', '--porcelain')) fail(409, 'The target folder has uncommitted work. Commit or stash it before merging.');
     return git(target, 'rev-parse', 'HEAD');
   }
-  prepare(card, { title, card_number, forked_from_number }, base = this.target(card, false), migrationParent = null) {
+  prepare(card, { title, card_number, forked_from_number }, base = this.target(card, false), migrationParent = null, legacyParent = null) {
     this.validate(card);
     // Never guess how to resolve a Git conflict. The user or a subsequent card
     // run resolves and stages it, then prepares a fresh version for testing.
@@ -183,14 +183,15 @@ export class CardWorktrees {
     const merging = (() => { try { return git(card.path, 'rev-parse', '--verify', 'MERGE_HEAD'); } catch { return ''; } })();
     const storyTitle = title.replace(/[\s\0]+/g, ' ').trim() || 'Update card';
     const targetLabel = card.target_path ? `source story #${forked_from_number}` : card.target_branch;
-    const mergeLabel = head => head === migrationParent ? 'prepared release checkpoint' : targetLabel;
+    const mergeLabel = head => head === migrationParent ? 'prepared release checkpoint'
+      : head === legacyParent ? 'previously accepted work' : targetLabel;
     const body = `DevPilot card #${card_number}`;
     if (merging || git(card.path, 'diff', '--cached', '--name-only')) {
       const subject = merging ? `Resolve ${mergeLabel(merging)} merge conflicts for “${storyTitle}”` : storyTitle;
       git(card.path, '-c', 'user.name=DevPilot', '-c', 'user.email=devpilot@local.invalid', '-c', 'commit.gpgsign=false', 'commit', '--cleanup=whitespace', '-m', `${subject}\n\n${body}`);
     }
     try {
-      for (const head of [base, migrationParent].filter(Boolean))
+      for (const head of [base, legacyParent, migrationParent].filter(Boolean))
         git(card.path, '-c', 'user.name=DevPilot', '-c', 'user.email=devpilot@local.invalid', '-c', 'commit.gpgsign=false',
           'merge', '--no-edit', '--no-log', '--no-overwrite-ignore', '-m', `Merge ${mergeLabel(head)} into “${storyTitle}”\n\n${body}`, head);
     } catch (error) {

@@ -6,6 +6,7 @@ import { acceptedRef, git } from './card-worktrees.mjs';
 import { acceptedIn, advanceIntegration, ancestor, checkCheckout, checkoutAlreadyAt, checkoutOf, integrationHead, integrationRef,
   mainRef, refHead, repositoryKey, restorePartialCheckout, syncIntegrated, updateCheckouts } from './project-integration.mjs';
 import { resolveReleaseConflict } from './release-conflict-run.mjs';
+import { pushRelease, readReleaseRemote, remoteReleaseApplied, verifyReleaseAncestry, verifyReleaseRemote } from './release-remote.mjs';
 import { fail, text } from './workspace.mjs';
 
 const branch = 'main';
@@ -13,6 +14,7 @@ const commitOptions = ['-c', 'user.name=DevPilot', '-c', 'user.email=devpilot@lo
 const mergeOptions = [...commitOptions, '-c', 'rerere.enabled=false', 'merge', '--no-edit', '--no-overwrite-ignore'];
 const draftRef = token => 'refs/devpilot/releases/' + token;
 const publishedRef = token => 'refs/devpilot/published/' + token;
+const pushedRef = token => 'refs/devpilot/pushed/' + token;
 const conflictedFiles = path => git(path, 'diff', '--name-only', '--diff-filter=U', '-z').split('\0').filter(Boolean);
 
 function versionParts(version) {
@@ -166,12 +168,12 @@ export class ProjectPlanning {
     };
   }
 
-  integrationProblem(projectId, root, integration) {
+  integrationProblem(projectId, root, integration, main) {
     const tracked = this.db.prepare(`select i.title,i.status,i.acceptance_id,s.root,s.head,s.acceptance_id as integrated_id
       from integrated_stories s join items i on i.id=s.item_id where i.project_id=? order by i.card_number`).all(projectId);
     for (const story of tracked) {
-      if (story.root !== root || !ancestor(root, story.head, integration))
-        return `Restore the integration history for “${story.title}” before preparing a release.`;
+      if (story.root !== root || (!ancestor(root, story.head, main) && !ancestor(root, story.head, integration)))
+        return `Restore the accepted history for “${story.title}” before preparing a release.`;
       if (story.status !== 'done' || story.acceptance_id !== story.integrated_id)
         return `Review and accept a correction or revert in “${story.title}” before preparing a release.`;
     }
@@ -203,7 +205,9 @@ export class ProjectPlanning {
 
   validateMigration(item, card, base, review) {
     const main = refHead(card.root, mainRef);
-    if (!review.parent || !main || !ancestor(card.root, review.main, main) || !ancestor(card.root, review.base, base))
+    const legacy = refHead(card.root, integrationRef(item.project_id));
+    if (!review.parent || !main || !ancestor(card.root, review.main, main) ||
+      (!ancestor(card.root, review.base, base) && !(legacy && ancestor(card.root, review.base, legacy))))
       fail(409, 'The migration parent changed. Review the migration changes in the story worktree before preparing again.');
     const current = new Map(this.batch(item.project_id).source.map(story => [story.id, story.acceptance_id]));
     if (review.stories.some(story => current.get(story.id) !== story.acceptance_id && !ancestor(card.root, story.head, base)))
@@ -313,7 +317,7 @@ export class ProjectPlanning {
       try {
         base = git(root, 'rev-parse', '--verify', mainRef);
         integration = integrationHead(root, projectId);
-        problem = this.integrationProblem(projectId, root, integration);
+        problem = this.integrationProblem(projectId, root, integration, base);
       } catch (error) { problem = error.message; }
     }
 
@@ -328,9 +332,10 @@ export class ProjectPlanning {
           : story.head ? 'Accepted commit ready' : 'No managed code changes';
         return { ...story, readiness, ready: !needs_acceptance && (!story.head || root === acceptedRoot) };
       });
-    let reconciliationPath = null, migration = null;
+    let reconciliationPath = null, migration = null, remote = null;
     if (!problem && stories.length && stories.every(story => story.ready)) {
       try {
+        remote = readReleaseRemote(root);
         const priorPath = previous?.root === root && previous.base === base && previousSnapshot.integration === integration
           ? previousSnapshot.draft.reconciliation_path : null;
         const reconciliation = this.reconcile(root, integration, base, priorPath);
@@ -341,6 +346,7 @@ export class ProjectPlanning {
           let result;
           try { result = this.combine(projectId, root, candidate.path, stories, token); }
           finally { candidate.close(); }
+          if (result.head) verifyReleaseAncestry(root, remote, result.head);
           if (result.head || result.checkpoint) git(root, 'update-ref', draftRef(token), result.head || result.checkpoint);
           head = result.head ?? null;
           version = result.version ?? null;
@@ -358,7 +364,7 @@ export class ProjectPlanning {
       token=excluded.token,root=excluded.root,base=excluded.base,head=excluded.head,snapshot=excluded.snapshot,
       repository=excluded.repository,confirmed_notes=null,confirmed_at=null`)
       .run(projectId, token, root, base, head,
-        JSON.stringify({ source: head ? this.eligibleSource(source, root, head) : source, draft, integration, migration }), repository);
+        JSON.stringify({ source: head ? this.eligibleSource(source, root, head) : source, draft, integration, migration, remote }), repository);
     return { draft, previous };
   }
 
@@ -396,7 +402,7 @@ export class ProjectPlanning {
     this.requireIdle(projectId);
     const row = this.draft(projectId);
     if (row?.token !== token || row.head) fail(409, 'Review the current release conflict before starting Codex.');
-    const { source, draft, integration, migration } = JSON.parse(row.snapshot);
+    const { source, draft, integration, migration, remote } = JSON.parse(row.snapshot);
     const conflict = draft.conflict;
     if (!conflict?.review_ref || !conflict.files.length) fail(409, 'There is no combined merge conflict to resolve.');
     const story = draft.stories.find(story => story.id === conflict.story_id);
@@ -408,9 +414,10 @@ export class ProjectPlanning {
       if (!cwd || realpathSync(git(cwd, 'rev-parse', '--show-toplevel')) !== row.root ||
         refHead(row.root, mainRef) !== row.base || refHead(row.root, integrationRef(projectId)) !== integration ||
         this.draft(projectId)?.token !== token || refHead(row.root, draftRef(token)) !== checkpoint ||
-        this.integrationProblem(projectId, row.root, integration) ||
+        this.integrationProblem(projectId, row.root, integration, row.base) ||
         JSON.stringify(this.batch(projectId).source) !== JSON.stringify(source))
         fail(409, 'Main, project integration, the project folder, or the release batch changed. Refresh the batch before retrying.');
+      verifyReleaseRemote(row.root, remote);
     };
     validate();
     const controller = new AbortController();
@@ -456,12 +463,13 @@ export class ProjectPlanning {
         ]);
       } finally { candidate.close(); }
       const head = next.head ?? null;
+      if (head) verifyReleaseAncestry(row.root, remote, head);
       const stories = next.stories ?? draft.stories;
       const updated = { ...draft, stories, ready: !!head, version: next.version ?? null, conflict: next.conflict ?? null,
         commit: head, candidate_ref: head ? draftRef(token) : null,
         notes: stories.map(story => '- ' + story.title.replace(/\s+/g, ' ')).join('\n') };
       const snapshot = { source: head ? this.eligibleSource(source, row.root, head) : source,
-        draft: updated, integration, migration: next.migration ?? null };
+        draft: updated, integration, migration: next.migration ?? null, remote };
       const nextRef = head ?? next.checkpoint;
       if (nextRef) git(row.root, 'update-ref', draftRef(token), nextRef, checkpoint);
       this.db.prepare('update release_drafts set head=?,snapshot=? where project_id=? and token=?')
@@ -527,12 +535,14 @@ export class ProjectPlanning {
     const recovered = this.workspace.asActor('user', () => {
       const row = this.draft(projectId);
       if (row?.confirmed_notes == null) return null;
-      const { integration } = JSON.parse(row.snapshot);
+      const { integration, remote } = JSON.parse(row.snapshot);
       if (integration && refHead(row.root, publishedRef(row.token)) !== row.head) return null;
       let applied;
       try { applied = ancestor(row.root, row.head, git(row.root, 'rev-parse', '--verify', mainRef)); }
       catch { fail(409, 'Restore the previous release repository and its main branch to check the pending publication.'); }
       if (applied) {
+        if (remote && refHead(row.root, pushedRef(row.token)) !== row.head &&
+          !remoteReleaseApplied(row.root, remote, row.head)) return null;
         this.finishIntegration(projectId, row);
         this.record(projectId, row);
         return row;
@@ -545,7 +555,12 @@ export class ProjectPlanning {
 
   cleanupPublished(row) {
     this.cleanupDraft(row);
-    for (const story of JSON.parse(row.snapshot).draft.stories) {
+    const { draft, remote } = JSON.parse(row.snapshot);
+    if (remote) {
+      try { git(row.root, 'update-ref', '-d', pushedRef(row.token), row.head); }
+      catch { /* The recorded release is authoritative. */ }
+    }
+    for (const story of draft.stories) {
       if (!story.head) continue;
       try { git(row.root, 'update-ref', '-d', acceptedRef(story.id), story.head); }
       catch { /* A newer acceptance may have replaced the ref. */ }
@@ -592,24 +607,30 @@ export class ProjectPlanning {
       return this.release(value.token);
     const row = this.draft(projectId);
     if (!row?.head || value.token !== row.token) fail(409, 'Refresh and review the release batch before publishing.');
-    const { source, integration, draft } = JSON.parse(row.snapshot);
+    const { source, integration, draft, remote } = JSON.parse(row.snapshot);
+    if (remote === undefined) fail(409, 'Refresh the batch to review the current release destination.');
     if (!draft.version) fail(409, 'Refresh the batch to assign a release version.');
     const validate = () => {
       const folder = this.codex.config(userId, projectId).cwd;
       if (!folder || realpathSync(git(folder, 'rev-parse', '--show-toplevel')) !== row.root)
         fail(409, 'The project folder changed. Refresh and review the batch.');
-      if (refHead(row.root, mainRef) !== row.base)
+      const localApplied = refHead(row.root, publishedRef(row.token)) === row.head;
+      const main = localApplied ? row.head : row.base;
+      const accepted = localApplied ? row.head : integration;
+      if (refHead(row.root, mainRef) !== main)
         fail(409, 'Main changed. Refresh and review the batch before publishing.');
-      if (!integration || refHead(row.root, integrationRef(projectId)) !== integration)
+      if (!integration || refHead(row.root, integrationRef(projectId)) !== accepted)
         fail(409, 'Project integration changed. Refresh and review the batch before publishing.');
       if (refHead(row.root, draftRef(row.token)) !== row.head ||
         JSON.stringify(source) !== JSON.stringify(this.eligibleSource(this.batch(projectId).source, row.root, row.head)) ||
-        this.integrationProblem(projectId, row.root, integration))
+        this.integrationProblem(projectId, row.root, accepted, main))
         fail(409, 'The release batch changed. Refresh and review it before publishing.');
       if (checkoutOf(row.root, integrationRef(projectId)))
         fail(409, 'Switch the integration worktree to a detached checkout before publishing.');
       if (!ancestor(row.root, integration, row.head))
         fail(409, 'The candidate does not contain project integration. Refresh the batch.');
+      verifyReleaseRemote(row.root, remote, row.head);
+      return localApplied;
     };
     const notes = value.notes;
     if (typeof notes !== 'string' || notes.length > 20000) fail(400, 'Use up to 20,000 characters for release notes.');
@@ -619,8 +640,8 @@ export class ProjectPlanning {
       this.recoverRepository(row.repository);
       this.codex.recoverAcceptance(row.root);
       if (this.draft(projectId)?.token !== row.token) fail(409, 'The release changed. Refresh the project planning view.');
-      validate();
-      const path = checkoutOf(row.root, mainRef);
+      const localApplied = validate();
+      const path = localApplied ? null : checkoutOf(row.root, mainRef);
       if (path && !(this.draft(projectId).confirmed_notes != null && checkoutAlreadyAt(path, row.head)))
         checkCheckout(path, row.base, row.head);
       this.db.prepare('update release_drafts set confirmed_notes=?,confirmed_at=? where token=? and confirmed_notes is not ?')
@@ -633,14 +654,20 @@ export class ProjectPlanning {
       if (confirmed?.token !== row.token || confirmed.confirmed_notes !== notes)
         fail(409, 'The release batch changed. Refresh and review it before publishing.');
       this.codex.recoverAcceptance(row.root);
-      validate();
-      const path = checkoutOf(row.root, mainRef);
-      const resume = path && checkoutAlreadyAt(path, row.head) ? path : null;
-      updateCheckouts(row.root, row.head, [
-        { ref: mainRef, base: row.base },
-        { ref: integrationRef(projectId), base: integration },
-        { ref: publishedRef(row.token), base: null },
-      ], resume);
+      const localApplied = validate();
+      if (!localApplied) {
+        const path = checkoutOf(row.root, mainRef);
+        const resume = path && checkoutAlreadyAt(path, row.head) ? path : null;
+        updateCheckouts(row.root, row.head, [
+          { ref: mainRef, base: row.base },
+          { ref: integrationRef(projectId), base: integration },
+          { ref: publishedRef(row.token), base: null },
+        ], resume);
+      }
+      if (remote) {
+        pushRelease(row.root, remote, row.head);
+        git(row.root, 'update-ref', pushedRef(row.token), row.head);
+      }
       this.finishIntegration(projectId, confirmed);
       return this.record(projectId, confirmed);
     });

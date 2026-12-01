@@ -7,7 +7,7 @@ import { defaultCodexModel, listCodexModels, modelPreference } from './codex-mod
 import { resolveCodexCommand } from './codex-command.mjs';
 import { fail, text } from './workspace.mjs';
 import { acceptedRef, CardWorktrees, git } from './card-worktrees.mjs';
-import { advanceIntegration, ancestor, checkoutAlreadyAt, checkoutOf, integrationHead, integrationRef, mainRef,
+import { ancestor, checkCheckout, checkoutAlreadyAt, checkoutOf, integrationHead, integrationRef, legacyReviewParent, mainRef,
   refHead, repositoryKey, syncIntegrated, updateCheckouts } from './project-integration.mjs';
 import { CardPreviews } from './card-previews.mjs';
 import { commandBlock } from './command-notes.mjs';
@@ -237,7 +237,7 @@ export class CodexRuns {
       return this.saveWorktree(item.id, { ...previous, status: 'working', review_head: null, review_base: null });
     }
     const fallbackBranch = refHead(root, mainRef) ? 'main' : git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD');
-    const base = integrationHead(root, item.project_id, fallbackBranch);
+    const base = refHead(root, mainRef) || integrationHead(root, item.project_id, fallbackBranch);
     const card = this.worktrees.create(root, item.id, item.project_id, base);
     this.db.prepare('insert into codex_worktrees(item_id,project_id,root,path,branch,target_branch,creation_head) values(?,?,?,?,?,?,?)')
       .run(item.id, item.project_id, card.root, card.path, card.branch, card.target_branch, card.creation_head);
@@ -246,11 +246,13 @@ export class CodexRuns {
 
   reviewBase(item, card) {
     if (card.target_path) return this.worktrees.target(card, false);
-    const base = integrationHead(card.root, item.project_id, card.target_branch);
+    const base = refHead(card.root, mainRef) || integrationHead(card.root, item.project_id, card.target_branch);
     if (!item.forked_from_number) return base;
+    const legacy = legacyReviewParent(card.root, item.project_id, base);
+    const accepted = head => ancestor(card.root, head, base) || (legacy && ancestor(card.root, head, legacy));
     const creation = card.creation_head || this.worktrees.forkOptions(card).creation_head;
-    if (!creation || !ancestor(card.root, creation, base))
-      fail(409, 'Accept the source commits into project integration before preparing this fork for the project.');
+    if (!creation || !accepted(creation))
+      fail(409, 'Accept the source commits before preparing this fork for the project.');
     if (card.fork_snapshot_unknown) {
       if (!ancestor(card.root, git(card.path, 'rev-parse', 'HEAD'), base) || git(card.path, 'status', '--porcelain'))
         fail(409, 'DevPilot could not verify the starting edits in this older fork. Review it through the source story first, or create a fresh project-targeted fork.');
@@ -261,10 +263,10 @@ export class CodexRuns {
         .get(item.forked_from_id, item.project_id);
       const inherited = new Set(git(card.root, 'diff', '--name-only', '--no-renames', '-z', creation, card.fork_snapshot_tree)
         .split('\0').filter(Boolean));
-      if (!source?.accepted_head || source.accepted_root !== card.root || !ancestor(card.root, source.accepted_head, base) ||
+      if (!source?.accepted_head || source.accepted_root !== card.root || !accepted(source.accepted_head) ||
         git(card.root, 'diff', '--name-only', '--no-renames', '-z', card.fork_snapshot_tree, source.accepted_head)
           .split('\0').some(file => inherited.has(file)))
-        fail(409, 'Accept the inherited source edits into project integration, or fork again without those edits.');
+        fail(409, 'Accept the inherited source edits, or fork again without those edits.');
     }
     return base;
   }
@@ -279,7 +281,9 @@ export class CodexRuns {
     this.db.prepare('update items set accepted_head=?,accepted_base=?,accepted_review_base=?,accepted_root=?,accepted_target_item_id=? where id=?')
       .run(card.review_head, creation, card.review_base, card.root, card.target_item_id, itemId);
     this.db.prepare('update codex_worktrees set migration_review=null where item_id=?').run(itemId);
-    const integration = refHead(card.root, integrationRef(card.project_id));
+    const integration = card.target_path
+      ? refHead(card.root, mainRef) || refHead(card.root, integrationRef(card.project_id))
+      : refHead(card.root, operation.ref);
     if (integration) syncIntegrated(this.db, card.project_id, card.root, integration);
   }
 
@@ -291,7 +295,7 @@ export class CodexRuns {
       const operation = JSON.parse(row.operation);
       const { card, ref, itemId, receipt } = operation;
       let applied = refHead(card.root, receipt) === card.review_head;
-      if (!applied && card.target_path && refHead(card.root, ref) === card.review_base) {
+      if (!applied && refHead(card.root, ref) === card.review_base) {
         const path = checkoutOf(card.root, ref);
         if (path && checkoutAlreadyAt(path, card.review_head)) {
           updateCheckouts(card.root, card.review_head, [{ ref, base: card.review_base }, { ref: receipt, base: null }], path);
@@ -312,7 +316,8 @@ export class CodexRuns {
   accept(userId, itemId, card, value) {
     const repository = repositoryKey(card.root);
     const item = this.workspace.item(itemId, userId);
-    const ref = card.target_path ? 'refs/heads/' + card.target_branch : integrationRef(item.project_id);
+    const ref = card.target_path ? 'refs/heads/' + card.target_branch
+      : refHead(card.root, mainRef) ? mainRef : integrationRef(item.project_id);
     const creation = card.creation_head && ancestor(card.root, card.creation_head, card.review_head) ? card.creation_head : null;
     const receipt = 'refs/devpilot/acceptance-operations/' + randomUUID();
     const operation = { receipt, card, itemId, userId, ref, creation };
@@ -324,6 +329,9 @@ export class CodexRuns {
         current.status !== 'prepared' || current.target_branch !== card.target_branch || current.target_path !== card.target_path)
         fail(409, 'The prepared version changed. Prepare and test it again.');
       const base = card.target_path ? this.worktrees.target(card) : this.reviewBase(item, card);
+      const legacy = card.target_path ? null : legacyReviewParent(card.root, item.project_id, base);
+      if (legacy && !ancestor(card.root, legacy, card.review_head))
+        fail(409, 'Previously accepted work changed. Prepare and test the story again.');
       if (current.migration_review)
         this.planning?.validateMigration(item, card, card.target_path ? integrationHead(card.root, item.project_id) : base,
           JSON.parse(current.migration_review));
@@ -338,6 +346,8 @@ export class CodexRuns {
         this.recordAcceptance(operation);
         return this.worktree(userId, itemId);
       }
+      const target = checkoutOf(card.root, ref);
+      if (target) checkCheckout(target, card.review_base, card.review_head);
       this.db.prepare('insert into integration_acceptances(repository,item_id,operation) values(?,?,?)')
         .run(repository, itemId, JSON.stringify(operation));
     }, userId);
@@ -348,9 +358,7 @@ export class CodexRuns {
         fail(409, 'The pending acceptance changed. Refresh the story and retry.');
       this.planning?.recoverRepository(repository);
       validate();
-      if (card.target_path)
-        updateCheckouts(card.root, card.review_head, [{ ref, base: card.review_base }, { ref: receipt, base: null }]);
-      else advanceIntegration(card.root, item.project_id, card.review_base, card.review_head, receipt);
+      updateCheckouts(card.root, card.review_head, [{ ref, base: card.review_base }, { ref: receipt, base: null }]);
       this.recordAcceptance(operation);
       this.db.prepare('delete from integration_acceptances where repository=?').run(repository);
       return this.worktree(userId, itemId);
@@ -407,7 +415,8 @@ export class CodexRuns {
           git(card.root, 'update-ref', 'refs/devpilot/migration-reviews/' + itemId, migration.parent);
           this.db.prepare('update codex_worktrees set migration_review=? where item_id=?').run(JSON.stringify(migration), itemId);
         }
-        result = this.worktrees.prepare(card, item, base, migration?.parent);
+        const legacy = card.target_path ? null : legacyReviewParent(card.root, item.project_id, base);
+        result = this.worktrees.prepare(card, item, base, migration?.parent, legacy);
       } else if (action === 'merge') {
         if (card.merge_mode !== 'managed' || card.status !== 'prepared') fail(409, 'Prepare a managed merge and test it before approving.');
         if (card.target_item_id && [...this.live.values()].some(run => run.itemId === card.target_item_id)) fail(409, 'Stop the destination story run before merging.');
@@ -425,7 +434,7 @@ export class CodexRuns {
         : action === 'prepare' ? `Prepared ${result.review_head} for testing at ${card.path}. Test this version, then accept it. Any further source or target changes require preparation and testing again.`
         : action === 'merge' ? card.target_path
           ? `Accepted the tested version and merged it into the source story branch ${card.target_branch}.`
-          : `Integrated the tested commit ${card.review_head} and marked the story Done. It is awaiting a project release.`
+          : `Accepted the tested commit ${card.review_head} into ${refHead(card.root, mainRef) ? 'local main' : 'project integration'} and marked the story Done. It is awaiting a project release.`
         : action === 'manual' ? `Branch retained for manual merging: ${card.branch}. Worktree: ${card.path}. DevPilot will not merge it automatically.` : 'Managed merging selected. Prepare and test the card before approving a merge.');
       return this.state(userId, itemId);
     } catch (error) {

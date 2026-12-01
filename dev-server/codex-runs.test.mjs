@@ -977,7 +977,7 @@ test('conflict recovery backs up before launch and prepares only staged compatib
   assert.equal(saved.status, 'testing'); assert.equal(saved.next_actor, 'user');
 });
 
-test('integration API accepts exactly the tested version and leaves publication to a release', async t => {
+test('approval advances local main to the exact tested version and protects existing files', async t => {
   const { request, project, item, wait } = await setup(t);
   await request(`/projects/${project.id}/codex/permissions`, 'PUT', { auto_approve: true });
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
@@ -997,10 +997,17 @@ test('integration API accepts exactly the tested version and leaves publication 
   assert.match(prepared.body.preview.error, /package.json/);
   assert.equal((await request(`${base}/merge`, 'POST', {})).status, 409);
   const { review_head, review_base } = prepared.body.worktree;
-  const accepted = await request(`${base}/merge`, 'POST', { approved: true, head: review_head, base: review_base });
+  const approval = { approved: true, head: review_head, base: review_base };
+  await appendFile(join(cwd, '.git', 'info', 'exclude'), '\n/' + filename + '\n');
+  await writeFile(join(cwd, filename), 'ignored local file');
+  assert.equal((await request(`${base}/merge`, 'POST', approval)).status, 409);
+  assert.equal(await readFile(join(cwd, filename), 'utf8'), 'ignored local file');
+  assert.equal(git('rev-parse', 'HEAD'), head);
+  await rm(join(cwd, filename));
+  const accepted = await request(`${base}/merge`, 'POST', approval);
   assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
   assert.equal(accepted.body.worktree.status, 'accepted');
-  assert.equal(git('rev-parse', 'HEAD'), head, 'acceptance must leave main unchanged');
+  assert.equal(git('rev-parse', 'HEAD'), review_head);
   const saved = (await request(`/projects/${project.id}/items`)).body.find(i => i.id === story.id);
   assert.equal(saved.status, 'done'); assert.equal(saved.next_actor, null);
   await writeFile(join(run.cwd, filename), 'unaccepted edit');
@@ -1012,11 +1019,6 @@ test('integration API accepts exactly the tested version and leaves publication 
   assert.equal(preview.status, 200, JSON.stringify(preview.body));
   assert.equal(preview.body.ready, true, JSON.stringify(preview.body));
   assert.equal(preview.body.stories[0].head, review_head);
-  await appendFile(join(cwd, '.git', 'info', 'exclude'), '\n/' + filename + '\n');
-  await writeFile(join(cwd, filename), 'ignored local file');
-  assert.equal((await request(releasePath + '/publish', 'POST', { token: preview.body.token, notes: 'Approved changes' })).status, 409);
-  assert.equal(await readFile(join(cwd, filename), 'utf8'), 'ignored local file');
-  await rm(join(cwd, filename));
   const published = await request(releasePath + '/publish', 'POST', { token: preview.body.token, notes: 'Approved changes' });
   assert.equal(published.status, 200, JSON.stringify(published.body));
   assert.equal(await readFile(join(cwd, filename), 'utf8'), 'card result');
@@ -1046,7 +1048,7 @@ test('a reopened legacy direct card reuses its previously published worktree', a
   assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
   assert.equal(accepted.body.worktree.status, 'accepted');
   assert.equal(await readFile(join(isolated.cwd, filename), 'utf8'), 'merged result');
-  await assert.rejects(readFile(join(cwd, filename), 'utf8'), { code: 'ENOENT' });
+  assert.equal(await readFile(join(cwd, filename), 'utf8'), 'merged result');
   const planningPath = `${projectPath}/planning`;
   const draft = await request(`${planningPath}/preview`, 'POST', {});
   assert.equal(draft.body.ready, true, JSON.stringify(draft.body));
