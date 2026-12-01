@@ -2,7 +2,7 @@ import { createServer, request as httpRequest } from 'node:http';
 
 export function previewWorkspaceMutation(method, path) {
   return !['GET', 'HEAD'].includes(method)
-    && /^\/api\/(?:items|projects)\/[^/]+\/(?:codex(?:\/|$)|fork$|planning\/(?:preview|publish)(?:\/|$))/.test(path);
+    && /^\/api\/(?:items|projects)\/[^/]+\/(?:codex(?:\/|$)|fork$|planning\/(?:preview|publish|resolve)(?:\/|$))/.test(path);
 }
 
 export function previewIntegrationRequest(path) {

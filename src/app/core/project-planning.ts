@@ -67,6 +67,8 @@ export interface ProjectPlanning {
   link(projectId: string, storyId: string, milestoneId: string): Promise<void>;
   preview(projectId: string): Promise<ReleasePreview>;
   cancel(projectId: string, token: string): Promise<void>;
+  resolve(projectId: string, token: string, signal: AbortSignal): Promise<ReleasePreview>;
+  cancelRecovery(projectId: string, token: string): Promise<void>;
   publish(projectId: string, token: string, notes: string): Promise<ProjectRelease>;
   commit(projectId: string, releaseId: string): Promise<{ subject: string; summary: string }>;
 }

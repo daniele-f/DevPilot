@@ -8,6 +8,7 @@ let mode;
 let resumed = false;
 let threadModel;
 let brainstorming = false;
+let releaseRecovery = false;
 let checklistPolicy = false;
 let brainstormProposalPolicy = false;
 const checks = [{ text: 'Acceptance example', completed: false, evidence: '' }, { text: 'API rejects invalid input', completed: false, evidence: '' }, { text: 'Mobile layout is readable', completed: false, evidence: '' }];
@@ -57,11 +58,28 @@ for await (const line of createInterface({ input: process.stdin })) {
       && message.params.developerInstructions?.includes('start_brainstorm');
     resumed = message.method === 'thread/resume';
     brainstorming = message.params.developerInstructions?.includes('BRAINSTORM MODE') ?? false;
-    if (!initialized || message.params.sandbox !== (brainstorming ? 'read-only' : 'workspace-write') || message.params.approvalPolicy !== 'on-request' || !message.params.cwd)
+    releaseRecovery = message.params.developerInstructions?.startsWith('Resolve the active Git merge conflict') ?? false;
+    if (!initialized || message.params.sandbox !== (brainstorming ? 'read-only' : 'workspace-write')
+      || message.params.approvalPolicy !== (releaseRecovery ? 'never' : 'on-request') || !message.params.cwd)
       send({ id: message.id, error: { code: -1, message: 'Unsafe thread configuration' } });
     else send({ id: message.id, result: { thread: { id: threadId } } });
   } else if (message.method === 'turn/start') {
     const text = message.params.input[0].text;
+    if (releaseRecovery) {
+      const { base, checkpoint, conflict, stories } = JSON.parse(text);
+      const notes = stories.find(story => story.id === conflict.story_id).notes;
+      const currentHead = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      if (base === checkpoint || checkpoint !== currentHead || !conflict.files.includes('shared.txt')) process.exit(44);
+      send({ id: message.id, result: { turn: { id: turnId, status: 'inProgress' } } });
+      if (notes.some(note => note.body === 'Resolve the release conflict now')) {
+        writeFileSync('shared.txt', 'Both accepted changes');
+      } else if (notes.some(note => note.body === 'Hold the release recovery turn')) {
+        writeFileSync('release-recovery-started', '');
+        continue;
+      }
+      finish('review', null, null, { resolved: true });
+      continue;
+    }
     if (text.includes('resume-check') && !resumed) process.exit(12);
     mode = /MODE:(\w+)/.exec(text)?.[1];
     if (mode === 'recoverfail') {

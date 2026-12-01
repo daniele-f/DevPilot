@@ -1,6 +1,6 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import type { OnChanges, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { STATUSES } from '../core/models';
@@ -47,6 +47,8 @@ export class ProjectPlanningPanel implements OnChanges {
   readonly previewOpen = signal(false);
   readonly preview = signal<ReleasePreview | null>(null);
   readonly reviewedConflict = signal(false);
+  readonly resolvingConflict = signal(false);
+  readonly cancelingRecovery = signal(false);
   readonly filter = signal<DoneFilter>(defaultDoneFilter);
   readonly commit = signal<{ subject: string; summary: string } | null>(null);
   readonly statuses = STATUSES;
@@ -55,6 +57,8 @@ export class ProjectPlanningPanel implements OnChanges {
   storyToLink = '';
   notes = '';
   private readVersion = 0;
+  private recoveryRequest?: AbortController;
+  private readonly previewHeading = viewChild<ElementRef<HTMLElement>>('previewHeading');
 
   readonly milestone = computed(() => this.state().milestones.find(row => row.id === this.milestoneId()));
   readonly release = computed(() => this.state().releases.find(row => row.id === this.releaseId()));
@@ -71,6 +75,7 @@ export class ProjectPlanningPanel implements OnChanges {
   readonly completedMilestones = computed(() => this.milestoneRows(true));
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.recoveryRequest?.abort());
     effect(() => {
       this.boardRevision();
       const id = this.projectId();
@@ -198,7 +203,38 @@ export class ProjectPlanningPanel implements OnChanges {
     }, this.previewProblem);
   }
 
+  async resolveConflict(): Promise<void> {
+    const draft = this.preview();
+    if (this.busy() || !this.canPublish() || !draft?.conflict?.review_ref) return;
+    await this.perform(async () => {
+      const request = new AbortController();
+      this.recoveryRequest = request;
+      this.resolvingConflict.set(true);
+      try {
+        const result = await this.api.resolve(this.projectId(), draft.token, request.signal);
+        if (this.notes === draft.notes) this.notes = result.notes;
+        this.preview.set(result);
+        if (!result.conflict?.review_ref) this.previewHeading()?.nativeElement.focus();
+      } catch (error) {
+        if (!request.signal.aborted) throw error;
+      } finally {
+        this.recoveryRequest = undefined;
+        this.resolvingConflict.set(false);
+      }
+    }, this.previewProblem);
+  }
+
+  async cancelRecovery(): Promise<void> {
+    const draft = this.preview();
+    if (!draft || !this.resolvingConflict() || this.cancelingRecovery()) return;
+    this.cancelingRecovery.set(true);
+    try { await this.api.cancelRecovery(this.projectId(), draft.token); }
+    catch (error) { this.previewProblem.set(message(error)); }
+    finally { this.cancelingRecovery.set(false); }
+  }
+
   reviewStory(id: string): void {
+    if (this.resolvingConflict()) return;
     this.previewOpen.set(false);
     this.openStory.emit(id);
   }
