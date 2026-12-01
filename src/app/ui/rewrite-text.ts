@@ -10,9 +10,20 @@ import { BrandLoadingStatus } from './brand-loading-status';
 import { RewriteHighlight } from './rewrite-highlight';
 
 let nextBubbleId = 0;
+const popupGap = 8;
 const anchoredPositions: ConnectedPosition[] = [
-  { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 8 },
-  { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -8 },
+  { originX: 'start', originY: 'top', overlayX: 'end', overlayY: 'top', offsetX: -popupGap },
+  { originX: 'start', originY: 'center', overlayX: 'end', overlayY: 'center', offsetX: -popupGap },
+  { originX: 'start', originY: 'bottom', overlayX: 'end', overlayY: 'bottom', offsetX: -popupGap },
+  { originX: 'end', originY: 'top', overlayX: 'start', overlayY: 'top', offsetX: popupGap },
+  { originX: 'end', originY: 'center', overlayX: 'start', overlayY: 'center', offsetX: popupGap },
+  { originX: 'end', originY: 'bottom', overlayX: 'start', overlayY: 'bottom', offsetX: popupGap },
+  { originX: 'center', originY: 'bottom', overlayX: 'center', overlayY: 'top', offsetY: popupGap },
+  { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: popupGap },
+  { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: popupGap },
+  { originX: 'center', originY: 'top', overlayX: 'center', overlayY: 'bottom', offsetY: -popupGap },
+  { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -popupGap },
+  { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -popupGap },
 ];
 
 // getRandomValues also works on the local network's plain HTTP origin.
@@ -24,25 +35,27 @@ function generationId(): string {
 @Component({
   selector: 'dp-rewrite-text',
   imports: [BrandLoadingStatus, A11yModule, OverlayModule, Icon, RewriteHighlight],
-  host: { '(window:resize)': 'refreshPlacement()', '[class.composer]': 'composer()' },
+  host: { '[class.composer]': 'composer()' },
   template: `
-    <div class="rewrite-field"><ng-content />
+    <div class="rewrite-field">
+    <div cdkOverlayOrigin #origin="cdkOverlayOrigin"><ng-content /></div>
     <div [class.codex-composer-actions]="composer()">
     @if (client?.rewrite) {
-      <button #trigger type="button" class="rewrite-trigger" cdkOverlayOrigin #origin="cdkOverlayOrigin"
+      <button #trigger type="button" class="rewrite-trigger"
         [attr.aria-label]="'Rewrite ' + label() + ' using AI'"
         [title]="unchangedSinceConfirmation() ? 'Edit this text to use AI again.' : 'Rewrite with AI'"
         aria-haspopup="dialog" [attr.aria-expanded]="open()" [attr.aria-controls]="open() ? bubbleId : null"
         [disabled]="disabled() || working() || !projectId() || !text().trim() || unchangedSinceConfirmation()"
         (click)="rewrite()"><dp-icon name="sparkles" /></button>
       <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin"
-        [cdkConnectedOverlayOpen]="open()" [cdkConnectedOverlayPositions]="positions()"
+        [cdkConnectedOverlayOpen]="open()" [cdkConnectedOverlayPositions]="positions"
         cdkConnectedOverlayUsePopover="inline" [cdkConnectedOverlayDisableClose]="true"
         [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="12"
-        [cdkConnectedOverlayFlexibleDimensions]="false" [cdkConnectedOverlayScrollStrategy]="scrollStrategy"
+        [cdkConnectedOverlayFlexibleDimensions]="true" [cdkConnectedOverlayGrowAfterOpen]="true"
+        [cdkConnectedOverlayMinHeight]="144"
+        [cdkConnectedOverlayScrollStrategy]="scrollStrategy"
         (overlayKeydown)="onOverlayKeydown($event)">
         <section class="rewrite-bubble" role="dialog" [id]="bubbleId" [attr.aria-label]="label() + ' AI rewrite'"
-          [style.width.px]="bubbleWidth()"
           (wheel)="onPanelWheel($event)"
           cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown)="$event.stopPropagation()"
           (keydown.escape)="onOverlayKeydown($event)">
@@ -79,7 +92,7 @@ function generationId(): string {
     .rewrite-trigger:hover:not(:disabled), .rewrite-trigger[aria-expanded="true"] { background: var(--hover); border-color: var(--border); }
     .rewrite-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     :host(.composer) .rewrite-trigger { position: static; flex: none; background: transparent; }
-    .rewrite-bubble { display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; width: min(420px, calc(100vw - 24px)); max-height: min(480px, calc(100dvh - 24px)); padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--raised); color: var(--text); box-shadow: var(--shadow); font-size: 14px; line-height: 1.6; font-weight: 400; }
+    .rewrite-bubble { display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; width: min(420px, calc(100vw - 24px)); max-height: min(480px, calc(100dvh - 24px), 100%); overflow: auto; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--raised); color: var(--text); box-shadow: var(--shadow); font-size: 14px; line-height: 1.6; font-weight: 400; }
     .rewrite-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
     .rewrite-body p { margin: 0; }
     .rewrite-body p + p { margin-top: 10px; }
@@ -108,8 +121,7 @@ export class RewriteText {
   readonly error = signal('');
   readonly suggestion = signal<{ text: string; title?: string; original: string; context: string; project: string } | null>(null);
   readonly bubbleId = `rewrite-bubble-${++nextBubbleId}`;
-  readonly bubbleWidth = signal<number | null>(null);
-  readonly positions = signal(anchoredPositions);
+  readonly positions = anchoredPositions;
   readonly scrollStrategy = inject(Overlay).scrollStrategies.reposition({ scrollThrottle: 0 });
   private readonly connected = viewChild(CdkConnectedOverlay);
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
@@ -143,26 +155,8 @@ export class RewriteText {
       this.destroyed = true; this.requestId++; void this.stopGeneration().catch(() => {});
     });
     afterEveryRender(() => {
-      if (!this.open()) return;
-      this.refreshPlacement();
-      this.connected()?.overlayRef?.updatePosition();
+      if (this.open()) this.connected()?.overlayRef?.updatePosition();
     });
-  }
-  refreshPlacement(): void {
-    if (!this.open()) return;
-    const button = this.trigger()?.nativeElement.getBoundingClientRect();
-    const card = this.host.nativeElement.closest('.item-sheet')?.getBoundingClientRect();
-    const available = card ? card.left - 24 : 0;
-    if (!button || !card || available < 240) {
-      this.bubbleWidth.set(null);
-      this.positions.set(anchoredPositions);
-      return;
-    }
-    this.bubbleWidth.set(Math.min(420, available));
-    const offsetX = card.left - button.left - 12;
-    if (this.positions()[0]?.offsetX !== offsetX) {
-      this.positions.set([{ originX: 'start', originY: 'bottom', overlayX: 'end', overlayY: 'bottom', offsetX }]);
-    }
   }
   stale(): boolean {
     const preview = this.suggestion();
@@ -185,7 +179,6 @@ export class RewriteText {
     const original = this.text(), context = this.context(), project = this.projectId();
     const requestId = ++this.requestId;
     this.error.set(''); this.suggestion.set(null); this.open.set(true);
-    this.refreshPlacement();
     this.working.set(true);
     const controller = this.controller = new AbortController();
     const generation = this.generation = { project, id: generationId() };
