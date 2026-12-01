@@ -55,11 +55,29 @@ button.text-button {
 }
 
 .release-preview {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   width: min(760px, 100%);
+  overflow: hidden;
+}
+
+.release-preview-content {
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .release-preview footer {
   flex-wrap: wrap;
+}
+
+@media (max-height: 360px) {
+  .release-preview {
+    padding-block: 12px;
+  }
+
+  .release-preview footer {
+    margin-top: 12px;
+  }
 }
 
 .release-notes {
