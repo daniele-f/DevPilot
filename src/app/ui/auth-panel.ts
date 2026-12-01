@@ -119,17 +119,20 @@ import { Icon } from "./icon";
             <p class="notice" role="status">{{ notice() }}</p>
           }
           <button class="primary auth-submit" [disabled]="busy()" title="Unavailable while the account request is processing">
-            {{
-              busy()
-                ? "Please wait…"
-                : auth.recovery()
+            @if (busy()) {
+              <span>Please wait<span class="loading-dots" aria-hidden="true">…</span></span>
+            } @else {
+              {{
+                auth.recovery()
                   ? "Update password"
                   : mode() === "signup"
                     ? "Create account"
                     : mode() === "reset"
                       ? "Send reset link"
                       : "Sign in"
-            }}<dp-icon name="arrow" />
+              }}
+            }
+            <dp-icon name="arrow" />
           </button>
           @if (!auth.recovery() && !auth.local) {
             <div class="auth-links">

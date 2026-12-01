@@ -21,7 +21,7 @@ import { SwitchControl } from './switch-control';
             (checkedChange)="save($event, 'require_approval')">Apply changes only after approval</label>
           <p id="rewrite-approval-help">Review the before/after comparison on each card, then approve or reject the proposal. Manual AI buttons are unaffected.</p>
         </div>
-        @if (saving()) { <p role="status">Saving text editing settings...</p> }
+        @if (saving()) { <p role="status">Saving text editing settings<span class="loading-dots" aria-hidden="true">…</span></p> }
         @if (saved()) { <p role="status">Text editing settings saved.</p> }
         @if (error()) { <dp-error-notice context="Couldn’t load or save text editing settings." [error]="error()" /> }
       </fieldset>
