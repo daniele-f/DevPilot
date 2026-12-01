@@ -13,7 +13,8 @@ export function localProviders() {
   return [
     { provide: PREVIEW_PREFERENCES, useValue: {
       read: () => api.call('/preview-preferences'),
-      update: (change: Partial<PreviewDisplayPreferences>) => api.call('/preview-preferences', 'PATCH', change),
+      update: (change: Partial<PreviewDisplayPreferences>) =>
+        api.call('/preview-preferences', 'PATCH', change, undefined, change.checklistScrollTop !== undefined),
     } },
     { provide: PREVIEW_CHECKLIST, useValue: {
       read: () => api.call('/preview-checklist'),

@@ -15,7 +15,7 @@ import { ErrorNotice } from './error-notice';
         <span [class.sr-only]="compact()">{{ storyModel() ? 'AI model' : 'Default AI model' }}</span>
         <select #select [ngModel]="selected()" [ngModelOptions]="{standalone: true}"
           [disabled]="disabled() || (!draftMode() && !loaded()) || saving()" (ngModelChange)="save($event, select)">
-          <option value="">{{ storyModel() ? 'Use project default' : 'Use Codex default' }}</option>
+          <option value="">{{ defaultOptionLabel() }}</option>
           @if (selected() && !hasSelectedOption()) {
             <option [value]="selected()" disabled>{{ selected() }}</option>
           }
@@ -67,7 +67,16 @@ export class CodexModelPicker implements OnChanges {
   protected readonly preview = inject(PREVIEW_CONTEXT);
   protected readonly models = signal<CodexModel[]>([]);
   private readonly savedModel = signal('');
+  private readonly projectDefault = signal<string | null | undefined>(undefined);
   protected readonly selected = computed(() => this.draftMode() ? this.draftModel() ?? '' : this.savedModel());
+  protected readonly defaultOptionLabel = computed(() => {
+    if (!this.storyModel()) return 'Use Codex default';
+    const model = this.projectDefault();
+    if (model === undefined) return 'Use project default';
+    if (model === null) return 'Codex default';
+    const label = this.models().find(option => option.id === model)?.label ?? model;
+    return `${label} (project default)`;
+  });
   protected readonly loadingModels = signal(false);
   protected readonly loaded = signal(false);
   readonly saving = signal(false);
@@ -81,12 +90,14 @@ export class CodexModelPicker implements OnChanges {
     if (!changes['projectId'] && !changes['itemId']) return;
     const version = ++this.version;
     this.savedModel.set('');
+    this.projectDefault.set(undefined);
     this.models.set([]);
     this.loaded.set(false);
     this.saving.set(false);
     this.error.set('');
     if (!this.client?.modelPreference) return;
     if (!this.draftMode()) void this.loadPreference(version);
+    if (this.compact() && this.itemId()) void this.loadProjectDefault(version);
     void this.loadModels();
   }
 
@@ -103,6 +114,15 @@ export class CodexModelPicker implements OnChanges {
       this.loaded.set(true);
     } catch (error) {
       if (version === this.version) this.error.set(message(error));
+    }
+  }
+
+  private async loadProjectDefault(version: number): Promise<void> {
+    try {
+      const value = await this.client?.modelPreference?.('projects', this.projectId());
+      if (value && version === this.version) this.projectDefault.set(value.model);
+    } catch {
+      // The story preference can still be edited without the inherited label.
     }
   }
 
