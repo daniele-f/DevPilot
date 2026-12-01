@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { CardWorktrees } from './card-worktrees.mjs';
 
+const story = { title: 'Update feature', card_number: 10000002 };
+
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'dp-worktrees-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -70,7 +72,10 @@ test('forks can prepare and merge into the source worktree without changing proj
   const fork = service.fork(source, 'fork', 'project', false);
   const projectHead = git('rev-parse', 'HEAD');
   writeFileSync(join(fork.path, 'fork.txt'), 'fork');
-  const prepared = service.prepare({ ...fork, target_path: source.path, target_branch: source.branch });
+  git('-C', source.path, 'commit', '--allow-empty', '-m', 'Advance source story');
+  const prepared = service.prepare({ ...fork, target_path: source.path, target_branch: source.branch }, { ...story, forked_from_number: 10000001 });
+  assert.equal(git('show', '-s', '--format=%B', prepared.review_head),
+    'Merge source story #10000001 into “Update feature”\n\nDevPilot card #10000002');
   service.merge(prepared, { approved: true, head: prepared.review_head, base: prepared.review_base });
   assert.equal(readFileSync(join(source.path, 'fork.txt'), 'utf8'), 'fork');
   assert.equal(git('rev-parse', 'HEAD'), projectHead);
@@ -104,7 +109,7 @@ test('conflict recovery snapshots unfinished files, index and merge state withou
   assert.throws(() => service.backupConflicts(card), /conflict/i);
   writeFileSync(join(card.path, 'app.txt'), 'card\n');
   writeFileSync(join(root, 'app.txt'), 'target\n'); git('add', '.'); git('commit', '-m', 'target');
-  assert.throws(() => service.prepare(card), /conflict/i);
+  assert.throws(() => service.prepare(card, story), /conflict/i);
   writeFileSync(join(card.path, 'unfinished.bin'), Buffer.from([0, 255, 12]));
   writeFileSync(join(card.path, ' spaced.bin'), 'keep leading whitespace');
   const before = readFileSync(join(card.path, 'app.txt'));
@@ -138,12 +143,14 @@ test('Windows worktree checkout supports tracked attachment paths beyond MAX_PAT
 test('prepared result merges only after explicit approval of unchanged source and target', t => {
   const { root, git, service, create } = fixture(t), card = create('card-a');
   writeFileSync(join(card.path, 'feature.txt'), 'feature\n');
-  const prepared = service.prepare(card);
+  const prepared = service.prepare(card, story);
   assert.equal(git('rev-parse', 'HEAD'), prepared.review_base);
+  assert.equal(git('show', '-s', '--format=%B', prepared.review_head),
+    'Update feature\n\nDevPilot card #10000002');
   assert.throws(() => service.merge(prepared, {}), /approval/i);
   writeFileSync(join(card.path, 'feature.txt'), 'changed after testing\n');
   assert.throws(() => service.merge(prepared, { approved: true, head: prepared.review_head, base: prepared.review_base }), /changed|prepare/i);
-  const tested = service.prepare(card);
+  const tested = service.prepare(card, story);
   service.merge(tested, { approved: true, head: tested.review_head, base: tested.review_base });
   assert.equal(readFileSync(join(root, 'feature.txt'), 'utf8'), 'changed after testing\n');
 });
@@ -151,10 +158,10 @@ test('prepared result merges only after explicit approval of unchanged source an
 test('new target commits invalidate approval and preparation integrates them for retesting', t => {
   const { root, git, service, create } = fixture(t), card = create('card-a');
   writeFileSync(join(card.path, 'feature.txt'), 'feature\n');
-  const prepared = service.prepare(card);
+  const prepared = service.prepare(card, story);
   writeFileSync(join(root, 'other.txt'), 'other\n'); git('add', '.'); git('commit', '-m', 'other');
   assert.throws(() => service.merge(prepared, { approved: true, head: prepared.review_head, base: prepared.review_base }), /changed|prepare/i);
-  const next = service.prepare(card);
+  const next = service.prepare(card, story);
   assert.equal(readFileSync(join(card.path, 'other.txt'), 'utf8'), 'other\n');
   assert.notEqual(next.review_base, prepared.review_base);
 });
@@ -163,12 +170,12 @@ test('conflicts preserve work in the card and dirty target work is never overwri
   const { root, git, service, create } = fixture(t), card = create('card-a');
   writeFileSync(join(card.path, 'app.txt'), 'card\n');
   writeFileSync(join(root, 'app.txt'), 'main\n'); git('add', '.'); git('commit', '-m', 'main');
-  assert.throws(() => service.prepare(card), /conflict/i);
+  assert.throws(() => service.prepare(card, story), /conflict/i);
   assert.match(readFileSync(join(card.path, 'app.txt'), 'utf8'), /<<<<<<<|card/);
   assert.equal(readFileSync(join(root, 'app.txt'), 'utf8'), 'main\n');
   writeFileSync(join(card.path, 'app.txt'), 'resolved\n');
   execFileSync('git', ['add', 'app.txt'], { cwd: card.path, windowsHide: true });
-  const resolved = service.prepare(card);
+  const resolved = service.prepare(card, story);
   writeFileSync(join(root, 'local.txt'), 'keep me\n');
   assert.throws(() => service.merge(resolved, { approved: true, head: resolved.review_head, base: resolved.review_base }), /clean|uncommitted/i);
   assert.equal(readFileSync(join(root, 'local.txt'), 'utf8'), 'keep me\n');
@@ -181,7 +188,7 @@ test('preparation uses committed main HEAD and preserves staged, unstaged and un
   writeFileSync(join(root, 'local.txt'), 'untracked main work\n');
   const status = git('status', '--porcelain'), staged = git('diff', '--cached');
   writeFileSync(join(card.path, 'feature.txt'), 'feature\n');
-  const prepared = service.prepare(card);
+  const prepared = service.prepare(card, story);
   assert.equal(prepared.review_base, git('rev-parse', 'HEAD'));
   assert.equal(readFileSync(join(card.path, 'app.txt'), 'utf8'), 'base\n');
   assert.equal(git('status', '--porcelain'), status);
@@ -199,7 +206,7 @@ test('recovery preserves deleted paths whose parent directory is gone', t => {
   const card = create('deletions');
   writeFileSync(join(card.path, 'app.txt'), 'card');
   writeFileSync(join(root, 'app.txt'), 'target'); git('add', '.'); git('commit', '-m', 'target');
-  assert.throws(() => service.prepare(card), /conflict/i);
+  assert.throws(() => service.prepare(card, story), /conflict/i);
   rmSync(join(card.path, 'nested'), { recursive: true });
   const backup = service.backupConflicts(card);
   const manifest = JSON.parse(readFileSync(join(backup.path, 'manifest.json'), 'utf8'));
@@ -211,7 +218,7 @@ test('backup failure preserves conflict work instead of claiming a usable snapsh
   const { root, git, service, create } = fixture(t), card = create('backup-failure');
   writeFileSync(join(card.path, 'app.txt'), 'card');
   writeFileSync(join(root, 'app.txt'), 'target'); git('add', '.'); git('commit', '-m', 'target');
-  assert.throws(() => service.prepare(card), /conflict/i);
+  assert.throws(() => service.prepare(card, story), /conflict/i);
   const before = readFileSync(join(card.path, 'app.txt'));
   writeFileSync(join(root, '.local', 'conflict-backups'), 'blocked by file');
   assert.throws(() => service.backupConflicts(card));

@@ -407,7 +407,7 @@ export class CodexRuns {
           git(card.root, 'update-ref', 'refs/devpilot/migration-reviews/' + itemId, migration.parent);
           this.db.prepare('update codex_worktrees set migration_review=? where item_id=?').run(JSON.stringify(migration), itemId);
         }
-        result = this.worktrees.prepare(card, base, migration?.parent);
+        result = this.worktrees.prepare(card, item, base, migration?.parent);
       } else if (action === 'merge') {
         if (card.merge_mode !== 'managed' || card.status !== 'prepared') fail(409, 'Prepare a managed merge and test it before approving.');
         if (card.target_item_id && [...this.live.values()].some(run => run.itemId === card.target_item_id)) fail(409, 'Stop the destination story run before merging.');
