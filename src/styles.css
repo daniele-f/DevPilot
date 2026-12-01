@@ -1074,6 +1074,19 @@ body:has(dp-item-panel .item-sheet-reference-child:not(.item-sheet-fullscreen)) 
     gap: 6px;
     padding: 0 5px 13px;
   }
+  .board-column:not(.lane-collapsed) > header {
+    position: relative;
+  }
+  .board-column:not(.lane-collapsed) > header .lane-toggle::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+  .board-column:not(.lane-collapsed) > header .lane-toggle:hover {
+    /* Keep the header as the containing block for the click target on hover. */
+    filter: none;
+  }
   .board-column h2 {
     flex: 1;
     font-size: 14px;
