@@ -108,7 +108,7 @@ async function setup(t, databasePath = ':memory:') {
   return { request, project, item, wait, restart };
 }
 
-test('direct implementation uses the project folder and survives an API restart', async t => {
+test('a legacy direct run moves to an isolated worktree and resumes there after a restart', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'dp-direct-'));
   const { request, project, item, wait, restart } = await setup(t, join(directory, 'workspace.sqlite'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -117,13 +117,20 @@ test('direct implementation uses the project folder and survives an API restart'
   const configured = await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
   assert.equal(configured.status, 200);
 
-  const started = await request(path, 'POST', { workspace_mode: 'direct' });
+  await restart(db => {
+    db.prepare(`insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at,mode,workspace_mode,thread_id)
+      values(?,?,?,?,?,?,?,?,?,?)`).run('legacy-direct', story.id, project.id, configured.body.cwd, 'review',
+      '2026-01-01', '2026-01-01', 'implementation', 'direct', 'legacy-direct-thread');
+  });
+
+  const started = await request(path, 'POST', { message: 'Continue implementation.' });
   assert.equal(started.status, 200);
-  assert.equal(started.body.worktree, null);
-  assert.equal(started.body.cwd, configured.body.cwd);
-  assert.equal(started.body.workspace_mode, 'direct');
+  assert.ok(started.body.worktree);
+  assert.equal(started.body.cwd, started.body.worktree.path);
+  assert.notEqual(started.body.cwd, configured.body.cwd);
   const reviewed = await wait(story.id, run => run?.status === 'review');
   assert.ok(reviewed.thread_id);
+  assert.match(reviewed.summary, /^start:/);
   const card = (await request(`/projects/${project.id}/items`)).body.find(row => row.id === story.id);
   assert.equal(card.status, 'testing');
   assert.equal(card.next_actor, 'user');
@@ -131,27 +138,27 @@ test('direct implementation uses the project folder and survives an API restart'
   await restart();
   const continued = await request(path, 'POST', { message: 'Follow up.' });
   assert.equal(continued.status, 200);
-  assert.equal(continued.body.worktree, null);
+  assert.equal(continued.body.worktree.path, started.body.worktree.path);
   const result = await wait(story.id, run => run?.status === 'review');
-  assert.equal(result.cwd, configured.body.cwd);
+  assert.equal(result.cwd, started.body.cwd);
   assert.equal(result.thread_id, reviewed.thread_id);
   assert.match(result.summary, /^resume:/);
 });
 
-test('only one direct implementation can run in the same project folder', async t => {
+test('legacy launch payloads still give concurrent implementations separate worktrees', async t => {
   const { request, project, item, wait } = await setup(t);
   assert.equal((await request(`/projects/${project.id}/codex`, 'PUT', { cwd })).status, 200);
   const first = await item('question');
   const second = await item('modelselection');
   const path = id => `/items/${id}/codex`;
-  assert.equal((await request(path(first.id), 'POST', { workspace_mode: 'direct' })).status, 200);
+  const started = await request(path(first.id), 'POST', { workspace_mode: 'direct' });
+  assert.equal(started.status, 200);
+  assert.equal(started.body.cwd, started.body.worktree?.path);
   await wait(first.id, run => run?.status === 'waiting');
-  const rejected = await request(path(second.id), 'POST', { workspace_mode: 'direct' });
-  assert.equal(rejected.status, 409);
-  assert.match(rejected.body.message, /working directly/);
-  const isolated = await request(path(second.id), 'POST', {});
+  const isolated = await request(path(second.id), 'POST', { workspace_mode: 'direct' });
   assert.equal(isolated.status, 200);
-  assert.ok(isolated.body.worktree);
+  assert.equal(isolated.body.cwd, isolated.body.worktree?.path);
+  assert.notEqual(isolated.body.cwd, started.body.cwd);
   await wait(second.id, run => run?.status === 'review');
 });
 
@@ -1011,7 +1018,7 @@ test('integration API accepts exactly the tested version and leaves publication 
   assert.equal((await request('/items/not-owned/codex/start-preview', 'POST', {})).status, 404);
 });
 
-test('a reopened card can switch to direct implementation after its worktree is published', async t => {
+test('a reopened legacy direct card reuses its previously published worktree', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'dp-merged-direct-'));
   const { request, project, item, wait, restart } = await setup(t, join(directory, 'workspace.sqlite'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -1024,8 +1031,6 @@ test('a reopened card can switch to direct implementation after its worktree is 
   const isolated = await wait(story.id, run => run?.status === 'review');
   const filename = `${story.id}.txt`;
   await writeFile(join(isolated.cwd, filename), 'merged result');
-  const direct = { workspace_mode: 'direct' };
-  assert.equal((await request(base, 'POST', direct)).status, 409);
 
   const prepared = await request(`${base}/prepare`, 'POST', {});
   assert.equal(prepared.status, 200, JSON.stringify(prepared.body));
@@ -1043,26 +1048,24 @@ test('a reopened card can switch to direct implementation after its worktree is 
   assert.equal((await request(base)).body.worktree.status, 'merged');
   assert.equal((await request(`${projectPath}/items/${story.id}`, 'PATCH', { status: 'testing' })).status, 200);
 
-  const switched = await request(base, 'POST', direct);
+  await restart(db => {
+    db.prepare("update codex_runs set cwd=?, workspace_mode='direct' where id=?")
+      .run(configured.body.cwd, isolated.id);
+  });
+  const switched = await request(base, 'POST', { message: 'Continue implementation.' });
   assert.equal(switched.status, 200, JSON.stringify(switched.body));
-  assert.equal(switched.body.worktree, null);
-  assert.equal(switched.body.cwd, configured.body.cwd);
+  assert.equal(switched.body.worktree.status, 'working');
+  assert.equal(switched.body.cwd, isolated.cwd);
   const reviewed = await wait(story.id, run => run?.status === 'review');
   assert.match(reviewed.summary, /^start:/);
   assert.equal(await readFile(join(isolated.cwd, filename), 'utf8'), 'merged result');
   assert.equal(await readFile(join(cwd, filename), 'utf8'), 'merged result');
-  assert.equal((await request(`${base}/managed`, 'POST', {})).status, 409);
 
   await restart();
   assert.equal((await request(base, 'POST', { message: 'Follow up.' })).status, 200);
   const continued = await wait(story.id, run => run?.status === 'review');
-  assert.equal(continued.workspace_mode, 'direct');
-  assert.equal(continued.cwd, configured.body.cwd);
+  assert.equal(continued.cwd, isolated.cwd);
   assert.match(continued.summary, /^resume:/);
-  assert.equal((await request(`${projectPath}/items/${story.id}`, 'PATCH', { status: 'done' })).status, 200);
-  const directDraft = await request(`${planningPath}/preview`, 'POST', {});
-  assert.equal(directDraft.body.ready, true, JSON.stringify(directDraft.body));
-  assert.deepEqual(directDraft.body.stories.map(entry => entry.id), [story.id]);
 });
 
 test('acceptance stops only its own preview and rejected approval preserves it', async t => {
