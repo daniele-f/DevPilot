@@ -134,7 +134,11 @@ export class ProjectPlanningPanel implements OnChanges {
 
   releaseName(id: string): string {
     const record = this.state().releases.find(release => release.id === id);
-    return record ? 'Release ' + record.number : 'Published release';
+    return record ? this.releaseLabel(record) : 'Published release';
+  }
+
+  releaseLabel(record: ProjectRelease): string {
+    return `Release ${record.version ?? record.number}`;
   }
 
   openRelease(id: string): void {
