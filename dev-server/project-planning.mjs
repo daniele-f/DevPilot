@@ -490,8 +490,6 @@ export class ProjectPlanning {
         fail(409, 'The release batch changed. Refresh and review it before publishing.');
       if (checkoutOf(row.root, integrationRef(projectId)))
         fail(409, 'Switch the integration worktree to a detached checkout before publishing.');
-      if (this.codex.directRunIn(row.root))
-        fail(409, 'Stop the direct run in the project folder before publishing.');
       if (!ancestor(row.root, integration, row.head))
         fail(409, 'The candidate does not contain project integration. Refresh the batch.');
     };
