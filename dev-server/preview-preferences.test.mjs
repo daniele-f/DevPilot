@@ -33,17 +33,25 @@ test('preview preferences persist across previews and restarts with authenticate
   assert.equal(response.status, 200);
   const defaults = { checklistLeft: false, newestFirst: false, checklistMinimized: false };
   assert.deepEqual(await response.json(), defaults);
-  for (const invalid of [null, [], { checklistLeft: 'left' }, { newestFirst: 1 }, { checklistMinimized: 'yes' }, { arbitrary: true }, {}])
+  for (const invalid of [null, [], { checklistLeft: 'left' }, { newestFirst: 1 }, { checklistMinimized: 'yes' },
+    { checklistScrollTop: -1 }, { checklistScrollTop: '184.5' }, { checklistScrollTop: null }, { arbitrary: true }, {}])
     assert.equal((await call(previews[0], 'PATCH', invalid)).status, 400);
   assert.equal((await call(previews[0], 'PATCH', { checklistLeft: true })).status, 200);
   assert.equal((await call(previews[1], 'PATCH', { newestFirst: true })).status, 200);
   assert.equal((await call(previews[0], 'PATCH', { checklistMinimized: true })).status, 200);
+  assert.equal((await call(previews[0], 'PATCH', { checklistScrollTop: 184.5 })).status, 200);
   const saved = { checklistLeft: true, newestFirst: true, checklistMinimized: true };
-  assert.deepEqual(await (await call(previews[0])).json(), saved);
+  const savedWithScroll = { ...saved, checklistScrollTop: 184.5 };
+  assert.deepEqual(await (await call(previews[0])).json(), savedWithScroll);
   await main.close();
   main = await startLocalServer({ port: 0, databasePath: livePath });
   previews.push(await startLocalServer(options));
-  assert.deepEqual(await (await call(previews[2])).json(), saved);
+  assert.deepEqual(await (await call(previews[2])).json(), savedWithScroll);
+  const otherCard = await startLocalServer({ ...options, previewContext: { ...options.previewContext, cardNumber: 2 } });
+  previews.push(otherCard);
+  assert.deepEqual(await (await call(otherCard)).json(), saved);
+  assert.equal((await call(otherCard, 'PATCH', { checklistScrollTop: 42 })).status, 200);
+  assert.deepEqual(await (await call(otherCard)).json(), { ...saved, checklistScrollTop: 42 });
   const db = new DatabaseSync(livePath);
   try {
     db.prepare("insert into users values ('other','other','salt','hash')").run();
@@ -52,11 +60,13 @@ test('preview preferences persist across previews and restarts with authenticate
     assert.deepEqual(await (await call(previews[1])).json(), defaults);
     assert.equal((await call(previews[1], 'PATCH', { newestFirst: true })).status, 200);
     db.prepare("update local_sessions set user_id='local-dev'").run();
-    assert.deepEqual(await (await call(previews[1])).json(), saved);
+    assert.deepEqual(await (await call(previews[1])).json(), savedWithScroll);
     assert.equal((await call(previews[1], 'PATCH', { checklistMinimized: false })).status, 200);
-    assert.deepEqual(await (await call(previews[0])).json(), { ...saved, checklistMinimized: false });
+    assert.deepEqual(await (await call(previews[0])).json(), { ...savedWithScroll, checklistMinimized: false });
     assert.equal((await call(previews[1], 'PATCH', { checklistLeft: false, newestFirst: false })).status, 200);
-    assert.deepEqual(await (await call(previews[0])).json(), defaults);
+    assert.deepEqual(await (await call(previews[0])).json(), { ...defaults, checklistScrollTop: 184.5 });
+    assert.equal((await call(previews[1], 'PATCH', { checklistScrollTop: 0 })).status, 200);
+    assert.deepEqual(await (await call(previews[2])).json(), { ...defaults, checklistScrollTop: 0 });
   } finally { db.close(); }
 });
 
