@@ -201,7 +201,7 @@ export class ProjectPlanningPanel implements OnChanges {
 
   async publish(): Promise<void> {
     const draft = this.preview();
-    if (!draft?.ready || this.previewProblem()) return;
+    if (!draft?.ready || !draft.commit) return;
     await this.perform(async () => {
       const release = await this.api.publish(this.projectId(), draft.token, this.notes);
       this.previewOpen.set(false);
