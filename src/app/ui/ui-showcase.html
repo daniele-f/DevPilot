@@ -348,8 +348,12 @@
       <div class="example">
         <dt>Activity details tooltip</dt>
         <dd>Use next to a timeline entry to show what changed. Hover over or focus the question mark to see the details.</dd>
-        <dd class="sample">
-          <span>Me changed the title</span><dp-activity-tooltip [activity]="sampleActivity" tooltipId="showcase-activity-tooltip" />
+        <dd class="sample sample-stack">
+          <div><span>Me changed the title</span><dp-activity-tooltip [activity]="sampleActivity" tooltipId="showcase-activity-tooltip" /></div>
+          <div><span>Me changed the description</span><dp-activity-tooltip [activity]="sampleDescriptionActivity"
+            tooltipId="showcase-description-activity-tooltip" /></div>
+          <div><span>Codex changed the acceptance checklist</span><dp-activity-tooltip [activity]="sampleChecklistActivity"
+            tooltipId="showcase-checklist-activity-tooltip" /></div>
         </dd>
       </div>
       <div class="example">
