@@ -2,7 +2,7 @@ import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
 import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { CODEX_RUNS, CardRewrite, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun, CodexWorkspaceMode } from '../core/codex-runs';
+import { CODEX_RUNS, CardRewrite, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { LocalApiError } from '../core/local';
 import { message } from '../core/store';
@@ -14,11 +14,10 @@ import { NoteDrafts } from '../core/note-drafts';
 import { CardImageUploads } from '../core/card-image-uploads';
 import { ImageDrafts } from '../core/image-drafts';
 import { CodexMessageField } from './codex-message-field';
-import { CodexWorkspacePicker } from './codex-workspace-picker';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, DatePipe, NoteContent, CodexMessageField, CodexWorkspacePicker],
+  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, DatePipe, NoteContent, CodexMessageField],
   template: `
     @if (client) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -162,11 +161,6 @@ import { CodexWorkspacePicker } from './codex-workspace-picker';
               }
             }
           </section>
-        } @else if (run()?.workspace_mode === 'direct') {
-          <section class="codex-request" aria-label="Card workspace">
-            <h4>Card workspace</h4>
-            <p>Project folder (direct)</p>
-          </section>
         }
         @if (run()?.status === 'failed') {
           <dp-error-notice context="Codex work failed." [error]="(run()?.summary) || 'No error explanation was provided.'" />
@@ -187,9 +181,6 @@ import { CodexWorkspacePicker } from './codex-workspace-picker';
           <section class="codex-request codex-followup">
             <h4>{{attentionHeading()}}</h4>
             <dp-note-content class="codex-summary" [body]="run()?.summary || ''" />
-            @if (canChooseWorkspace()) {
-              <dp-codex-workspace-picker [(mode)]="workspaceMode" [disabled]="!canStart()" />
-            }
             @if (run()?.attention?.kind === 'question' && run()?.attention?.answer_type === 'multiple_choice' && run()?.attention?.options?.length) {
               <div class="codex-answer-options" role="group" aria-label="Suggested answers">
                 @for (option of run()?.attention?.options || []; track option.label) {
@@ -286,9 +277,6 @@ import { CodexWorkspacePicker } from './codex-workspace-picker';
             <p class="error done-story-warning" role="status">This story is Done. Move it to <a href="#item-status" (click)="$event.preventDefault(); statusRequested.emit()">another Status</a> to continue.</p>
           }
           @if (blocked()) { <p class="muted">Save your story edits and post any unfinished note before starting Codex.</p> }
-          @if (canChooseWorkspace()) {
-            <dp-codex-workspace-picker [(mode)]="workspaceMode" [disabled]="!canStart()" />
-          }
           <div class="story-work-actions">
           @if (brainstorming()) {
           <button type="button" class="secondary" (click)="start(undefined, 'implementation')" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at" title="Load and configure Codex, then finish blocked edits before starting">Start working on this</button>
@@ -408,12 +396,6 @@ export class CodexRunPanel implements OnChanges {
   });
   readonly loaded = signal(false);
   readonly configured = signal(false);
-  readonly workspaceMode = signal<CodexWorkspaceMode>('worktree');
-  readonly canChooseWorkspace = computed(() => {
-    const run = this.run();
-    const available = run?.worktree ? run.worktree.status === 'merged' : !run?.workspace_mode;
-    return available && this.loaded() && this.configured() && !this.active() && !this.item().archived_at && this.item().status !== 'done';
-  });
   readonly error = signal('');
   readonly active = computed(() => ['starting', 'running', 'waiting'].includes(this.run()?.status ?? ''));
   readonly canStart = computed(() => !!this.client && this.loaded() && this.configured() && !this.imagePending() && !this.blocked() && !this.active() && !this.working() && !this.modelSaving() && !this.item().archived_at && this.item().status !== 'done');
@@ -458,7 +440,6 @@ export class CodexRunPanel implements OnChanges {
     this.launchPending.set(false);
     this.workspaceRequestPending.set(false);
     this.workspaceWait.set(null);
-    this.workspaceMode.set('worktree');
     this.closeThread(); this.threads.set([]);
     this.run.set(null); this.permissions.set(null); this.loaded.set(false); this.configured.set(false); this.working.set(false); this.error.set('');
     void this.load(this.generation);
@@ -514,7 +495,6 @@ export class CodexRunPanel implements OnChanges {
   async start(message?: string | (() => Promise<string>), mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<boolean> {
     if (!this.canStart()) return false;
     const body = typeof message === 'function' ? '' : message ?? this.followup;
-    const direct = mode !== 'brainstorm' && this.canChooseWorkspace() && this.workspaceMode() === 'direct';
     const draftItem = this.item();
     const purpose = this.followupPurpose();
     const imageDraftKey = this.imageDrafts.key(draftItem.project_id, draftItem.id, `codex:${this.drafts.context(draftItem, purpose)}`);
@@ -530,9 +510,7 @@ export class CodexRunPanel implements OnChanges {
     await this.act(async item => {
       const preparedBody = typeof message === 'function' ? await message() : body;
       if (this.destroyed || this.item().id !== item.id) throw new Error('The selected story changed. Retry from the original story.');
-      const run = direct
-        ? await this.client!.start(item.id, preparedBody, mode, action, 'direct')
-        : await this.client!.start(item.id, preparedBody, mode, action);
+      const run = await this.client!.start(item.id, preparedBody, mode, action);
       clearDraft();
       if (message === undefined && !this.drafts.get(draftItem, purpose)) void this.imageDrafts.save(imageDraftKey, undefined).catch(() => {});
       return run;
