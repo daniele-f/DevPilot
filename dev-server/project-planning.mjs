@@ -3,12 +3,15 @@ import { mkdtempSync, rmdirSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { acceptedRef, git } from './card-worktrees.mjs';
+import { resolveReleaseConflict } from './release-conflict-run.mjs';
 import { fail, text } from './workspace.mjs';
 
 const branch = 'main';
 const mainRef = 'refs/heads/main';
 const commitOptions = ['-c', 'user.name=DevPilot', '-c', 'user.email=devpilot@local.invalid', '-c', 'commit.gpgsign=false'];
+const mergeOptions = [...commitOptions, '-c', 'rerere.enabled=false', 'merge', '--no-edit', '--no-overwrite-ignore'];
 const draftRef = token => 'refs/devpilot/releases/' + token;
+const conflictedFiles = path => git(path, 'diff', '--name-only', '--diff-filter=U', '-z').split('\0').filter(Boolean);
 const localReceiver = 'git -c core.hooksPath=/dev/null -c core.longpaths=true ' +
   '-c receive.denyCurrentBranch=updateInstead -c receive.denyNonFastForwards=true receive-pack';
 
@@ -44,6 +47,9 @@ function storySnapshot(story) {
 }
 
 export class ProjectPlanning {
+  recoveries = new Map();
+  closing = false;
+
   constructor(db, workspace, codex) {
     this.db = db;
     this.workspace = workspace;
@@ -139,49 +145,49 @@ export class ProjectPlanning {
     return { base, path: worktree ? worktree[0].slice('worktree '.length) : null };
   }
 
-  combine(root, base, stories, token) {
+  candidate(root, base) {
     const parent = mkdtempSync(join(tmpdir(), 'devpilot-release-'));
     const path = join(parent, 'batch');
-    let added = false;
     try {
       git(root, 'worktree', 'add', '--detach', path, base);
-      added = true;
-      const pending = stories.filter(story => story.head);
-      let head = base;
-      while (pending.length) {
-        const index = pending.findIndex(story => story.dependencies.every(dependency => ancestor(path, dependency, head)));
-        if (index === -1) {
-          const story = pending[0];
-          return { story_id: story.id, problem: 'This story depends on commits outside main and the accepted batch.', files: [] };
-        }
-        const [story] = pending.splice(index, 1);
-        try {
-          git(path, ...commitOptions, 'merge', '--no-edit', '--no-overwrite-ignore', story.head);
-          head = git(path, 'rev-parse', 'HEAD');
-        } catch (error) {
-          const files = git(path, 'diff', '--name-only', '--diff-filter=U', '-z').split('\0').filter(Boolean);
-          const conflict = { story_id: story.id, problem: files.length ? 'Combined changes conflict.' : error.message, files };
-          // Retain the clean combined parent so the conflicting story can be reviewed against it.
-          if (files.length) {
-            git(root, 'update-ref', draftRef(token), head);
-            conflict.review_ref = draftRef(token);
-          }
-          return conflict;
-        }
-      }
-      git(path, ...commitOptions, 'commit', '--allow-empty', '-m',
-        `Publish ${stories.length} DevPilot ${stories.length === 1 ? 'story' : 'stories'}`, '-m', 'DevPilot release ' + token);
-      head = git(path, 'rev-parse', 'HEAD');
-      git(root, 'update-ref', draftRef(token), head);
-      return { head };
-    } finally {
-      if (added) git(root, 'worktree', 'remove', '--force', path);
+    } catch (error) {
       rmdirSync(parent);
+      throw error;
     }
+    return { path, close: () => {
+      git(root, 'worktree', 'remove', '--force', path);
+      rmdirSync(parent);
+    } };
+  }
+
+  combine(path, stories, token, resuming = false) {
+    let head = git(path, 'rev-parse', 'HEAD');
+    const pending = stories.filter(story => story.head && (!resuming || !ancestor(path, story.head, head)));
+    while (pending.length) {
+      const index = pending.findIndex(story => story.dependencies.every(dependency => ancestor(path, dependency, head)));
+      if (index === -1) {
+        const story = pending[0];
+        return { conflict: { story_id: story.id, problem: 'This story depends on commits outside main and the accepted batch.', files: [] } };
+      }
+      const [story] = pending.splice(index, 1);
+      try {
+        git(path, ...mergeOptions, story.head);
+        head = git(path, 'rev-parse', 'HEAD');
+      } catch (error) {
+        const files = conflictedFiles(path);
+        const conflict = { story_id: story.id, problem: files.length ? 'Combined changes conflict.' : error.message, files };
+        if (files.length) conflict.review_ref = draftRef(token);
+        return { conflict, checkpoint: files.length ? head : null };
+      }
+    }
+    git(path, ...commitOptions, 'commit', '--allow-empty', '-m',
+      `Publish ${stories.length} DevPilot ${stories.length === 1 ? 'story' : 'stories'}`, '-m', 'DevPilot release ' + token);
+    return { head: git(path, 'rev-parse', 'HEAD') };
   }
 
   preview(userId, projectId) {
     this.workspace.project(projectId, userId);
+    this.requireIdle(projectId);
     this.recover(projectId);
     const token = randomUUID();
     const { source, in_progress } = this.batch(projectId);
@@ -201,9 +207,13 @@ export class ProjectPlanning {
     });
     if (!problem && stories.length && stories.every(story => story.ready)) {
       try {
-        const result = this.combine(root, base, stories, token);
-        if (result.head) head = result.head;
-        else conflict = result;
+        const candidate = this.candidate(root, base);
+        let result;
+        try { result = this.combine(candidate.path, stories, token); }
+        finally { candidate.close(); }
+        if (result.head || result.checkpoint) git(root, 'update-ref', draftRef(token), result.head || result.checkpoint);
+        head = result.head ?? null;
+        conflict = result.conflict ?? null;
       } catch (error) { problem = error.message; }
     }
     const draft = { token, branch, stories, in_progress, ready: !!head, problem, conflict,
@@ -228,6 +238,7 @@ export class ProjectPlanning {
 
   cancel(userId, projectId, token) {
     this.workspace.project(projectId, userId);
+    this.requireIdle(projectId);
     const row = this.workspace.asActor('user', () => {
       this.recover(projectId);
       const current = this.draft(projectId);
@@ -237,6 +248,99 @@ export class ProjectPlanning {
     }, userId);
     this.dropRef(row);
     return null;
+  }
+
+  requireIdle(projectId) {
+    if (this.recoveries.has(projectId)) fail(409, 'Wait for Codex recovery to finish or cancel it first.');
+  }
+
+  async resolveConflict(userId, projectId, token, signal) {
+    this.workspace.project(projectId, userId);
+    if (this.closing) fail(503, 'Release recovery is shutting down.');
+    this.requireIdle(projectId);
+    const row = this.draft(projectId);
+    if (row?.token !== token || row.head) fail(409, 'Review the current release conflict before starting Codex.');
+    const { source, draft } = JSON.parse(row.snapshot);
+    const conflict = draft.conflict;
+    if (!conflict?.review_ref || !conflict.files.length) fail(409, 'There is no combined merge conflict to resolve.');
+    const story = draft.stories.find(story => story.id === conflict.story_id);
+    const validate = () => {
+      const { cwd } = this.codex.config(userId, projectId);
+      if (!cwd || realpathSync(git(cwd, 'rev-parse', '--show-toplevel')) !== row.root ||
+        this.target(row.root).base !== row.base || JSON.stringify(this.batch(projectId).source) !== JSON.stringify(source))
+        fail(409, 'Main, the project folder, or the release batch changed. Refresh the batch before retrying.');
+    };
+    validate();
+    const controller = new AbortController();
+    const active = { token, controller, done: null };
+    const combinedSignal = AbortSignal.any([signal, controller.signal]);
+    this.recoveries.set(projectId, active);
+    active.done = (async () => {
+      const checkpoint = git(row.root, 'rev-parse', '--verify', draftRef(token));
+      const candidate = this.candidate(row.root, checkpoint);
+      const { path } = candidate;
+      let next;
+      try {
+        try { git(path, ...mergeOptions, story.head); }
+        catch (error) { if (!conflictedFiles(path).length) throw error; }
+        const files = conflictedFiles(path);
+        if (JSON.stringify(files) !== JSON.stringify(conflict.files))
+          fail(409, 'The conflict changed. Refresh the batch before retrying.');
+        const index = git(path, 'ls-files', '--stage', '-z');
+        const { model } = this.codex.projectModel(userId, projectId);
+        await resolveReleaseConflict(this.codex.command, path, model, {
+          base: row.base, checkpoint, conflict, stories: draft.stories.filter(story => story.head).map(story => {
+            const item = this.workspace.item(story.id, userId);
+            return { id: story.id, card_number: story.card_number, title: story.title, head: story.head,
+              description: item.description, acceptance_criteria: item.acceptance_criteria,
+              notes: this.workspace.notes(userId, story.id).map(({ author, body }) => ({ author, body })) };
+          }),
+        }, combinedSignal);
+        combinedSignal.throwIfAborted();
+        validate();
+        if (git(path, 'rev-parse', 'HEAD') !== checkpoint || git(path, 'rev-parse', 'MERGE_HEAD') !== story.head ||
+          git(path, 'ls-files', '--stage', '-z') !== index)
+          fail(409, 'Codex changed the merge state. Review the conflict and retry.');
+        git(path, '--literal-pathspecs', 'add', '-A', '--', ...files);
+        if (conflictedFiles(path).length) fail(409, 'Some release conflicts remain unresolved.');
+        try {
+          git(path, '--literal-pathspecs', '-c', 'core.whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab',
+            'diff', '--cached', '--check', '--', ...files);
+        } catch { fail(409, 'Codex left conflict markers in the candidate. Review the conflict and retry.'); }
+        git(path, ...commitOptions, 'commit', '--no-edit');
+        if (git(path, 'status', '--porcelain'))
+          fail(409, 'Codex left extra changes in the candidate. Review the conflict and retry.');
+        next = this.combine(path, draft.stories, token, true);
+      } finally { candidate.close(); }
+      const updated = { ...draft, ready: !!next.head, conflict: next.conflict ?? null };
+      if (next.head || next.checkpoint) git(row.root, 'update-ref', draftRef(token), next.head || next.checkpoint, checkpoint);
+      this.db.prepare('update release_drafts set head=?,snapshot=? where project_id=? and token=?')
+        .run(next.head ?? null, JSON.stringify({ source, draft: updated }), projectId, token);
+      if (!next.head && !next.checkpoint) this.dropRef(row);
+      return updated;
+    })();
+    try { return await active.done; }
+    catch (error) {
+      if (combinedSignal.aborted) return draft;
+      fail(409, error.message);
+    } finally { this.recoveries.delete(projectId); }
+  }
+
+  async cancelRecovery(userId, projectId, token) {
+    this.workspace.project(projectId, userId);
+    const active = this.recoveries.get(projectId);
+    if (active?.token === token) {
+      active.controller.abort();
+      await active.done.catch(() => {});
+    }
+    return null;
+  }
+
+  async close() {
+    this.closing = true;
+    const active = [...this.recoveries.values()];
+    for (const run of active) run.controller.abort();
+    await Promise.allSettled(active.map(run => run.done));
   }
 
   dropRef(row) {

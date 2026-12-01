@@ -251,7 +251,7 @@
     <section class="project-modal release-preview" role="dialog" aria-modal="true" aria-labelledby="release-preview-heading"
       cdkTrapFocus [cdkTrapFocusAutoCapture]="true"
       (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); cancelPreview()">
-      <h2 id="release-preview-heading" tabindex="-1" cdkFocusInitial>Prepare release</h2>
+      <h2 #previewHeading id="release-preview-heading" tabindex="-1" cdkFocusInitial>Prepare release</h2>
       <p>{{ projectName() }} · Target branch <code>main</code></p>
       @if (previewProblem()) {
         <dp-error-notice [error]="previewProblem()" />
@@ -263,15 +263,26 @@
         } @else if (draft.conflict; as conflict) {
           <div class="planning-group">
             <p role="status">{{ conflict.problem }}</p>
-            <button type="button" class="secondary" (click)="reviewedConflict.set(!reviewedConflict())" [attr.aria-expanded]="reviewedConflict()">Review conflict</button>
+            <button type="button" class="secondary" [disabled]="resolvingConflict()" (click)="reviewedConflict.set(!reviewedConflict())" [attr.aria-expanded]="reviewedConflict()">Review conflict</button>
             @if (reviewedConflict()) {
               @for (file of conflict.files; track file) { <div><code>{{ file }}</code></div> }
               @if (conflict.review_ref) {
-              <p>Reopen the affected story and merge the prepared changes into its worktree.</p>
+              @if (canPublish()) {
+                <div class="planning-actions">
+                  @if (resolvingConflict()) {
+                    <span role="status">Codex is resolving the release conflict…</span>
+                  }
+                  <button type="button" class="secondary" [disabled]="cancelingRecovery() || (busy() && !resolvingConflict())"
+                    (click)="resolvingConflict() ? cancelRecovery() : resolveConflict()">
+                    {{ resolvingConflict() ? 'Cancel resolution' : 'Resolve with Codex' }}
+                  </button>
+                </div>
+              }
+              <p>To resolve manually, reopen the affected story and merge the prepared changes into its worktree.</p>
               <p><code>git merge {{ conflict.review_ref }}</code></p>
               <p>Resolve the conflicts, prepare for testing, and accept the updated story before refreshing the batch.</p>
               }
-              <button type="button" class="text-button" (click)="reviewStory(conflict.story_id)">Open affected story</button>
+              <button type="button" class="text-button" [disabled]="resolvingConflict()" (click)="reviewStory(conflict.story_id)">Open affected story</button>
             }
           </div>
         } @else if (draft.ready) {
@@ -284,7 +295,7 @@
         <ul class="planning-list">
           @for (story of draft.stories; track story.id) {
             <li>
-              <button type="button" class="text-button story-link" (click)="reviewStory(story.id)">{{ story.title }}</button>
+              <button type="button" class="text-button story-link" [disabled]="resolvingConflict()" (click)="reviewStory(story.id)">{{ story.title }}</button>
               <span class="muted">{{ story.milestone?.name ?? 'No milestone' }}</span>
               <span>{{ story.readiness }}{{ draft.conflict?.story_id === story.id ? ' · Needs attention' : '' }}</span>
             </li>

@@ -100,6 +100,9 @@ export class LocalRepository implements Repository {
       `/projects/${encodeURIComponent(projectId)}/items/${encodeURIComponent(storyId)}`, 'PATCH', { milestone_id: milestoneId }),
     preview: projectId => this.api.call(this.planningPath(projectId) + '/preview', 'POST', {}),
     cancel: (projectId, token) => this.api.call(this.planningPath(projectId) + '/preview/' + encodeURIComponent(token), 'DELETE'),
+    resolve: (projectId, token, signal) =>
+      this.api.call(this.planningPath(projectId) + '/resolve/' + encodeURIComponent(token), 'POST', undefined, signal),
+    cancelRecovery: (projectId, token) => this.api.call(this.planningPath(projectId) + '/resolve/' + encodeURIComponent(token), 'DELETE'),
     publish: (projectId, token, notes) => this.api.call(this.planningPath(projectId) + '/publish', 'POST', { token, notes }),
     commit: (projectId, releaseId) => this.api.call(this.planningPath(projectId) + '/commits/' + encodeURIComponent(releaseId)),
   };

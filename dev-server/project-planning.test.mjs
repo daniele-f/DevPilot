@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -95,13 +96,13 @@ test('publishing requires the current project-wide batch and preserves the relea
   assert.deepEqual((await request(planning + '/preview', 'POST', {})).stories.map(story => story.id), [first.id]);
 });
 
-test('a combined Git conflict identifies the affected story and can be retried after fresh acceptance', async t => {
+async function conflictingBatch(t, includeLaterStory = false) {
   const { request, projectPath, item, repo } = await setup(t);
   await writeFile(join(repo, 'shared.txt'), 'same base');
   git(repo, 'add', 'shared.txt');
   git(repo, 'commit', '-m', 'Share file');
   const base = git(repo, 'rev-parse', 'HEAD');
-  const accept = async title => {
+  const accept = async (title, file = 'shared.txt') => {
     const story = await item(title, 'todo');
     const path = '/items/' + story.id + '/codex';
     const started = await request(path, 'POST', {});
@@ -110,15 +111,21 @@ test('a combined Git conflict identifies the affected story and can be retried a
       assert.ok(i < 99, 'The implementation fixture must finish');
       await new Promise(resolve => setTimeout(resolve, 25));
     }
-    await writeFile(join(started.cwd, 'shared.txt'), title);
+    await writeFile(join(started.cwd, file), title);
     const { worktree } = await request(path + '/prepare', 'POST', {});
     await request(path + '/merge', 'POST', { approved: true, head: worktree.review_head, base: worktree.review_base });
     return story;
   };
   const first = await accept('First version');
   const second = await accept('Second version');
+  const later = includeLaterStory ? await accept('Later changes', 'later.txt') : null;
   const planning = projectPath + '/planning';
   const preview = await request(planning + '/preview', 'POST', {});
+  return { request, projectPath, repo, base, first, second, later, planning, preview };
+}
+
+test('a combined Git conflict identifies the affected story and can be retried after fresh acceptance', async t => {
+  const { request, projectPath, repo, base, first, second, planning, preview } = await conflictingBatch(t);
   assert.equal(preview.ready, false);
   assert.deepEqual(preview.stories.map(story => story.id), [first.id, second.id]);
   assert.equal(preview.conflict.story_id, second.id);
@@ -144,6 +151,42 @@ test('a combined Git conflict identifies the affected story and can be retried a
   const empty = await request(planning + '/preview', 'POST', {});
   await request(planning + '/preview/' + empty.token, 'DELETE');
   assert.equal((await request(planning)).draft, null);
+});
+
+test('release conflict recovery keeps failed and canceled drafts retryable and publishes only on confirmation', async t => {
+  const { request, repo, base, first, second, later, planning, preview } = await conflictingBatch(t, true);
+  const recovery = planning + '/resolve/' + preview.token;
+  const note = body => request('/items/' + second.id + '/notes', 'POST', { body });
+  const worktrees = git(repo, 'worktree', 'list', '--porcelain');
+  await request(recovery, 'POST', undefined, 409); // Fixture claims success but leaves markers.
+  assert.deepEqual((await request(planning)).draft, preview);
+
+  await note('Hold the release recovery turn');
+  const pending = request(recovery, 'POST');
+  const pendingResult = pending.then(result => ({ result }), error => ({ error }));
+  for (let i = 0; ; i++) {
+    const candidate = git(repo, 'worktree', 'list', '--porcelain', '-z').split('\0')
+      .find(entry => entry.startsWith('worktree ') && entry.endsWith('/batch'))?.slice('worktree '.length);
+    if (candidate && existsSync(join(candidate, 'release-recovery-started'))) break;
+    assert.ok(i < 100, 'The release recovery turn must start in a candidate worktree');
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  await request(planning + '/preview', 'POST', {}, 409);
+  await request(recovery, 'DELETE');
+  assert.deepEqual((await pendingResult).result, preview);
+  assert.equal(git(repo, 'worktree', 'list', '--porcelain'), worktrees);
+
+  await note('Resolve the release conflict now');
+  const resolved = await request(recovery, 'POST');
+  assert.equal(resolved.ready, true);
+  assert.equal(resolved.conflict, null);
+  assert.deepEqual((await request(planning)).draft, resolved);
+  assert.equal(git(repo, 'rev-parse', 'main'), base);
+  assert.equal(git(repo, 'worktree', 'list', '--porcelain'), worktrees);
+  const release = await request(planning + '/publish', 'POST', { token: resolved.token, notes: 'Both changes' });
+  assert.deepEqual(release.stories.map(story => story.id), [first.id, second.id, later.id]);
+  assert.equal(git(repo, 'show', 'main:shared.txt'), 'Both accepted changes');
+  assert.equal(git(repo, 'show', 'main:later.txt'), 'Later changes');
 });
 
 test('an interrupted publication records the confirmed batch once after main has advanced', async t => {

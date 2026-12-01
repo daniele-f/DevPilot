@@ -371,7 +371,7 @@ export async function startLocalServer({
           else if (method === 'POST' && ['prepare', 'merge', 'manual', 'managed', 'destination'].includes(match[2])) result = await codex.integrate(userId, match[1], match[2], await body(request));
           else fail(404, 'Route not found.');
         }
-        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/planning(?:\/(milestones|preview|publish|commits)(?:\/([^/]+))?)?$/))) {
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/planning(?:\/(milestones|preview|publish|commits|resolve)(?:\/([^/]+))?)?$/))) {
           const [, projectId, action, id] = match;
           if (method === 'GET' && !action) result = planning.read(userId, projectId, !previewContext && !sessionDatabasePath);
           else if (method === 'GET' && action === 'commits' && id) result = planning.commit(userId, projectId, id);
@@ -380,6 +380,15 @@ export async function startLocalServer({
             result = planning.milestone(userId, projectId, await body(request), id);
           else if (method === 'POST' && action === 'preview' && !id) result = planning.preview(userId, projectId);
           else if (method === 'DELETE' && action === 'preview' && id) result = planning.cancel(userId, projectId, id);
+          else if (method === 'POST' && action === 'resolve' && id) {
+            const controller = new AbortController();
+            const disconnected = () => { if (!response.writableEnded) controller.abort(); };
+            response.once('close', disconnected);
+            if (request.aborted || response.destroyed) controller.abort();
+            try { result = await planning.resolveConflict(userId, projectId, id, controller.signal); }
+            finally { response.off('close', disconnected); }
+          }
+          else if (method === 'DELETE' && action === 'resolve' && id) result = await planning.cancelRecovery(userId, projectId, id);
           else if (method === 'POST' && action === 'publish' && !id) result = planning.publish(userId, projectId, await body(request));
           else fail(404, 'Route not found.');
         }
@@ -544,6 +553,7 @@ export async function startLocalServer({
       closed = true;
       clearInterval(changeTimer);
       await rewrites.close();
+      await planning.close();
       await codexUsage.close();
       await codex.close();
       for (const stream of streams) stream.end();
