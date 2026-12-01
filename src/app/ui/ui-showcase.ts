@@ -93,6 +93,7 @@ export class UiShowcase {
   readonly sampleHistoryQuery = signal('');
   readonly query = signal('');
   readonly laneOpen = signal(true);
+  readonly sampleLaneCount = 128;
   readonly sampleCardNumbers = new Set([42]);
   readonly sampleFilters = signal<GitLogFilters>({});
   readonly sampleChanges = async () => ({ files: [{ status: 'M', path: 'src/app/board.ts' }] });
