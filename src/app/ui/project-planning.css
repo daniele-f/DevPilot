@@ -80,10 +80,14 @@ button.text-button {
   }
 }
 
-.release-notes {
+.release-version, .release-notes {
   display: grid;
   gap: 8px;
   margin-top: 16px;
+}
+
+.release-version {
+  margin-bottom: 16px;
 }
 
 .planning-copy, pre {

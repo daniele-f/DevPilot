@@ -46,6 +46,11 @@ export class ProjectPlanningPanel implements OnChanges {
   readonly linking = signal(false);
   readonly previewOpen = signal(false);
   readonly preview = signal<ReleasePreview | null>(null);
+  readonly releaseVersion = signal('');
+  readonly versionChanged = computed(() => {
+    const draft = this.preview();
+    return this.releaseVersion() !== (draft?.requested_version ?? draft?.version ?? '');
+  });
   readonly reviewedConflict = signal(false);
   readonly resolvingConflict = signal(false);
   readonly cancelingRecovery = signal(false);
@@ -108,7 +113,7 @@ export class ProjectPlanningPanel implements OnChanges {
       if (version === this.readVersion) {
         this.state.set(result);
         if (this.loading() && result.draft && this.canPublish()) {
-          this.preview.set(result.draft);
+          this.setPreview(result.draft);
           this.notes = result.draft.notes;
         }
       }
@@ -184,12 +189,13 @@ export class ProjectPlanningPanel implements OnChanges {
     this.previewOpen.set(true);
     this.previewProblem.set('');
     this.reviewedConflict.set(false);
-    if (!refresh) this.preview.set(null);
+    if (!refresh) this.setPreview(null);
     await this.perform(async () => {
       const previous = this.preview();
-      const result = await this.api.preview(this.projectId());
+      const version = this.versionChanged() ? this.releaseVersion() || undefined : previous?.requested_version;
+      const result = await this.api.preview(this.projectId(), version);
       if (!refresh || !previous || this.notes === previous.notes) this.notes = result.notes;
-      this.preview.set(result);
+      this.setPreview(result);
     }, this.previewProblem);
   }
 
@@ -199,13 +205,13 @@ export class ProjectPlanningPanel implements OnChanges {
     await this.perform(async () => {
       if (draft) await this.api.cancel(this.projectId(), draft.token);
       this.previewOpen.set(false);
-      this.preview.set(null);
+      this.setPreview(null);
     }, this.previewProblem);
   }
 
   async resolveConflict(): Promise<void> {
     const draft = this.preview();
-    if (this.busy() || !this.canPublish() || !draft?.conflict?.review_ref) return;
+    if (this.busy() || this.versionChanged() || !this.canPublish() || !draft?.conflict?.review_ref) return;
     await this.perform(async () => {
       const request = new AbortController();
       this.recoveryRequest = request;
@@ -213,7 +219,7 @@ export class ProjectPlanningPanel implements OnChanges {
       try {
         const result = await this.api.resolve(this.projectId(), draft.token, request.signal);
         if (this.notes === draft.notes) this.notes = result.notes;
-        this.preview.set(result);
+        this.setPreview(result);
         if (!result.conflict?.review_ref) this.previewHeading()?.nativeElement.focus();
       } catch (error) {
         if (!request.signal.aborted) throw error;
@@ -241,15 +247,20 @@ export class ProjectPlanningPanel implements OnChanges {
 
   async publish(): Promise<void> {
     const draft = this.preview();
-    if (!draft?.ready || !draft.commit) return;
+    if (!draft?.ready || !draft.commit || this.versionChanged()) return;
     await this.perform(async () => {
       const release = await this.api.publish(this.projectId(), draft.token, this.notes);
       this.previewOpen.set(false);
-      this.preview.set(null);
+      this.setPreview(null);
       await this.refresh();
       this.openRelease(release.id);
       this.published.emit();
     }, this.previewProblem);
+  }
+
+  private setPreview(draft: ReleasePreview | null): void {
+    this.preview.set(draft);
+    this.releaseVersion.set(draft?.requested_version ?? draft?.version ?? '');
   }
 
   commitLink(release: ProjectRelease): string {

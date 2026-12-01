@@ -257,9 +257,23 @@
         @if (previewProblem()) {
           <dp-error-notice [error]="previewProblem()" />
         }
+        <form id="release-version-form" aria-labelledby="release-preview-heading" ngNativeValidate (ngSubmit)="prepare(true)">
+          @if (preview(); as draft) {
+            <label class="release-version" for="release-version">
+              Release version
+              <input id="release-version" name="releaseVersion" type="text"
+                [ngModel]="releaseVersion()" (ngModelChange)="releaseVersion.set($event)"
+                [required]="!!(draft.requested_version || draft.version)" [disabled]="busy()"
+                pattern="(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)"
+                aria-describedby="release-version-help"
+                autocorrect="off" autocapitalize="none" spellcheck="false" />
+              <span id="release-version-help" class="muted">Use major.minor.patch format, for example 1.2.3.</span>
+            </label>
+          }
+        </form>
         @if (preview(); as draft) {
-          @if (draft.version; as version) {
-            <p>Release version <code>{{ version }}</code></p>
+          @if (versionChanged()) {
+            <p role="status">Update the candidate to review this version.</p>
           }
           <p class="muted">{{ draft.stories.length }} included · {{ draft.in_progress }} in progress</p>
           @if (draft.problem) {
@@ -279,7 +293,7 @@
                       @if (resolvingConflict()) {
                         <span role="status">Codex is resolving the release conflict…</span>
                       }
-                      <button type="button" class="secondary" [disabled]="cancelingRecovery() || (busy() && !resolvingConflict())"
+                      <button type="button" class="secondary" [disabled]="versionChanged() || cancelingRecovery() || (busy() && !resolvingConflict())"
                         (click)="resolvingConflict() ? cancelRecovery() : resolveConflict()">
                         {{ resolvingConflict() ? 'Cancel resolution' : 'Resolve with Codex' }}
                       </button>
@@ -291,11 +305,11 @@
               }
             </div>
           } @else if (draft.ready) {
-            @if (draft.commit) {
+            @if (draft.commit && !versionChanged()) {
               <p role="status" class="planning-copy">Release candidate <code>{{ draft.commit }}</code></p>
               <p>Run this from the project’s Git folder to test the candidate before publishing.</p>
               <p class="planning-copy"><code>git worktree add --detach ../devpilot-release-{{ draft.token }} {{ draft.commit }}</code></p>
-            } @else {
+            } @else if (!draft.commit) {
               <p role="status">Refresh the batch to prepare a testable release candidate.</p>
             }
           } @else if (draft.stories.length) {
@@ -320,8 +334,10 @@
       </div>
       <footer [dpConfirmationOptions]="true">
         <button type="button" class="secondary" [disabled]="busy()" (click)="cancelPreview()">Cancel</button>
-        <button type="button" class="secondary" [disabled]="busy()" (click)="prepare(true)">Refresh batch</button>
-        <button type="button" class="primary" [disabled]="busy() || !preview()?.ready || !preview()?.commit" (click)="publish()">
+        <button type="submit" form="release-version-form" class="secondary" [disabled]="busy()">
+          {{ versionChanged() ? 'Update candidate' : 'Refresh batch' }}
+        </button>
+        <button type="button" class="primary" [disabled]="busy() || versionChanged() || !preview()?.ready || !preview()?.commit" (click)="publish()">
           @if (preview(); as draft) {
             Publish {{ draft.stories.length }} {{ draft.stories.length === 1 ? 'story' : 'stories' }} to {{ draft.branch }}
           } @else { Publish to main }

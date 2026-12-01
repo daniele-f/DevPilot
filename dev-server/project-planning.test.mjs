@@ -156,8 +156,20 @@ test('DevPilot publication commits the previewed version to both package files',
   const preview = await request(planning + '/preview', 'POST', {});
   assert.equal(preview.version, '2.4.10');
   assert.equal(JSON.parse(git(repo, 'show', 'main:package.json')).version, '2.4.9');
-  const release = await request(planning + '/publish', 'POST', { token: preview.token, notes: '' });
-  assert.equal(release.version, preview.version);
+  for (const version of ['', '2.5', '2.05.0', '2.5.0\n', '2.5.9007199254740992']) {
+    await request(planning + '/preview', 'POST', { version }, 400);
+  }
+  const unchanged = await request(planning + '/preview', 'POST', { version: '2.4.9' });
+  assert.equal(unchanged.commit, null);
+  assert.match(unchanged.problem, /higher than 2\.4\.9/);
+  const selected = await request(planning + '/preview', 'POST', { version: '2.5.0' });
+  assert.equal(selected.version, '2.5.0');
+  assert.notEqual(selected.commit, preview.commit);
+  assert.equal((await request(planning)).draft.requested_version, '2.5.0');
+  await request(planning + '/publish', 'POST', { token: preview.token, notes: '' }, 409);
+  const release = await request(planning + '/publish', 'POST', { token: selected.token, notes: '' });
+  assert.equal(release.version, '2.5.0');
+  assert.equal(release.commit, selected.commit);
   assert.equal(JSON.parse(git(repo, 'show', `${release.commit}:package.json`)).version, release.version);
   const lock = JSON.parse(git(repo, 'show', `${release.commit}:package-lock.json`));
   assert.equal(lock.version, release.version);

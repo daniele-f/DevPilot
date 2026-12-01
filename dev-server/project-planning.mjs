@@ -17,15 +17,20 @@ const publishedRef = token => 'refs/devpilot/published/' + token;
 const pushedRef = token => 'refs/devpilot/pushed/' + token;
 const conflictedFiles = path => git(path, 'diff', '--name-only', '--diff-filter=U', '-z').split('\0').filter(Boolean);
 
-function versionParts(version) {
-  if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
-    fail(409, 'Use a major.minor.patch version in the DevPilot package manifest before preparing the release.');
+function versionParts(version, status = 409, message = 'Use a major.minor.patch version in the DevPilot package manifest before preparing the release.') {
+  if (typeof version !== 'string' || version !== version.trim() || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
+    fail(status, message);
   const parts = version.split('.').map(Number);
-  if (!parts.every(Number.isSafeInteger)) fail(409, 'A release version component is too large.');
+  if (!parts.every(Number.isSafeInteger)) fail(status, 'A release version component is too large.');
   return parts;
 }
 
-function prepareVersion(path, previousVersion) {
+function compareVersionParts(left, right) {
+  const difference = left.findIndex((part, index) => part !== right[index]);
+  return difference === -1 ? 0 : left[difference] - right[difference];
+}
+
+function prepareVersion(path, previousVersion, requestedVersion) {
   const manifestPath = join(path, 'package.json');
   const lockPath = join(path, 'package-lock.json');
   // Match the DevPilot application in the combined tree, including forks and local clones.
@@ -42,12 +47,18 @@ function prepareVersion(path, previousVersion) {
   let parts = previousVersion ? versionParts(previousVersion) : null;
   if (manifest) {
     const packageParts = versionParts(manifest.version);
-    const difference = parts?.findIndex((part, index) => part !== packageParts[index]);
-    if (!parts || (difference >= 0 && packageParts[difference] > parts[difference])) parts = packageParts;
+    if (!parts || compareVersionParts(packageParts, parts) > 0) parts = packageParts;
   }
-  if (!parts) return '0.1.0';
-  if (!Number.isSafeInteger(++parts[2])) fail(409, 'The patch version cannot be incremented.');
-  const version = parts.join('.');
+  let version = requestedVersion ?? '0.1.0';
+  if (parts) {
+    if (requestedVersion !== undefined) {
+      if (compareVersionParts(versionParts(requestedVersion), parts) <= 0)
+        fail(409, `Enter a release version higher than ${parts.join('.')}.`);
+    } else {
+      if (!Number.isSafeInteger(++parts[2])) fail(409, 'The patch version cannot be incremented.');
+      version = parts.join('.');
+    }
+  }
 
   if (manifest) {
     if (!lstatSync(lockPath, { throwIfNoEntry: false })?.isFile())
@@ -261,7 +272,7 @@ export class ProjectPlanning {
     } };
   }
 
-  combine(projectId, root, path, stories, token, migration = []) {
+  combine(projectId, root, path, stories, token, requestedVersion, migration = []) {
     let head = git(path, 'rev-parse', 'HEAD');
     const pending = stories.filter(story => story.head && story.target_item_id === null && !ancestor(path, story.head, head));
     while (pending.length) {
@@ -287,21 +298,23 @@ export class ProjectPlanning {
     if (!included.length) return { stories: included };
     const lastRelease = this.db.prepare(`select version from project_releases where project_id=?
       and version is not null order by number desc limit 1`).get(projectId);
-    const version = prepareVersion(path, lastRelease?.version);
+    const version = prepareVersion(path, lastRelease?.version, requestedVersion);
     git(path, ...commitOptions, 'commit', '--allow-empty', '-m',
       `Publish ${included.length} DevPilot ${included.length === 1 ? 'story' : 'stories'}`, '-m', 'DevPilot release ' + token);
     return { head: git(path, 'rev-parse', 'HEAD'), version, stories: included };
   }
 
-  preview(userId, projectId) {
+  preview(userId, projectId, requestedVersion) {
     this.workspace.project(projectId, userId);
     this.requireIdle(projectId);
-    const { draft, previous } = this.workspace.asActor('user', () => this.prepareDraft(userId, projectId), userId);
+    if (requestedVersion !== undefined)
+      versionParts(requestedVersion, 400, 'Enter a release version in major.minor.patch format.');
+    const { draft, previous } = this.workspace.asActor('user', () => this.prepareDraft(userId, projectId, requestedVersion), userId);
     this.cleanupDraft(previous, draft.reconciliation_path);
     return draft;
   }
 
-  prepareDraft(userId, projectId) {
+  prepareDraft(userId, projectId, requestedVersion) {
     this.recover(projectId);
     const token = randomUUID();
     let root = this.codex.config(userId, projectId).cwd || null;
@@ -344,7 +357,7 @@ export class ProjectPlanning {
         else {
           const candidate = this.candidate(root, reconciliation.head);
           let result;
-          try { result = this.combine(projectId, root, candidate.path, stories, token); }
+          try { result = this.combine(projectId, root, candidate.path, stories, token, requestedVersion); }
           finally { candidate.close(); }
           if (result.head) verifyReleaseAncestry(root, remote, result.head);
           if (result.head || result.checkpoint) git(root, 'update-ref', draftRef(token), result.head || result.checkpoint);
@@ -356,7 +369,7 @@ export class ProjectPlanning {
         }
       } catch (error) { problem = error.message; }
     }
-    const draft = { token, branch, stories, in_progress, ready: !!head, version, problem, conflict,
+    const draft = { token, branch, stories, in_progress, ready: !!head, version, requested_version: requestedVersion, problem, conflict,
       commit: head, candidate_ref: head ? draftRef(token) : null, reconciliation_path: reconciliationPath,
       notes: stories.map(story => '- ' + story.title.replace(/\s+/g, ' ')).join('\n') };
     this.db.prepare(`insert into release_drafts(project_id,token,root,base,head,snapshot,repository)
@@ -458,7 +471,7 @@ export class ProjectPlanning {
         git(path, ...commitOptions, 'commit', '--no-edit');
         if (git(path, 'status', '--porcelain'))
           fail(409, 'Codex left extra changes in the candidate. Review the conflict and retry.');
-        next = this.combine(projectId, row.root, path, draft.stories, token, [
+        next = this.combine(projectId, row.root, path, draft.stories, token, draft.requested_version, [
           ...migration, { id: story.id, acceptance_id: story.acceptance_id, head: story.head },
         ]);
       } finally { candidate.close(); }
