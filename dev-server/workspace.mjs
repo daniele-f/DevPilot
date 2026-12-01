@@ -49,10 +49,12 @@ export function draft(value) {
 
 const itemContextIds = `(select json_group_array(context_item_id order by context_item_id)
   from context_stories where item_id=i.id) as context_story_ids`;
-const milestonePublication = `select 1 from release_stories
-  where json_extract(snapshot, '$.milestone.id') is not null`;
+const releasePublication = `select 1 from release_stories where acceptance_id=i.acceptance_id`;
+const itemPublicationFields = `exists (${releasePublication}) as published,
+  exists (${releasePublication} and json_extract(snapshot, '$.milestone.id') is not null) as published_with_milestone`;
 const parseItem = row => ({
   ...row,
+  published: Boolean(row.published),
   published_with_milestone: Boolean(row.published_with_milestone),
   acceptance_criteria: JSON.parse(row.acceptance_criteria),
   ...(row.context_story_ids === undefined ? {} : { context_story_ids: JSON.parse(row.context_story_ids) }),
@@ -123,13 +125,12 @@ export class Workspace {
   item(id, userId) {
     const value = this.db
       .prepare(
-        "select i.* from items i join projects p on p.id=i.project_id where i.id=? and p.owner_id=?",
+        `select i.*, ${itemPublicationFields} from items i
+          join projects p on p.id=i.project_id where i.id=? and p.owner_id=?`,
       )
       .get(id, userId);
     if (!value) fail(404, "Item not found.");
-    const published_with_milestone = value.acceptance_id &&
-      this.db.prepare(`${milestonePublication} and acceptance_id=?`).get(value.acceptance_id);
-    return parseItem({ ...value, published_with_milestone });
+    return parseItem(value);
   }
   projects(userId) {
     return this.db
@@ -168,7 +169,7 @@ export class Workspace {
     this.project(projectId, userId);
     return this.db
       .prepare(
-        `select i.*, exists (${milestonePublication} and acceptance_id=i.acceptance_id) as published_with_milestone
+        `select i.*, ${itemPublicationFields}
           ${includeContext ? `, ${itemContextIds}` : ''} from items i
           where i.project_id=? order by i.lane_position,i.created_at,i.rowid`,
       )

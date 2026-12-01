@@ -114,11 +114,17 @@ test('publishing requires the current project-wide batch and preserves the relea
   const release = await request(planning + '/publish', 'POST', { token: reviewedMain.token, notes: 'Shipped' });
   assert.equal(release.version, reviewedMain.version);
   assert.equal(JSON.parse(git(repo, 'show', 'main:package.json')).version, '9.0.0');
-  const published = new Map((await projectItems()).map(story => [story.id, story.published_with_milestone]));
+  const releasedItems = await projectItems();
+  const published = new Map(releasedItems.map(story => [story.id, story.published_with_milestone]));
   assert.equal(published.get(first.id), true);
   assert.equal(published.get(second.id), false);
   assert.equal(published.get(third.id), true);
   assert.equal(published.get(unfinished.id), false);
+  const releaseStatus = new Map(releasedItems.map(story => [story.id, story.published]));
+  assert.deepEqual([first, second, third, unfinished].map(story => releaseStatus.get(story.id)),
+    [true, true, true, false]);
+  const editedStandalone = await request(projectPath + '/items/' + second.id, 'PATCH', { title: 'Edited standalone story' });
+  assert.equal(editedStandalone.published, true);
   const edited = await request(projectPath + '/items/' + first.id, 'PATCH', { title: 'Edited after publication' });
   assert.equal(edited.published_with_milestone, true);
   assert.equal(git(repo, 'rev-parse', 'HEAD'), release.commit);
@@ -127,6 +133,7 @@ test('publishing requires the current project-wide batch and preserves the relea
   await request(projectPath + '/items/' + first.id, 'PATCH', { title: 'Reopened', status: 'todo', milestone_id: null });
   const acceptedAgain = await request(projectPath + '/items/' + first.id, 'PATCH', { status: 'done' });
   assert.equal(acceptedAgain.published_with_milestone, false);
+  assert.equal(acceptedAgain.published, false);
   assert.equal((await projectItems()).find(story => story.id === first.id).published_with_milestone, false);
   const state = await request(planning);
   assert.equal(state.releases[0].stories[0].title, 'Accepted');
