@@ -75,7 +75,7 @@ function conflictRecovery(reason: string): string {
   if (/tested source or target changed/i.test(reason)) return 'Choose Prepare for testing again, test the new result, then approve that version.';
   if (/no longer waiting|not waiting|no active|no open brainstorm/i.test(reason)) return 'Open the story’s current state. This request has ended or changed, so use the actions currently offered there.';
   if (/active.*run|already working|stop.*run/i.test(reason)) return 'Wait for the active Codex run to finish, or stop it from the story, then retry this action.';
-  if (/turn off project auto-approval/i.test(reason)) return 'Open Settings → Tool permissions and turn off project auto-approval, then change this card’s setting.';
+  if (/turn off project auto-approval/i.test(reason)) return 'Open Project Settings → Tool permissions and turn off project auto-approval, then change this card’s setting.';
   if (/restore|resolve|prepare|select|start|test|approve/i.test(reason)) return `Follow the instruction above before retrying. If you need help, copy the technical details. Keep a copy of unfinished edits.`;
   return 'Refresh the latest state and resolve the reported conflict before retrying. Keep a copy of unfinished edits.';
 }
