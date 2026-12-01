@@ -863,8 +863,13 @@ test('Brainstorm upgrade preserves existing cards, notes, history, run records a
   db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
   const workspace = new Workspace(db);
   const project = workspace.createProject('owner', 'Existing project');
-  const story = workspace.saveItem('owner', project.id, { title: 'Existing idea', description: 'Keep me', status: 'ideas', type: 'idea', priority: 'medium' });
-  workspace.addNote('owner', story.id, 'Existing note', 'user');
+  const story = { id: 'existing-story' };
+  workspace.asActor('user', () => {
+    db.prepare(`insert into items(id,project_id,title,description,status,type,priority,created_at,updated_at)
+      values(?,?,'Existing idea','Keep me','ideas','idea','medium','2026-01-01','2026-01-01')`).run(story.id, project.id);
+    db.prepare(`insert into notes(id,item_id,body,author,created_at)
+      values('existing-note',?,'Existing note','user','2026-01-01')`).run(story.id);
+  }, 'owner');
   db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values(?,?,?,?,?,?,?)')
     .run('existing-run', story.id, project.id, cwd, 'needs_input', 'now', 'now');
   const tables = ['items', 'notes', 'item_activity'];

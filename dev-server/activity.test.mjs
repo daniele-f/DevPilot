@@ -15,18 +15,22 @@ for (const missingPayload of [false, true]) test(`position migration avoids ambi
     db.prepare('insert into users values (?,?,?,?)').run('alice', 'alice', 'salt', 'hash');
     const workspace = new Workspace(db);
     const project = workspace.createProject('alice', 'Migration');
-    const item = workspace.saveItem('alice', project.id, { title: 'Position', description: '', type: 'idea', priority: 'medium', status: 'ideas' });
+    const itemId = 'position-story';
     const originalTime = '2026-01-01T12:00:00.000Z';
+    db.prepare(`insert into items(id,project_id,title,type,priority,status,created_at,updated_at)
+      values(?,?,'Position','idea','medium','ideas',?,?)`).run(itemId, project.id, originalTime, originalTime);
     const insert = db.prepare("insert into notes(id,item_id,body,created_at,author) values(?,?,?,?,'user')");
-    insert.run('unique', item.id, 'Unique removed text', originalTime);
-    insert.run('duplicate-a', item.id, 'Duplicate removed text', originalTime);
-    insert.run('duplicate-b', item.id, 'Duplicate removed text', originalTime);
-    for (const id of ['unique', 'duplicate-a', 'duplicate-b']) workspace.deleteNote('alice', id);
+    insert.run('unique', itemId, 'Unique removed text', originalTime);
+    insert.run('duplicate-a', itemId, 'Duplicate removed text', originalTime);
+    insert.run('duplicate-b', itemId, 'Duplicate removed text', originalTime);
+    workspace.asActor('user', () => db.prepare('delete from notes where item_id=?').run(itemId), 'alice');
     // Retaining only one duplicate's payload must not turn it into a unique
     // match for both removal activities.
     if (missingPayload) db.prepare("delete from note_events where note_id='duplicate-a' and note_json is not null").run();
     db.exec(await readFile(new URL('017_removed_note_position.sql', directory), 'utf8'));
-    const events = workspace.activity('alice', item.id).filter(event => event.kind === 'note_deleted');
+    const events = db.prepare(`select json_extract(old_value,'$') as old_value,note_id,note_created_at
+      from item_activity where item_id=? and kind='note_deleted' and actor='user' and actor_id='alice'`).all(itemId);
+    assert.equal(events.length, 3);
     const unique = events.find(event => event.old_value === 'Unique removed text');
     assert.equal(unique.note_id, missingPayload ? null : 'unique');
     assert.equal(unique.note_created_at, missingPayload ? null : originalTime);

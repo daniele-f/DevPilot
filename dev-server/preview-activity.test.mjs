@@ -27,6 +27,12 @@ async function setup(beforeMigration = false) {
   db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
   const workspace = new Workspace(db);
   const project = workspace.createProject('owner', 'Previews');
+  if (beforeMigration) {
+    const item = { id: 'preview-story' };
+    db.prepare(`insert into items(id,project_id,title,type,priority,status,created_at,updated_at)
+      values(?,?,'Preview','task','medium','testing','2026-01-01','2026-01-01')`).run(item.id, project.id);
+    return { db, workspace, project, item };
+  }
   const item = workspace.saveItem('owner', project.id, { title: 'Preview', description: '', type: 'task', priority: 'medium', status: 'testing' });
   return { db, workspace, project, item };
 }
@@ -60,7 +66,8 @@ test('migration preserves automated preview content and time, leaves user notes 
     const sql = await readFile(new URL('./migrations/034_preview_activities.sql', import.meta.url), 'utf8');
     db.exec(sql);
     db.exec(sql);
-    const events = workspace.activity('owner', item.id).filter(event => event.kind === 'preview');
+    const events = db.prepare(`select actor,field,created_at,json_extract(new_value,'$') as new_value
+      from item_activity where item_id=? and kind='preview' order by created_at,sequence`).all(item.id);
     assert.equal(events.length, 4);
     assert.deepEqual(events.map(event => event.new_value), bodies);
     assert.deepEqual(events.map(event => event.field), ['starting', 'running', 'stopped', 'failed']);
@@ -71,7 +78,8 @@ test('migration preserves automated preview content and time, leaves user notes 
     assert.deepEqual(db.prepare('select id from notes order by id').all().map(row => row.id), ['other', 'user']);
     assert.equal(db.prepare("select count(*) as n from item_activity where kind='note_deleted'").get().n, 0);
     assert.equal(db.prepare("select count(*) as n from note_events where operation='delete'").get().n, 4);
-    workspace.deleteNote('owner', 'user');
-    assert.equal(workspace.activity('owner', item.id).filter(event => event.kind === 'note_deleted').length, 1);
+    workspace.asActor('user', () => db.prepare("delete from notes where id='user'").run(), 'owner');
+    assert.equal(db.prepare(`select count(*) as n from item_activity
+      where item_id=? and kind='note_deleted' and actor='user' and actor_id='owner'`).get(item.id).n, 1);
   } finally { db.close(); }
 });
