@@ -260,18 +260,20 @@
         }
       } @else {
       <div class="view-toolbar">
-        <button type="button" class="text-button" (click)="reopenLastStory()"
-          [disabled]="!lastStory() || reopening() || store.busy() || store.loading()">Reopen last story</button>
         <div dpStoryViewSwitcher [view]="historyView() ?? (archived() ? 'archive' : view())"
           [showHistory]="gitGraphAvailable" (viewSelected)="selectStoryView($event)"></div>
-        @if (historyOpen()) {
-          <label dpStorySearch label="Search loaded commits" placeholder="Search loaded commits…"
-            [query]="historyQuery()" (queryChange)="historyQuery.set($event)"
-            (keydown.enter)="historyGraph()?.searchEnter($event)"
-            (keydown.shift.enter)="historyGraph()?.searchEnter($event)"></label>
-        } @else {
-          <label dpStorySearch [query]="search()" (queryChange)="search.set($event)"></label>
-        }
+        <div class="view-search-actions">
+          <button dpReopenLastStory (click)="reopenLastStory()"
+            [disabled]="!lastStory() || reopening() || store.busy() || store.loading()"></button>
+          @if (historyOpen()) {
+            <label dpStorySearch label="Search loaded commits" placeholder="Search loaded commits…"
+              [query]="historyQuery()" (queryChange)="historyQuery.set($event)"
+              (keydown.enter)="historyGraph()?.searchEnter($event)"
+              (keydown.shift.enter)="historyGraph()?.searchEnter($event)"></label>
+          } @else {
+            <label dpStorySearch [query]="search()" (queryChange)="search.set($event)"></label>
+          }
+        </div>
       </div>
       @if (historyOpen()) {
         @defer (on immediate) {

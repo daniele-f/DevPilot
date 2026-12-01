@@ -213,10 +213,13 @@
       </div>
       <div class="example">
         <dt>Story search</dt>
-        <dd>Use to filter stories by title, description, or story number.</dd>
+        <dd>Filter stories by title, description, or story number, or reopen the last story you viewed.</dd>
         <dd class="sample sample-stack">
-          <label dpStorySearch label="Search sample stories" placeholder="Search stories"
-            [query]="query()" (queryChange)="query.set($event)"></label>
+          <div class="view-search-actions">
+            <button dpReopenLastStory (click)="lastAction.set('Reopened sample story #' + sampleStory.card_number + '.')"></button>
+            <label dpStorySearch label="Search sample stories" placeholder="Search stories"
+              [query]="query()" (queryChange)="query.set($event)"></label>
+          </div>
           <div role="status">
             @for (story of sampleResults(); track story.id) {
               <p class="sample-result"><span class="item-code">#{{ story.card_number }}</span> {{ story.title }}</p>
