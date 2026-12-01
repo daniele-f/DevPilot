@@ -156,7 +156,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
                 </button>
             </article>
           }
-          @if (!loading() && connections().length === 0) {
+          @if (!loading() && !error() && connections().length === 0) {
             <p class="muted">No active connections</p>
           }
         </section>
