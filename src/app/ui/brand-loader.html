@@ -1,4 +1,4 @@
-<span class="loader" role="status" [attr.aria-label]="ended() ? null : label()" [class.paused]="paused()"
+<span class="loader" role="status" [attr.aria-label]="label()" [class.paused]="paused()"
   [style.--box-angle]="preset().boxAngleDegrees + 'deg'" [style.--arrow-direction]="preset().directionDegrees + 'deg'"
   [style.--box-x]="preset().boxX + 'px'" [style.--box-y]="preset().boxY + 'px'"
   [style.--arrow-x]="preset().arrowX + 'px'" [style.--arrow-y]="preset().arrowY + 'px'"
@@ -6,8 +6,7 @@
   [style.--orbit-duration]="orbitDuration() + 'ms'" [style.--orbit-easing]="orbitEasing()"
   [style.--arrow-tilt-duration]="preset().arrowTiltMs + 'ms'" [style.--box-tilt-duration]="preset().boxTiltMs + 'ms'"
   [style.--arrow-tilt-angle]="preset().arrowTiltDegrees + 'deg'" [style.--box-tilt-angle]="preset().boxTiltDegrees + 'deg'">
-  <span class="orbit-scene tip-scene level-scene" aria-hidden="true" [style.--orbit-path]="path"
-    [class.docked]="ended()" [class.box-docked]="ended()" [class.arrow-docked]="ended()">
+  <span class="orbit-scene tip-scene level-scene" aria-hidden="true" [style.--orbit-path]="path">
     <span class="orbit-tilt element-tilt arrow-tilt rear-tilt"><span class="orbit-arrow orbit-back"><svg class="tip-spin" viewBox="0 0 22 22" focusable="false"><path class="orbit-outline" d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span></span>
     <span class="orbit-tilt element-tilt box-tilt box-layer"><span class="orbit-box"></span></span>
     <span class="orbit-tilt element-tilt arrow-tilt front-tilt"><span class="orbit-arrow orbit-front"><svg class="tip-spin" viewBox="0 0 22 22" focusable="false"><path class="orbit-outline" d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span>

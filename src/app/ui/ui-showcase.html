@@ -388,11 +388,8 @@
         <dd class="sample">
           <dp-brand-loader #loadingExample label="Example: Loading project" [showPath]="showLoaderPath()" />
           <div class="loader-demo-actions">
-            <button type="button" class="secondary" [disabled]="loadingExample.finishing()" title="Unavailable while the loader is finishing" (click)="loadingExample.togglePlayback()">
-              {{ loadingExample.ended() ? 'Restart animation' : loadingExample.paused() ? 'Resume animation' : 'Pause animation' }}
-            </button>
-            <button type="button" class="secondary" [disabled]="loadingExample.finishing() || loadingExample.ended()" title="Unavailable after the loader has finished" (click)="loadingExample.endAnimation()">
-              Stop animation
+            <button type="button" class="secondary" (click)="loadingExample.togglePlayback()">
+              {{ loadingExample.paused() ? 'Resume animation' : 'Pause animation' }}
             </button>
             <label class="loader-path-option">
               <input #pathOption type="checkbox" [checked]="showLoaderPath()" (change)="showLoaderPath.set(pathOption.checked)" />

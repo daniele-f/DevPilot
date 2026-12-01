@@ -43,17 +43,8 @@
 .box-layer { z-index: 1; }
 .front-tilt { z-index: 2; }
 .paused .element-tilt { animation-play-state: paused; }
-.orbit-scene.docked, .docked .element-tilt { animation: none; }
-.box-docked .box-layer, .arrow-docked .arrow-tilt { animation: none; rotate: -10deg; }
-.arrow-docked .orbit-arrow { offset-path: none; left: calc(50% - 17px); top: calc(50% - 18.55px); transform: none; }
-.arrow-docked .orbit-front { opacity: 1; }
-.arrow-docked .orbit-back { opacity: 0; }
-.arrow-docked .tip-spin { transform: none; }
 .tip-spin { rotate: var(--arrow-direction, 0deg); }
-.arrow-docked .tip-spin { rotate: 0deg; }
-.box-docked .orbit-box { left: calc(50% - 24px); top: calc(50% - 24px); }
 .orbit-box { rotate: var(--box-angle, 0deg); }
-.box-docked .orbit-box { rotate: 0deg; }
 @media (prefers-reduced-motion: no-preference) {
   /* Keep the SVG tip (20.389, 11 in the 22-unit viewBox) on the motion path through flips and scaling. */
   .orbit-arrow { offset-anchor: var(--arrow-tip); transform-origin: var(--arrow-tip); }
@@ -74,4 +65,3 @@
   translate: var(--arrow-x, 0px) var(--arrow-y, 0px);
 }
 .orbit-path-rear { stroke: #3b82f6; }
-.arrow-docked .orbit-path-guide { display: none; }
