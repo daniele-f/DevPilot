@@ -268,7 +268,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           @if (item()) {
             @if (draft.description !== item()?.description) {
               <div class="editor-actions description-actions">
-<button type="button" class="primary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving() || fieldImagesPending()" title="Unavailable while the story is busy, saving, or images are pending">{{ saving() ? 'Saving…' : 'Save' }}</button>
+<button type="button" class="primary editor-save" (click)="saveFields(['description'])" [disabled]="busy() || saving() || fieldImagesPending()" title="Unavailable while the story is busy, saving, or images are pending">@if (saving()) { <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Save }</button>
               </div>
             }
           }
@@ -315,7 +315,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <div class="editor-actions">
               @if (editingCriteria()) {
 <button type="button" class="text-button" (click)="cancelCriteriaEditing()" [disabled]="rewriteBlocked()" title="Finish the current rewrite first">Cancel</button>
-<button type="button" class="primary editor-save" (click)="saveCriteria()" [disabled]="rewriteBlocked() || criteriaUploading()" title="Finish the current rewrite or image upload first">{{ saving() ? 'Saving…' : 'Save' }}</button>
+<button type="button" class="primary editor-save" (click)="saveCriteria()" [disabled]="rewriteBlocked() || criteriaUploading()" title="Finish the current rewrite or image upload first">@if (saving()) { <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Save }</button>
               } @else {
 <button type="button" class="secondary editor-save" (click)="editingCriteria.set(true)" [disabled]="rewriteBlocked()" title="Finish the current rewrite first">Edit</button>
               }
@@ -352,7 +352,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             </div>
             </div>
             @if (notesLoading()) {
-              <p class="muted" role="status">Loading notes…</p>
+              <p class="muted" role="status">Loading notes<span class="loading-dots" aria-hidden="true">…</span></p>
             }
             @if (notesError()) {
               <dp-error-notice context="Story action failed." [error]="notesError()" />
@@ -417,7 +417,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                     </dp-markdown-field>
                     </dp-card-image-field>
                     <div class="editor-actions">
-<button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || fieldImagesPending() || !editNoteBody.trim()" title="Finish the note, resolve its removal state, and wait for images to finish">{{ noteBusy() ? 'Saving…' : 'Save' }}</button>
+<button class="secondary editor-save" [disabled]="noteBusy() || busy() || removed() || editedNoteRemoved() || fieldImagesPending() || !editNoteBody.trim()" title="Finish the note, resolve its removal state, and wait for images to finish">@if (noteBusy()) { <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Save }</button>
 <button class="text-button" type="button" (click)="cancelNoteEdit()" [disabled]="noteBusy() || !!codexPanel()?.working()" title="Unavailable while the note or Codex is busy">Cancel</button>
                     </div>
                   </form>
@@ -439,7 +439,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                   <div class="note-confirmation" role="group" aria-label="Confirm note removal">
                     <span>Remove this note? This cannot be undone.</span>
                     <div class="note-actions" [dpConfirmationOptions]="true">
-<button class="secondary" type="button" (click)="removeNote(note)" [disabled]="noteBusy() || busy()" title="Unavailable while the note or story is busy">{{ noteBusy() ? 'Removing…' : 'Remove note' }}</button>
+<button class="secondary" type="button" (click)="removeNote(note)" [disabled]="noteBusy() || busy()" title="Unavailable while the note or story is busy">@if (noteBusy()) { <span>Removing<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Remove note }</button>
 <button class="text-button" type="button" (click)="removingNote.set(null)" [disabled]="noteBusy() || !!codexPanel()?.working()" title="Unavailable while the note or Codex is busy">Cancel</button>
                     </div>
                   </div>
@@ -509,7 +509,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                     || quoteTooLong() || (!noteBody.trim() && !draftQuote() && !noteImagePreviews().length)
                 "
               >
-                {{ noteBusy() ? "Adding…" : "Add note" }}
+                @if (noteBusy()) { <span>Adding<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Add note }
               </button>
               @if (codexPanel(); as panel) {
                 @let showWorkAction = panel.run()?.status !== 'needs_input' || panel.run()?.brainstorm_finished;
@@ -603,7 +603,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           form="item-form"
           [disabled]="busy() || noteBusy()"
         >
-          {{ busy() ? "Saving…" : "Create story" }}
+          @if (busy()) { <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Create story }
         </button> }
       </footer>
       <!-- Floating preview tools belong to the story's modal and focus boundary. -->
