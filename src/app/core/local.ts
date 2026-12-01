@@ -24,7 +24,7 @@ export class LocalApi {
     private readonly request: typeof fetch = (input, options) =>
       fetch(input, options),
   ) {}
-  async call<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+  async call<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal, keepalive = false): Promise<T> {
     let response: Response;
     try {
       response = await this.request(`/api${path}`, {
@@ -33,6 +33,7 @@ export class LocalApi {
         headers: { "Content-Type": "application/json", "X-DevPilot-Local": "1" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         ...(signal ? { signal } : {}),
+        ...(keepalive ? { keepalive } : {}),
       });
     } catch (error) {
       if (signal?.aborted) throw error;
