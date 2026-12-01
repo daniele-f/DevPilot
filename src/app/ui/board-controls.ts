@@ -19,7 +19,7 @@ export type StoryDisplayMode = (typeof STORY_VIEWS)[number]['id'];
     @for (option of views; track option.id) {
       @if (option.id !== 'history' || showHistory()) {
         <button type="button" [class.active]="view() === option.id" [attr.aria-pressed]="view() === option.id"
-          (click)="viewSelected.emit(option.id)"><dp-icon [name]="option.id === 'history' ? 'activity' : option.id" /> {{ option.label }}</button>
+          (click)="viewSelected.emit(option.id)"><dp-icon [name]="option.id" /> {{ option.label }}</button>
       }
     }
   `,
@@ -30,6 +30,19 @@ export class StoryViewSwitcher {
   readonly view = input.required<StoryDisplayMode>();
   readonly viewSelected = output<StoryDisplayMode>();
 }
+
+@Component({
+  selector: 'button[dpReopenLastStory]',
+  imports: [Icon],
+  host: {
+    type: 'button',
+    class: 'icon-button',
+    'aria-label': 'Reopen last story',
+    title: 'Reopen the last story you viewed',
+  },
+  template: '<dp-icon name="activity" />',
+})
+export class ReopenLastStoryButton {}
 
 @Component({
   selector: 'label[dpStorySearch]',
