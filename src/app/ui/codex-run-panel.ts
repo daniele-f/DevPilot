@@ -15,11 +15,13 @@ import { CardImageUploads } from '../core/card-image-uploads';
 import { ImageDrafts } from '../core/image-drafts';
 import { CodexMessageField } from './codex-message-field';
 import { storyRunStage, type StoryWorkStage } from './story-workspace';
+import { StoryDisclosure } from './story-disclosure';
+import { SwitchControl } from './switch-control';
 import type { Note } from '../core/models';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, DatePipe, NgTemplateOutlet, NoteContent, CodexMessageField],
+  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, DatePipe, NgTemplateOutlet, NoteContent, CodexMessageField, StoryDisclosure, SwitchControl],
   template: `
     @if (client && !useWorkspace()) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -44,7 +46,7 @@ import type { Note } from '../core/models';
         <ng-container [ngTemplateOutlet]="statusBlock" />
         @switch (stage) {
           @case ('brainstorm') {
-            <div class="codex-stage-grid">
+            <div class="codex-stage-grid codex-stage-grid-conversation">
               <section class="codex-stage-section" aria-label="Conversation">
                 <ng-container [ngTemplateOutlet]="conversationBlock" />
                 @if (loaded() && !thread() && !run()?.brainstorm_thread_id) {
@@ -66,7 +68,7 @@ import type { Note } from '../core/models';
                   <ng-container [ngTemplateOutlet]="stopAction" />
                 }
                 @if (threads().length > 1 || (!thread() && threads().length)) {
-                  <details class="codex-stage-section">
+                  <details class="codex-stage-section" dpStoryDisclosure="past-discussions">
                     <summary>Past discussions</summary>
                     @for (discussion of threads(); track discussion.id) {
                       <button type="button" class="text-button" (click)="openThread(discussion.id, true)"
@@ -80,7 +82,7 @@ import type { Note } from '../core/models';
             </div>
           }
           @case ('build') {
-            <div class="codex-stage-grid">
+            <div class="codex-stage-grid codex-stage-grid-conversation">
               <div class="codex-stage-stack">
                 @if (liveStage() === 'build') {
                   <ng-container [ngTemplateOutlet]="attentionBlock" />
@@ -93,28 +95,35 @@ import type { Note } from '../core/models';
                     <ng-container [ngTemplateOutlet]="stageComposer" [ngTemplateOutletContext]="{mode: 'implementation'}" />
                   </section>
                 }
-              </div>
-              <section class="codex-stage-section">
-                <h3>Progress</h3>
-                @if (liveStage() === 'build' && !showFollowup() && (run()?.status === 'interrupted' || run()?.status === 'review') && !run()?.brainstorm_finished && run()?.summary) {
-                  <dp-note-content [body]="run()!.summary" />
-                } @else if (progressNotes().length) {
-                  @for (note of progressNotes(); track note.id) {
-                    <article class="codex-stage-progress">
-                      <time class="muted" [attr.datetime]="note.created_at">{{note.created_at | date:timestampFormats(note.created_at).dateTime}}</time>
-                      <dp-note-content [body]="note.body" />
-                    </article>
+                <section class="codex-stage-section">
+                  <h3>Progress</h3>
+                  @if (liveStage() === 'build' && !showFollowup() && (run()?.status === 'interrupted' || run()?.status === 'review') && !run()?.brainstorm_finished && run()?.summary) {
+                    <dp-note-content [body]="run()!.summary" />
+                  } @else if (progressNotes().length) {
+                    @for (note of progressNotes(); track note.id) {
+                      <article class="codex-stage-progress">
+                        <time class="muted" [attr.datetime]="note.created_at">{{note.created_at | date:timestampFormats(note.created_at).dateTime}}</time>
+                        <dp-note-content [body]="note.body" />
+                      </article>
+                    }
+                  } @else {
+                    <p class="muted">Build updates will appear here.</p>
                   }
-                } @else {
-                  <p class="muted">Build updates will appear here.</p>
-                }
-                @if (run()?.worktree || permissions()) {
-                  <details>
-                    <summary>Run details</summary>
-                    <ng-container [ngTemplateOutlet]="runDetails" [ngTemplateOutletContext]="{showPreview: true}" />
-                  </details>
-                }
-              </section>
+                </section>
+              </div>
+              @if (run()?.worktree || permissions()) {
+                <details class="codex-stage-section" dpStoryDisclosure="run-details">
+                  <summary>Run details</summary>
+                  @if (run()?.worktree; as workspace) {
+                    <dl class="codex-run-details">
+                      <dt>Branch</dt><dd>{{workspace.branch}}</dd>
+                      <dt>Folder</dt><dd>{{workspace.path}}</dd>
+                    </dl>
+                    <ng-container [ngTemplateOutlet]="previewControls" [ngTemplateOutletContext]="{allowStart: !active()}" />
+                  }
+                  <ng-container [ngTemplateOutlet]="permissionsBlock" />
+                </details>
+              }
             </div>
           }
           @case ('review') {
@@ -133,13 +142,13 @@ import type { Note } from '../core/models';
               <div class="codex-stage-stack">
                 @if (run()?.worktree) {
                   <ng-container [ngTemplateOutlet]="worktreeBlock" />
-                } @else if (item().acceptance_criteria?.length || permissions()) {
+                } @else if (item().acceptance_criteria?.length) {
                   <section class="codex-stage-section">
-                    <ng-container [ngTemplateOutlet]="reviewDetails" />
+                    <ng-container [ngTemplateOutlet]="reviewChecklist()" />
                   </section>
                 }
                 @if (item().status === 'testing' && !active()) {
-                  <details class="codex-stage-section">
+                  <details class="codex-stage-section" dpStoryDisclosure="request-changes">
                     <summary>Request changes</summary>
                     <ng-container [ngTemplateOutlet]="stageComposer" [ngTemplateOutletContext]="{mode: 'implementation', feedback: true}" />
                   </details>
@@ -155,27 +164,6 @@ import type { Note } from '../core/models';
       @if (active()) {
         <div><button type="button" class="secondary" (click)="stop()" [disabled]="working()">Stop Codex work</button></div>
       }
-    </ng-template>
-    <ng-template #reviewDetails>
-      <ng-container [ngTemplateOutlet]="reviewChecklist()" />
-      @if (run()?.worktree || permissions()) {
-        <details>
-          <summary>Run details</summary>
-          <ng-container [ngTemplateOutlet]="runDetails" />
-        </details>
-      }
-    </ng-template>
-    <ng-template #runDetails let-showPreview="showPreview">
-      @if (run()?.worktree; as workspace) {
-        <dl class="codex-run-details">
-          <dt>Branch</dt><dd>{{workspace.branch}}</dd>
-          <dt>Folder</dt><dd>{{workspace.path}}</dd>
-        </dl>
-      }
-      @if (showPreview && run()?.worktree) {
-        <ng-container [ngTemplateOutlet]="previewControls" [ngTemplateOutletContext]="{ allowStart: !active() }" />
-      }
-      <ng-container [ngTemplateOutlet]="permissionsBlock" />
     </ng-template>
     <ng-template #previewControls let-allowStart="allowStart">
       @if (item().status !== 'done' && !item().archived_at && (allowStart || previewCanStop())) {
@@ -245,9 +233,9 @@ import type { Note } from '../core/models';
         }
         @if (client?.cardPermissions && permissions()) {
           <div class="tool-permissions">
-            <label><input type="checkbox" [checked]="permissions()?.effective_auto_approve ?? false"
+            <label dpSwitch [checked]="permissions()?.effective_auto_approve ?? false"
               [disabled]="!permissions() || working() || permissions()?.project_auto_approve || !!item().archived_at"
-              (change)="setToolPermissions($event)" aria-describedby="card-tool-permissions-help" /> Auto-approve tool permissions</label>
+              (checkedChange)="setToolPermissions($event)" descriptionId="card-tool-permissions-help">Auto-approve tool permissions</label>
             <p id="card-tool-permissions-help" class="muted">
               @if (permissions()?.project_auto_approve) {
                 Enabled for all cards in this project. To change this card, turn off project auto-approval in
@@ -352,13 +340,13 @@ import type { Note } from '../core/models';
               @if (workspace.status === 'prepared') {
                 <p>Preparation starts this card’s preview automatically. Once it is ready, open it and test this version before approving. Source or target changes require preparation and testing again.</p>
                 @if (workspaceStage()) {
-                  <label class="codex-tested-confirmation"><input type="checkbox" [checked]="testedVersion()" (change)="confirmTestedVersion($event)" /> I tested the prepared version</label>
+                  <label dpSwitch [checked]="testedVersion()" (checkedChange)="confirmTestedVersion($event)">I tested the prepared version</label>
                 }
                 <button type="button" [class.secondary]="!!workspaceStage()" [class.primary]="!workspaceStage()"
                   (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked() || (!!workspaceStage() && !testedVersion())">I tested this version, mark Done</button>
               }
               @if (workspaceStage()) {
-                <details><summary>Testing and merge options</summary>
+                <details dpStoryDisclosure="testing-and-merge-options"><summary>Testing and merge options</summary>
                   @if (workspace.status === 'prepared') {
                     <button type="button" class="secondary" (click)="workspaceAction('prepare')" [disabled]="working() || active() || blocked()">Prepare again</button>
                   }
@@ -367,7 +355,7 @@ import type { Note } from '../core/models';
               }
             }
             @if (workspaceStage() === 'review') {
-              <ng-container [ngTemplateOutlet]="reviewDetails" />
+              <ng-container [ngTemplateOutlet]="reviewChecklist()" />
             }
           </section>
         }
@@ -618,8 +606,8 @@ export class CodexRunPanel implements OnChanges {
   });
   readonly testedVersion = computed(() => !!this.preparedVersion() && this.tested() === this.preparedVersion());
 
-  confirmTestedVersion(event: Event): void {
-    this.tested.set((event.target as HTMLInputElement).checked ? this.preparedVersion() : '');
+  confirmTestedVersion(checked: boolean): void {
+    this.tested.set(checked ? this.preparedVersion() : '');
   }
 
   showBrainstorm(threadId?: string): void {
@@ -836,11 +824,9 @@ export class CodexRunPanel implements OnChanges {
     event.preventDefault();
     this.toolPermissionsSettings.emit();
   }
-  setToolPermissions(event: Event): void {
-    const control = event.target as HTMLInputElement;
-    const enabled = control.checked;
-    control.checked = this.permissions()?.effective_auto_approve ?? false;
-    if (!this.client?.cardPermissions || !this.permissions() || this.permissions()?.project_auto_approve) return;
+  setToolPermissions(enabled: boolean): void {
+    const permissions = this.permissions();
+    if (!this.client?.cardPermissions || !permissions || permissions.project_auto_approve || this.working() || this.item().archived_at) return;
     void this.act(item => this.client!.cardPermissions!(item.id, enabled), permissions => this.permissions.set(permissions));
   }
   async workspaceAction(action: CardWorkspaceAction): Promise<void> {

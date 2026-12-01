@@ -60,7 +60,7 @@ export function storyWorkEntry(item: Item, run: CodexRun | null | undefined, rew
       <div class="story-work-entry" [class.story-work-attention]="work.attention">
         <p>{{work.status}}</p>
         @if (canOpen()) {
-          <button type="button" [class.primary]="!!(work.attention && work.label)"
+          <button type="button" [attr.cdkFocusInitial]="focusOnOpen() ? '' : null" [class.primary]="!!(work.attention && work.label)"
             [class.secondary]="!work.attention || !work.label" (click)="openWorkspace.emit(work.stage)">
             {{work.label || 'Open Codex workspace'}}
           </button>
@@ -77,5 +77,6 @@ export function storyWorkEntry(item: Item, run: CodexRun | null | undefined, rew
 export class StoryWorkEntryCard {
   readonly entry = input.required<StoryWorkEntry>();
   readonly canOpen = input(true);
+  readonly focusOnOpen = input(false);
   readonly openWorkspace = output<StoryWorkStage>();
 }

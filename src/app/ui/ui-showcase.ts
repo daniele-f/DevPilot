@@ -16,7 +16,7 @@ import { CODEX_RUNS, CodexClient } from '../core/codex-runs';
 import { CodexStats } from './codex-stats';
 import { CollapseToggle } from './collapse-toggle';
 import { ConfirmationDialog } from './confirmation-dialog';
-import { ContextStoryModePicker, type ContextStoryMode } from './context-story-mode-picker';
+import { ContextStoryModePicker } from './context-story-mode-picker';
 import { ContextStorySearch } from './context-story-search';
 import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
@@ -86,7 +86,7 @@ export class UiShowcase {
   readonly sampleSwitchChecked = signal(true);
   readonly confirmationOpen = signal(false);
   protected readonly showLoaderPath = signal(false);
-  readonly contextStoryMode = signal<ContextStoryMode | null>(null);
+  readonly contextStorySearchOpen = signal(false);
   readonly sampleSidebarCollapsed = signal(false);
   readonly view = signal<StoryDisplayMode>('board');
   readonly sampleHistoryGraph = viewChild(GitGraph);

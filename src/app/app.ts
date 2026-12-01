@@ -154,7 +154,7 @@ export class App {
   private readonly browserNotifications = inject(BrowserNotifications);
   private readonly itemPanel = viewChild<ItemPanel>('itemPanel');
   readonly previewChecklistSidePanelOpen = computed(() =>
-    this.activityOpen() || (!!this.panel() && !this.itemPanel()?.fullscreen()));
+    this.activityOpen() || (!!this.panel() && !this.itemPanel()?.workspaceView()));
   private readonly settingsPage = viewChild<SettingsPage>('settingsPage');
   readonly codexRuns = signal<CodexOverview[]>([]);
   readonly codexSyncError = signal('');
@@ -979,14 +979,6 @@ export class App {
     this.itemPanel()?.requestReferenceNavigation(() => void this.navigateReference(previous.item, previous),
       'Discard your unsaved changes and return to the previous story?');
   }
-  referenceFullscreenChanged(fullscreen: boolean): void {
-    this.referenceHistory.update(history => history.map((visit, index) => ({
-      ...visit, position: { ...visit.position, fullscreen, stacked: fullscreen && index > 0 },
-    })));
-    const position = this.itemPanel()?.visitPosition() ?? this.referencePosition();
-    if (position) this.referencePosition.set({ ...position, fullscreen, stacked: fullscreen && this.referenceHistory().length > 0 });
-    this.referenceTransition.setFullscreenMode(fullscreen);
-  }
   private clearReferenceNavigation(): void {
     this.referenceNavigationVersion++;
     this.referenceHistory.set([]);
@@ -1026,7 +1018,7 @@ export class App {
     const account = this.accountId();
     const source = this.openPanelItem();
     const sourcePanel = this.itemPanel();
-    const sourcePosition = sourcePanel?.visitPosition() ?? { scrollTop: 0, fullscreen: false, follow: null };
+    const sourcePosition = sourcePanel?.visitPosition() ?? { scrollTop: 0, workspaceView: null, follow: null };
     const version = ++this.referenceNavigationVersion;
     const current = () => version === this.referenceNavigationVersion && account === this.accountId();
     this.referenceNavigating.set(true);
@@ -1053,13 +1045,14 @@ export class App {
         else this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const position = previous?.position ?? {
           scrollTop: 0,
-          fullscreen: sourcePosition.fullscreen,
-          stacked: sourcePosition.fullscreen,
-          follow: sourcePosition.follow,
+          workspaceView: 'story',
+          rightAligned: !!source && (!sourcePosition.workspaceView || !!sourcePosition.rightAligned),
+          narrowReference: !!sourcePosition.workspaceView,
+          follow: null,
         };
         this.showReference(item, position, !previous, content);
         return this.referenceRendered(item.id, current);
-      }, { stacked: !previous && sourcePosition.fullscreen });
+      });
     } catch (error) {
       if (!current()) return;
       this.referenceTransition.cancel();
