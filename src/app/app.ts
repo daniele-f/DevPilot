@@ -195,7 +195,7 @@ export class App {
     this.codexRuns.set(runs);
     this.browserNotifications.observe(BrowserNotifications.entries(runs));
   }
-  readonly attentionRequest = signal(0);
+  readonly attentionRequest = signal<{ itemId: string } | null>(null);
   readonly attentionOpening = signal(false);
   readonly codexByItem = computed(() => new Map(this.codexRuns().map(run => [run.item.id, run])));
   codexWorking(id: string): boolean { return ['starting', 'running'].includes(this.codexByItem().get(id)?.status ?? ''); }
@@ -212,7 +212,7 @@ export class App {
       }
       if (this.store.projectId() !== run.item.project_id) await this.selectProject(run.item.project_id);
       if (!this.panel()) this.openItem(this.store.items().find(item => item.id === run.item.id) ?? run.item);
-      this.attentionRequest.update(value => value + 1);
+      this.attentionRequest.set({ itemId: run.item.id });
       this.activityOpen.set(false);
     } finally { this.attentionOpening.set(false); }
   }
@@ -919,7 +919,6 @@ export class App {
         const story = this.store.items().find(candidate => candidate.id === item.id);
         if (!story) break;
         this.openItem(story);
-        this.attentionRequest.update(value => value + 1);
         return;
       }
       if (current()) this.error.set(`Source story #${number} is unavailable or you do not have access to it.`);
@@ -952,6 +951,7 @@ export class App {
     this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.panelLane = this.panelOpener?.closest('.board-column')?.querySelector('.lane-toggle')?.getAttribute('aria-controls') ?? null;
     this.panelError.set("");
+    this.attentionRequest.set(null);
     this.panel.set({ item, status, milestoneId });
     if (item) this.recordStoryOpening(item);
   }

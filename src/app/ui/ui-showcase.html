@@ -253,6 +253,13 @@
     <h2 id="showcase-stories">Story workflow</h2>
     <dl class="examples">
       <div class="example">
+        <dt>Story next action</dt>
+        <dd>Show what needs the viewer’s attention and link to the relevant Codex stage.</dd>
+        @for (entry of sampleWorkEntries; track entry.stage) {
+          <dd class="sample"><dp-story-work-entry [entry]="entry" (openWorkspace)="lastAction.set('Opened ' + $event)" /></dd>
+        }
+      </div>
+      <div class="example">
         <dt>Context stories toggle</dt>
         <dd>Switch between searching for a story and viewing suggested stories. Select Done to close the picker.</dd>
         <dd class="sample">

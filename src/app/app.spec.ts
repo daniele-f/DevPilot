@@ -1354,11 +1354,13 @@ describe("workspace session lifecycle", () => {
     expect(fixture.nativeElement.querySelector(".description-actions")).toBeNull();
     expect(fixture.nativeElement.querySelector(".item-timestamp")).toBeNull();
     expect(fixture.nativeElement.querySelector(".acceptance-section").open).toBe(false);
+    fixture.nativeElement.querySelector("#edit-item-description").click();
+    await fixture.whenStable();
     const description = fixture.nativeElement.querySelector('[name="description"]') as HTMLTextAreaElement;
     description.value = "Unconfirmed description";
     description.dispatchEvent(new Event("input"));
     await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector(".description-actions button").textContent.trim()).toBe("Save");
+    expect(fixture.nativeElement.querySelector(".description-actions button.primary").textContent.trim()).toBe("Save");
     panel.draft.priority = "high";
     await panel.saveFields(["priority"]);
     await fixture.whenStable();
@@ -1413,6 +1415,11 @@ describe("workspace session lifecycle", () => {
     const { fixture, app } = await setup({}, client);
     app.openItem(item);
     await fixture.whenStable();
+    const nextAction = fixture.nativeElement.querySelector('dp-story-work-entry button') as HTMLButtonElement;
+    expect(nextAction.textContent).toContain('Answer Codex');
+    nextAction.click();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.item-sheet-workspace')).not.toBeNull();
     const request = fixture.nativeElement.querySelector('.codex-followup');
     expect(request.textContent).toContain(run.summary);
     const reply = request.querySelector('textarea') as HTMLTextAreaElement;
@@ -1425,6 +1432,10 @@ describe("workspace session lifecycle", () => {
     await fixture.whenStable();
     expect(start).toHaveBeenCalledWith(item.id, 'Approved, use the Brainstorm lane.', undefined, undefined);
     expect(fixture.nativeElement.querySelector('.codex-followup')).toBeNull();
+    fixture.nativeElement.querySelector('.story-workspace-header button').click();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.item-sheet-workspace')).toBeNull();
+    expect(app.panel()?.item?.id).toBe(item.id);
   });
   it("approves a proposal without typing a reply", async () => {
     const run: CodexRun = { id: 'run1', status: 'needs_input', cwd: 'C:/project', thread_id: 'thread1', summary: 'Approve the proposed workflow?', pending: [], attention: { kind: 'proposal', options: [] } };
@@ -1435,6 +1446,8 @@ describe("workspace session lifecycle", () => {
     };
     const { fixture, app } = await setup({}, client);
     app.openItem(item);
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('dp-story-work-entry button').click();
     await fixture.whenStable();
     const button = fixture.nativeElement.querySelector('.codex-approve-proposal') as HTMLButtonElement;
     await vi.waitFor(() => expect(button.disabled).toBe(false));

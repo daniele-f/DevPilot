@@ -32,6 +32,7 @@ import { StoryPriority, StoryTypeLabel } from './story-indicators';
 import { SwitchControl } from './switch-control';
 import { TimelineFilter } from './timeline-filter';
 import { WorkflowSummary } from './workflow-summary';
+import { StoryWorkEntryCard, type StoryWorkEntry } from './story-workspace';
 
 function createDemoTimelinePreferences() {
   const notes = signal(true);
@@ -52,7 +53,7 @@ function createDemoTimelinePreferences() {
     ContextStorySearch, ErrorNotice,
     GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
     ReopenLastStoryButton, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
-    StoryViewSwitcher, SwitchControl, TimelineFilter, WorkflowSummary,
+    StoryViewSwitcher, SwitchControl, TimelineFilter, WorkflowSummary, StoryWorkEntryCard,
   ],
   providers: [
     { provide: TimelinePreferences, useFactory: createDemoTimelinePreferences },
@@ -75,6 +76,11 @@ export class UiShowcase {
   private readonly sectionNav = viewChild.required<ElementRef<HTMLElement>>('sectionNav');
   readonly sectionLinkBase: string;
   readonly lastAction = signal('');
+  readonly sampleWorkEntries: StoryWorkEntry[] = [
+    { stage: 'brainstorm', status: 'Codex has a proposal for you.', label: 'Review proposal', attention: true },
+    { stage: 'build', status: 'Codex is working. Nothing needed from you right now.' },
+    { stage: 'review', status: 'Prepare the changes so you can test them.', label: 'Prepare for testing', attention: true },
+  ];
   readonly sampleTogglePressed = signal(true);
   readonly sampleIconTogglePressed = signal(true);
   readonly sampleSwitchChecked = signal(true);

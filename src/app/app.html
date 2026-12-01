@@ -500,7 +500,7 @@
   (archived)="archiveItem()"
   (deleted)="deleteItem()"
 >
-  <dp-preview-checklist [attr.inert]="activityOpen() ? '' : null" [sidePanelOpen]="!itemPanel.fullscreen()" />
+  <dp-preview-checklist [attr.inert]="activityOpen() ? '' : null" [sidePanelOpen]="!itemPanel.fullscreen() && !itemPanel.workspaceStage()" />
 </dp-item-panel>}
 }
 } @loading (after 100ms) {

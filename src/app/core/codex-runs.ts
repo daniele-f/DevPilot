@@ -40,6 +40,7 @@ export interface BrainstormThread {
   messages?: { sequence: number; author: 'user' | 'codex'; body: string; created_at: string }[];
 }
 export interface CodexRun {
+  mode?: 'brainstorm' | 'implementation' | null;
   worktree?: CardWorktree | null;
   preview?: { status: 'stopped' | 'starting' | 'running' | 'stopping' | 'failed'; url: string; error: string };
   brainstorm_thread_id?: string | null;
