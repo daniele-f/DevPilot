@@ -122,7 +122,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
             </button>
           </header>
           @if (loading()) {
-            <p class="muted" role="status">Loading connections…</p>
+            <p class="muted" role="status">Loading connections<span class="loading-dots" aria-hidden="true">…</span></p>
           }
           @for (connection of connections(); track connection.id) {
             <article class="connection-row">
@@ -156,7 +156,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
                 </button>
             </article>
           }
-          @if (!loading() && connections().length === 0) {
+          @if (!loading() && !error() && connections().length === 0) {
             <p class="muted">No active connections</p>
           }
         </section>
