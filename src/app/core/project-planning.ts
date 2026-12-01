@@ -42,6 +42,9 @@ export interface ReleasePreview {
   ready: boolean;
   problem: string | null;
   notes: string;
+  commit?: string | null;
+  candidate_ref?: string | null;
+  reconciliation_path?: string | null;
   conflict: {
     story_id: string;
     problem: string;
