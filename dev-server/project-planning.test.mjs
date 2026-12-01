@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { git } from './card-worktrees.mjs';
+import { CardWorktrees, git } from './card-worktrees.mjs';
 import { startLocalServer } from './server.mjs';
 
 async function setup(t, persistent = false) {
@@ -44,6 +44,28 @@ async function setup(t, persistent = false) {
   return { request, projectPath, item, repo, databasePath };
 }
 
+function updateDatabase(path, run) {
+  const db = new DatabaseSync(path);
+  try { return run(db); } finally { db.close(); }
+}
+
+async function managedStory(fixture, title, status = 'testing') {
+  const { item, repo, databasePath } = fixture;
+  const story = await item(title, status);
+  const tree = new CardWorktrees().create(repo, story.id, story.project_id);
+  updateDatabase(databasePath, db => db.prepare(`insert into codex_worktrees
+    (item_id,project_id,root,path,branch,target_branch,creation_head) values(?,?,?,?,?,?,?)`)
+    .run(story.id, story.project_id, tree.root, tree.path, tree.branch, tree.target_branch, tree.creation_head));
+  return { story, tree, path: '/items/' + story.id + '/codex' };
+}
+
+async function approve(fixture, path, expected = 200, worktree = null) {
+  worktree ??= (await fixture.request(path + '/prepare', 'POST', {})).worktree;
+  await fixture.request(path + '/merge', 'POST',
+    { approved: true, head: worktree.review_head, base: worktree.review_base }, expected);
+  return worktree;
+}
+
 test('milestone completion preserves rough stories and links preserve story notes', async t => {
   const { request, projectPath, item } = await setup(t);
   const planning = projectPath + '/planning';
@@ -66,7 +88,9 @@ test('publishing requires the current project-wide batch and preserves the relea
   const milestone = await request(planning + '/milestones', 'POST', { name: 'Reviews', goal: 'Save time' });
   const otherMilestone = await request(planning + '/milestones', 'POST', { name: 'Board', goal: 'Reduce reflow' });
   const first = await item('Accepted', 'done', milestone.id);
-  await item('Still working', 'in_progress', milestone.id);
+  const unfinished = await item('Still working', 'in_progress', milestone.id);
+  const projectItems = () => request(projectPath + '/items');
+  assert.equal((await projectItems()).find(story => story.id === first.id).published_with_milestone, false);
   const preview = await request(planning + '/preview', 'POST', {});
   assert.equal(preview.ready, true);
   assert.equal(preview.in_progress, 1);
@@ -84,11 +108,20 @@ test('publishing requires the current project-wide batch and preserves the relea
   assert.equal(git(repo, 'rev-parse', 'HEAD'), changedMain);
   const reviewedMain = await request(planning + '/preview', 'POST', {});
   const release = await request(planning + '/publish', 'POST', { token: reviewedMain.token, notes: 'Shipped' });
+  const published = new Map((await projectItems()).map(story => [story.id, story.published_with_milestone]));
+  assert.equal(published.get(first.id), true);
+  assert.equal(published.get(second.id), false);
+  assert.equal(published.get(third.id), true);
+  assert.equal(published.get(unfinished.id), false);
+  const edited = await request(projectPath + '/items/' + first.id, 'PATCH', { title: 'Edited after publication' });
+  assert.equal(edited.published_with_milestone, true);
   assert.equal(git(repo, 'rev-parse', 'HEAD'), release.commit);
   assert.equal(release.branch, 'main');
   assert.match((await request(planning + '/commits/' + release.id)).summary, new RegExp(release.commit));
   await request(projectPath + '/items/' + first.id, 'PATCH', { title: 'Reopened', status: 'todo', milestone_id: null });
-  await request(projectPath + '/items/' + first.id, 'PATCH', { status: 'done' });
+  const acceptedAgain = await request(projectPath + '/items/' + first.id, 'PATCH', { status: 'done' });
+  assert.equal(acceptedAgain.published_with_milestone, false);
+  assert.equal((await projectItems()).find(story => story.id === first.id).published_with_milestone, false);
   const state = await request(planning);
   assert.equal(state.releases[0].stories[0].title, 'Accepted');
   assert.equal(state.releases[0].stories[0].milestone.name, 'Reviews');
@@ -96,13 +129,13 @@ test('publishing requires the current project-wide batch and preserves the relea
   assert.deepEqual((await request(planning + '/preview', 'POST', {})).stories.map(story => story.id), [first.id]);
 });
 
-async function conflictingBatch(t, includeLaterStory = false) {
+test('parallel reviews become stale and conflicts are resolved before acceptance', async t => {
   const { request, projectPath, item, repo } = await setup(t);
   await writeFile(join(repo, 'shared.txt'), 'same base');
   git(repo, 'add', 'shared.txt');
   git(repo, 'commit', '-m', 'Share file');
   const base = git(repo, 'rev-parse', 'HEAD');
-  const accept = async (title, file = 'shared.txt') => {
+  const prepare = async title => {
     const story = await item(title, 'todo');
     const path = '/items/' + story.id + '/codex';
     const started = await request(path, 'POST', {});
@@ -111,50 +144,72 @@ async function conflictingBatch(t, includeLaterStory = false) {
       assert.ok(i < 99, 'The implementation fixture must finish');
       await new Promise(resolve => setTimeout(resolve, 25));
     }
-    await writeFile(join(started.cwd, file), title);
+    await writeFile(join(started.cwd, 'shared.txt'), title);
     const { worktree } = await request(path + '/prepare', 'POST', {});
-    await request(path + '/merge', 'POST', { approved: true, head: worktree.review_head, base: worktree.review_base });
-    return story;
+    return { story, path, worktree };
   };
-  const first = await accept('First version');
-  const second = await accept('Second version');
-  const later = includeLaterStory ? await accept('Later changes', 'later.txt') : null;
+  const first = await prepare('First version');
+  const second = await prepare('Second version');
   const planning = projectPath + '/planning';
-  const preview = await request(planning + '/preview', 'POST', {});
-  return { request, projectPath, repo, base, first, second, later, planning, preview };
-}
-
-test('a combined Git conflict identifies the affected story and can be retried after fresh acceptance', async t => {
-  const { request, projectPath, repo, base, first, second, planning, preview } = await conflictingBatch(t);
-  assert.equal(preview.ready, false);
-  assert.deepEqual(preview.stories.map(story => story.id), [first.id, second.id]);
-  assert.equal(preview.conflict.story_id, second.id);
-  assert.deepEqual(preview.conflict.files, ['shared.txt']);
-  await request(planning + '/publish', 'POST', { token: preview.token, notes: '' }, 409);
+  const approve = ({ path, worktree }, expected = 200) =>
+    request(path + '/merge', 'POST', { approved: true, head: worktree.review_head, base: worktree.review_base }, expected);
+  await approve(first);
+  const ref = 'refs/heads/devpilot/integration/' + projectPath.split('/').at(-1);
+  assert.equal(git(repo, 'rev-parse', ref), first.worktree.review_head);
+  await approve(second, 409);
   assert.equal(git(repo, 'rev-parse', 'HEAD'), base);
-  assert.deepEqual((await request(planning)).draft.conflict, preview.conflict);
-
-  await request(projectPath + '/items/' + second.id, 'PATCH', { status: 'testing' });
-  const cardPath = '/items/' + second.id + '/codex';
-  const { worktree: conflictStory } = await request(cardPath);
-  assert.throws(() => git(conflictStory.path, 'merge', '--no-edit', preview.conflict.review_ref), /CONFLICT|Git:/);
-  await writeFile(join(conflictStory.path, 'shared.txt'), 'Both accepted changes');
-  git(conflictStory.path, 'add', 'shared.txt');
-  const { worktree } = await request(cardPath + '/prepare', 'POST', {});
-  await request(cardPath + '/merge', 'POST', { approved: true, head: worktree.review_head, base: worktree.review_base });
+  await request(second.path + '/prepare', 'POST', {}, 409);
+  assert.equal(git(second.worktree.path, 'rev-parse', 'MERGE_HEAD'), first.worktree.review_head);
+  await writeFile(join(second.worktree.path, 'shared.txt'), 'Both accepted changes');
+  git(second.worktree.path, 'add', 'shared.txt');
+  const { worktree } = await request(second.path + '/prepare', 'POST', {});
+  assert.equal(worktree.review_base, first.worktree.review_head);
+  await approve({ ...second, worktree });
   const retried = await request(planning + '/preview', 'POST', {});
   assert.equal(retried.ready, true, JSON.stringify(retried));
+  assert.equal(git(repo, 'rev-parse', retried.candidate_ref), retried.commit);
+  assert.equal(git(repo, 'show', retried.commit + ':shared.txt'), 'Both accepted changes');
   const release = await request(planning + '/publish', 'POST', { token: retried.token, notes: 'Both changes' });
+  assert.equal(release.commit, retried.commit);
+  assert.equal(git(repo, 'rev-parse', ref), release.commit);
   assert.equal(git(repo, 'show', 'main:shared.txt'), 'Both accepted changes');
-  assert.deepEqual(release.stories.map(story => story.id), [first.id, second.id]);
+  assert.deepEqual(release.stories.map(story => story.id), [first.story.id, second.story.id]);
 
   const empty = await request(planning + '/preview', 'POST', {});
   await request(planning + '/preview/' + empty.token, 'DELETE');
   assert.equal((await request(planning)).draft, null);
 });
 
+async function conflictingBatch(t) {
+  const fixture = await setup(t, true);
+  const { request, projectPath, repo, databasePath } = fixture;
+  await writeFile(join(repo, 'shared.txt'), 'same base');
+  git(repo, 'add', 'shared.txt');
+  git(repo, 'commit', '-m', 'Share file');
+  const base = git(repo, 'rev-parse', 'main');
+  const legacy = async (title, file = 'shared.txt') => {
+    const { story, tree } = await managedStory(fixture, title, 'done');
+    await writeFile(join(tree.path, file), title);
+    git(tree.path, 'add', file);
+    git(tree.path, 'commit', '-m', title);
+    const head = git(tree.path, 'rev-parse', 'HEAD');
+    updateDatabase(databasePath, db => db.prepare(
+      'update items set accepted_head=?,accepted_base=?,accepted_review_base=?,accepted_root=? where id=?')
+      .run(head, base, base, tree.root, story.id));
+    return story;
+  };
+  const first = await legacy('First version');
+  const second = await legacy('Second version');
+  const later = await legacy('Later changes', 'later.txt');
+  const planning = projectPath + '/planning';
+  const preview = await request(planning + '/preview', 'POST', {});
+  return { request, repo, base, first, second, later, planning, preview };
+}
+
 test('release conflict recovery keeps failed and canceled drafts retryable and publishes only on confirmation', async t => {
-  const { request, repo, base, first, second, later, planning, preview } = await conflictingBatch(t, true);
+  const { request, repo, base, first, second, later, planning, preview } = await conflictingBatch(t);
+  assert.equal(preview.conflict?.story_id, second.id);
+  assert.deepEqual(preview.conflict.files, ['shared.txt']);
   const recovery = planning + '/resolve/' + preview.token;
   const note = body => request('/items/' + second.id + '/notes', 'POST', { body });
   const worktrees = git(repo, 'worktree', 'list', '--porcelain');
@@ -180,10 +235,13 @@ test('release conflict recovery keeps failed and canceled drafts retryable and p
   const resolved = await request(recovery, 'POST');
   assert.equal(resolved.ready, true);
   assert.equal(resolved.conflict, null);
+  assert.equal(git(repo, 'rev-parse', resolved.candidate_ref), resolved.commit);
+  assert.equal(git(repo, 'show', resolved.commit + ':shared.txt'), 'Both accepted changes');
   assert.deepEqual((await request(planning)).draft, resolved);
   assert.equal(git(repo, 'rev-parse', 'main'), base);
   assert.equal(git(repo, 'worktree', 'list', '--porcelain'), worktrees);
   const release = await request(planning + '/publish', 'POST', { token: resolved.token, notes: 'Both changes' });
+  assert.equal(release.commit, resolved.commit);
   assert.deepEqual(release.stories.map(story => story.id), [first.id, second.id, later.id]);
   assert.equal(git(repo, 'show', 'main:shared.txt'), 'Both accepted changes');
   assert.equal(git(repo, 'show', 'main:later.txt'), 'Later changes');
@@ -194,21 +252,55 @@ test('an interrupted publication records the confirmed batch once after main has
   const story = await item('Interrupted release', 'done');
   const planning = projectPath + '/planning';
   const preview = await request(planning + '/preview', 'POST', {});
-  const db = new DatabaseSync(databasePath);
-  try {
-    db.prepare('update release_drafts set confirmed_notes=?,confirmed_at=? where token=?')
-      .run('Confirmed notes', '2026-11-29T21:00:00.000Z', preview.token);
-  } finally { db.close(); }
-  git(repo, 'merge', '--ff-only', 'refs/devpilot/releases/' + preview.token);
+  updateDatabase(databasePath, db => db.exec(`create trigger fail_release before insert on project_releases
+    begin select raise(abort,'interrupted release'); end;`));
+  await request(planning + '/publish', 'POST', { token: preview.token, notes: 'Confirmed notes' }, 500);
+  assert.equal(git(repo, 'rev-parse', 'main'), preview.commit);
+  const confirmedAt = updateDatabase(databasePath, db => {
+    db.exec('drop trigger fail_release');
+    return db.prepare('select confirmed_at from release_drafts where token=?').get(preview.token).confirmed_at;
+  });
+  git(repo, 'commit', '--allow-empty', '-m', 'Main moved after publication');
   const state = await request(planning);
   assert.equal(state.releases.length, 1);
   const [release] = state.releases;
   assert.equal(release.stories[0].id, story.id);
   assert.equal(release.notes, 'Confirmed notes');
-  assert.equal(release.published_at, '2026-11-29T21:00:00.000Z');
+  assert.equal(release.published_at, confirmedAt);
   assert.equal(state.draft, null);
   assert.equal((await request(planning + '/publish', 'POST', { token: preview.token, notes: 'Confirmed notes' })).id, release.id);
   assert.equal((await request(planning)).releases.length, 1);
+});
+
+test('publication can resume after Git updated only the checkout and preserves additional local work', async t => {
+  const fixture = await setup(t, true);
+  const { request, projectPath, repo, databasePath } = fixture;
+  const { tree, path } = await managedStory(fixture, 'Checkout recovery');
+  await writeFile(join(tree.path, 'new.txt'), 'candidate');
+  await approve(fixture, path);
+  const planning = projectPath + '/planning';
+  const base = git(repo, 'rev-parse', 'main');
+  const notes = 'Confirmed before receiver interrupted';
+  const interrupt = candidate => {
+    updateDatabase(databasePath, db => db.prepare('update release_drafts set confirmed_notes=?,confirmed_at=? where token=?')
+      .run(notes, new Date().toISOString(), candidate.token));
+    git(repo, 'read-tree', '-u', '-m', base, candidate.commit);
+    assert.equal(git(repo, 'rev-parse', 'main'), base);
+    assert.match(git(repo, 'status', '--porcelain'), /^A  new\.txt/);
+  };
+  interrupt(await request(planning + '/preview', 'POST', {}));
+  const preview = await request(planning + '/preview', 'POST', {});
+  assert.equal(preview.ready, true, JSON.stringify(preview));
+  assert.equal(git(repo, 'status', '--porcelain'), '');
+  interrupt(preview);
+  await writeFile(join(repo, 'new.txt'), 'local change');
+  await request(planning + '/publish', 'POST', { token: preview.token, notes }, 409);
+  assert.equal(git(repo, 'rev-parse', 'main'), base);
+  assert.equal(git(repo, 'diff', '--name-only'), 'new.txt');
+  await writeFile(join(repo, 'new.txt'), 'candidate');
+  const release = await request(planning + '/publish', 'POST', { token: preview.token, notes });
+  assert.equal(release.commit, preview.commit);
+  assert.equal(git(repo, 'status', '--porcelain'), '');
 });
 
 test('publication updates the linked main checkout while the configured folder stays on its branch', async t => {
@@ -225,4 +317,169 @@ test('publication updates the linked main checkout while the configured folder s
   assert.equal(git(repo, 'rev-parse', 'HEAD'), development);
   assert.equal(git(main, 'rev-parse', 'HEAD'), release.commit);
   assert.equal(git(main, 'status', '--porcelain'), '');
+});
+
+test('a reopened unpublished story blocks release and deletion until its revert is reviewed and published', async t => {
+  const fixture = await setup(t, true);
+  const { request, projectPath, repo } = fixture;
+  const { story, tree, path } = await managedStory(fixture, 'Unpublished work');
+  const planning = projectPath + '/planning', itemPath = projectPath + '/items/' + story.id;
+  await writeFile(join(tree.path, 'feature.txt'), 'unpublished');
+  const first = await approve(fixture, path);
+  const draft = await request(planning + '/preview', 'POST', {});
+  await request(itemPath, 'PATCH', { status: 'testing' });
+  await request('/items/' + story.id + '/archive', 'PATCH', { archived: true });
+  await request('/items/' + story.id, 'DELETE', undefined, 409);
+  await request(planning + '/publish', 'POST', { token: draft.token, notes: '' }, 409);
+  assert.match((await request(planning + '/preview', 'POST', {})).problem, /correction or revert.*Unpublished work/);
+  await request('/items/' + story.id + '/archive', 'PATCH', { archived: false });
+  git(tree.path, 'revert', '--no-edit', first.review_head);
+  const corrected = await approve(fixture, path);
+  const preview = await request(planning + '/preview', 'POST', {});
+  assert.equal(preview.ready, true, JSON.stringify(preview));
+  const release = await request(planning + '/publish', 'POST', { token: preview.token, notes: 'Reviewed revert' });
+  assert.equal(release.stories[0].head, corrected.review_head);
+  assert.equal(git(repo, 'ls-tree', '-r', '--name-only', 'main'), '');
+  const reopened = await request(itemPath, 'PATCH', { status: 'testing' });
+  assert.equal(reopened.accepted_head, corrected.review_head);
+  assert.equal((await request(planning)).releases[0].stories[0].head, corrected.review_head);
+});
+
+test('legacy acceptances migrate through a candidate and their conflict opens in the affected story', async t => {
+  const fixture = await setup(t, true);
+  const { request, projectPath, repo, databasePath } = fixture;
+  await writeFile(join(repo, 'shared.txt'), 'base');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'Base text');
+  const base = git(repo, 'rev-parse', 'main');
+  const legacy = async title => {
+    const managed = await managedStory(fixture, title, 'done');
+    await writeFile(join(managed.tree.path, 'shared.txt'), title);
+    git(managed.tree.path, 'add', '.');
+    git(managed.tree.path, 'commit', '-m', title);
+    const head = git(managed.tree.path, 'rev-parse', 'HEAD');
+    updateDatabase(databasePath, db => db.prepare('update items set accepted_head=?,accepted_base=?,accepted_review_base=?,accepted_root=? where id=?')
+      .run(head, base, base, managed.tree.root, managed.story.id));
+    return { ...managed, head };
+  };
+  const planning = projectPath + '/planning';
+  const first = await legacy('Earlier accepted version');
+  const cleanMigration = await request(planning + '/preview', 'POST', {});
+  assert.equal(cleanMigration.ready, true, JSON.stringify(cleanMigration));
+  assert.equal(git(repo, 'show', cleanMigration.commit + ':shared.txt'), 'Earlier accepted version');
+  assert.equal(git(repo, 'show', 'main:shared.txt'), 'base');
+  const second = await legacy('Conflicting accepted version');
+  await request(planning + '/publish', 'POST', { token: cleanMigration.token, notes: '' }, 409);
+  const conflicted = await request(planning + '/preview', 'POST', {});
+  assert.equal(conflicted.conflict?.story_id, second.story.id, JSON.stringify(conflicted));
+  assert.deepEqual(conflicted.conflict.files, ['shared.txt']);
+  await request(projectPath + '/items/' + second.story.id, 'PATCH', { status: 'testing' });
+  await request(second.path + '/prepare', 'POST', {}, 409);
+  assert.equal(git(second.tree.path, 'rev-parse', 'MERGE_HEAD'), first.head);
+  await writeFile(join(second.tree.path, 'shared.txt'), 'Both legacy versions');
+  git(second.tree.path, 'add', 'shared.txt');
+  await approve(fixture, second.path);
+  assert.equal(git(repo, 'rev-parse', 'main'), base);
+  const preview = await request(planning + '/preview', 'POST', {});
+  assert.equal(preview.ready, true, JSON.stringify(preview));
+  assert.deepEqual(preview.stories.map(story => story.id), [first.story.id, second.story.id]);
+  await request(planning + '/publish', 'POST', { token: preview.token, notes: 'Migrated' });
+  assert.equal(git(repo, 'show', 'main:shared.txt'), 'Both legacy versions');
+});
+
+test('external main conflicts are resolved in a reconciliation worktree and the exact candidate ships', async t => {
+  const fixture = await setup(t, true);
+  const { request, projectPath, repo } = fixture;
+  await writeFile(join(repo, 'version.txt'), '1');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'Version 1');
+  const { tree, path } = await managedStory(fixture, 'Reviewed version');
+  await writeFile(join(tree.path, 'version.txt'), '2');
+  const integrated = await approve(fixture, path);
+  const planning = projectPath + '/planning';
+  const original = await request(planning + '/preview', 'POST', {});
+  await writeFile(join(repo, 'version.txt'), 'main edit');
+  git(repo, 'commit', '-am', 'Direct main edit');
+  const main = git(repo, 'rev-parse', 'main');
+  await request(planning + '/publish', 'POST', { token: original.token, notes: '' }, 409);
+  const conflict = await request(planning + '/preview', 'POST', {});
+  assert.equal(conflict.ready, false);
+  const reconcile = conflict.reconciliation_path;
+  assert.ok(reconcile, JSON.stringify(conflict));
+  assert.equal(git(reconcile, 'rev-parse', 'HEAD'), integrated.review_head);
+  assert.equal(git(reconcile, 'rev-parse', 'MERGE_HEAD'), main);
+  await writeFile(join(reconcile, 'version.txt'), '3');
+  git(reconcile, 'add', '.');
+  git(reconcile, 'commit', '-m', 'Reconcile release version');
+  const candidate = await request(planning + '/preview', 'POST', {});
+  assert.equal(candidate.ready, true, JSON.stringify(candidate));
+  assert.equal(git(repo, 'show', candidate.commit + ':version.txt'), '3');
+  await writeFile(join(repo, 'version.txt'), 'local work');
+  await request(planning + '/publish', 'POST', { token: candidate.token, notes: '' }, 409);
+  assert.equal(git(repo, 'rev-parse', 'main'), main);
+  git(repo, 'restore', 'version.txt');
+  const published = await request(planning + '/publish', 'POST', { token: candidate.token, notes: '' });
+  assert.equal(published.commit, candidate.commit);
+  assert.equal(git(repo, 'show', 'main:version.txt'), '3');
+});
+
+test('interrupted acceptance records the already-integrated review on retry', async t => {
+  const fixture = await setup(t, true);
+  const { request, repo, databasePath, projectPath } = fixture;
+  const { path, story, tree } = await managedStory(fixture, 'Interrupted review');
+  await writeFile(join(tree.path, 'review.txt'), 'reviewed');
+  const { worktree } = await request(path + '/prepare', 'POST', {});
+  updateDatabase(databasePath, db => db.exec(`create trigger fail_acceptance before update of accepted_head on items
+    when new.accepted_head is not null begin select raise(abort,'interrupted acceptance'); end;`));
+  await approve(fixture, path, 500, worktree);
+  assert.equal(git(repo, 'rev-parse', 'refs/heads/devpilot/integration/' + story.project_id), worktree.review_head);
+  assert.notEqual(git(repo, 'rev-parse', 'main'), worktree.review_head);
+  updateDatabase(databasePath, db => db.exec('drop trigger fail_acceptance'));
+  await approve(fixture, path, 200, worktree);
+  const draft = await request(projectPath + '/planning/preview', 'POST', {});
+  assert.deepEqual(draft.stories.map(story => story.head), [worktree.review_head]);
+});
+
+test('forks follow their accepted destination and project forks wait for inherited source edits', async t => {
+  const fixture = await setup(t, true);
+  const { request, projectPath, repo, item } = fixture;
+  const source = await managedStory(fixture, 'Source');
+  const fork = async title => {
+    const story = await request('/items/' + source.story.id + '/fork', 'POST', { title });
+    const path = '/items/' + story.id + '/codex';
+    const { worktree } = await request(path);
+    return { story, path, worktree };
+  };
+  await writeFile(join(source.tree.path, 'source.txt'), 'source');
+  git(source.tree.path, 'add', '.');
+  git(source.tree.path, 'commit', '-m', 'Source work');
+  const child = await fork('Source-targeted fork');
+  await request(child.path + '/destination', 'POST', { destination: 'source' });
+  await writeFile(join(child.worktree.path, 'fork.txt'), 'fork');
+  await approve(fixture, child.path);
+  const planning = projectPath + '/planning';
+  const documentation = await item('Documentation', 'done');
+  const preview = await request(planning + '/preview', 'POST', {});
+  assert.deepEqual(preview.stories.map(story => story.id), [documentation.id]);
+
+  const projectFork = await fork('Project-targeted fork');
+  await request(projectFork.path + '/prepare', 'POST', {}, 409);
+  await approve(fixture, source.path);
+  await request(planning + '/publish', 'POST', { token: preview.token, notes: '' }, 409);
+  await approve(fixture, projectFork.path);
+
+  await writeFile(join(source.tree.path, 'local.txt'), 'unaccepted inherited edits');
+  const snapshot = await fork('Fork with dirty source edits');
+  const blocked = await request(snapshot.path + '/prepare', 'POST', {}, 409);
+  assert.match(JSON.stringify(blocked), /inherited source edits/);
+  const refreshed = await request(planning + '/preview', 'POST', {});
+  assert.deepEqual(new Set(refreshed.stories.map(story => story.id)), new Set([
+    documentation.id, source.story.id, child.story.id, projectFork.story.id,
+  ]));
+  const release = await request(planning + '/publish', 'POST', { token: refreshed.token, notes: '' });
+  assert.equal(git(repo, 'show', release.commit + ':fork.txt'), 'fork');
+  assert.equal(git(repo, 'ls-tree', '--name-only', 'main', 'local.txt'), '');
+  await request(projectPath + '/items/' + source.story.id, 'PATCH', { status: 'testing' });
+  await approve(fixture, source.path);
+  await approve(fixture, snapshot.path);
 });

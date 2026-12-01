@@ -5,7 +5,7 @@
   </div>
 }
 @if (loading()) {
-  <p class="muted" role="status">Loading project planning…</p>
+  <p class="muted" role="status">Loading project planning<span class="loading-dots" aria-hidden="true">…</span></p>
 } @else if (view() === 'milestones') {
   @if (milestone(); as current) {
     <section class="planning-section" aria-labelledby="milestone-heading">
@@ -260,6 +260,9 @@
         <p class="muted">{{ draft.stories.length }} included · {{ draft.in_progress }} in progress</p>
         @if (draft.problem) {
           <dp-error-notice [error]="draft.problem" />
+          @if (draft.reconciliation_path) {
+            <p class="planning-copy">Reconciliation worktree <code>{{ draft.reconciliation_path }}</code></p>
+          }
         } @else if (draft.conflict; as conflict) {
           <div class="planning-group">
             <p role="status">{{ conflict.problem }}</p>
@@ -267,28 +270,32 @@
             @if (reviewedConflict()) {
               @for (file of conflict.files; track file) { <div><code>{{ file }}</code></div> }
               @if (conflict.review_ref) {
-              @if (canPublish()) {
-                <div class="planning-actions">
-                  @if (resolvingConflict()) {
-                    <span role="status">Codex is resolving the release conflict…</span>
-                  }
-                  <button type="button" class="secondary" [disabled]="cancelingRecovery() || (busy() && !resolvingConflict())"
-                    (click)="resolvingConflict() ? cancelRecovery() : resolveConflict()">
-                    {{ resolvingConflict() ? 'Cancel resolution' : 'Resolve with Codex' }}
-                  </button>
-                </div>
-              }
-              <p>To resolve manually, reopen the affected story and merge the prepared changes into its worktree.</p>
-              <p><code>git merge {{ conflict.review_ref }}</code></p>
-              <p>Resolve the conflicts, prepare for testing, and accept the updated story before refreshing the batch.</p>
+                @if (canPublish()) {
+                  <div class="planning-actions">
+                    @if (resolvingConflict()) {
+                      <span role="status">Codex is resolving the release conflict…</span>
+                    }
+                    <button type="button" class="secondary" [disabled]="cancelingRecovery() || (busy() && !resolvingConflict())"
+                      (click)="resolvingConflict() ? cancelRecovery() : resolveConflict()">
+                      {{ resolvingConflict() ? 'Cancel resolution' : 'Resolve with Codex' }}
+                    </button>
+                  </div>
+                }
+                <p>Reopen the affected story and prepare it for testing. Resolve the conflicts in its worktree, then prepare and accept the tested result before refreshing the batch.</p>
               }
               <button type="button" class="text-button" [disabled]="resolvingConflict()" (click)="reviewStory(conflict.story_id)">Open affected story</button>
             }
           </div>
         } @else if (draft.ready) {
-          <p role="status">Combined merge check passed.</p>
+          @if (draft.commit) {
+            <p role="status" class="planning-copy">Release candidate <code>{{ draft.commit }}</code></p>
+            <p>Run this from the project’s Git folder to test the candidate before publishing.</p>
+            <p class="planning-copy"><code>git worktree add --detach ../devpilot-release-{{ draft.token }} {{ draft.commit }}</code></p>
+          } @else {
+            <p role="status">Refresh the batch to prepare a testable release candidate.</p>
+          }
         } @else if (draft.stories.length) {
-          <p role="status">The combined merge check is waiting for the stories below.</p>
+          <p role="status">Release preparation is waiting for the stories below.</p>
         } @else {
           <p role="status">There are no Done stories awaiting release.</p>
         }
@@ -304,12 +311,12 @@
         <label class="release-notes">Release notes<textarea name="releaseNotes" rows="5" maxlength="20000"
           [(ngModel)]="notes" [disabled]="busy()"></textarea></label>
       } @else if (busy()) {
-        <p role="status">Checking the release batch…</p>
+        <p role="status">Checking the release batch<span class="loading-dots" aria-hidden="true">…</span></p>
       }
       <footer [dpConfirmationOptions]="true">
         <button type="button" class="secondary" [disabled]="busy()" (click)="cancelPreview()">Cancel</button>
         <button type="button" class="secondary" [disabled]="busy()" (click)="prepare(true)">Refresh batch</button>
-        <button type="button" class="primary" [disabled]="busy() || !preview()?.ready || !!previewProblem()" (click)="publish()">
+        <button type="button" class="primary" [disabled]="busy() || !preview()?.ready || !preview()?.commit" (click)="publish()">
           @if (preview(); as draft) {
             Publish {{ draft.stories.length }} {{ draft.stories.length === 1 ? 'story' : 'stories' }} to {{ draft.branch }}
           } @else { Publish to main }
