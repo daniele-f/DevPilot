@@ -109,7 +109,7 @@ import { CodexWorkspacePicker } from './codex-workspace-picker';
             @if (item().forked_from_number && item().status !== 'done') {
               <fieldset [disabled]="working() || active()">
                 <legend>Merge destination</legend>
-                <label><input type="radio" name="fork-destination" value="project" [checked]="!workspace.target_item_id" (change)="selectDestination('project', $event)" /> Project branch: {{workspace.project_target_branch}}</label>
+                <label><input type="radio" name="fork-destination" value="project" [checked]="!workspace.target_item_id" (change)="selectDestination('project', $event)" /> Project integration</label>
                 <label><input type="radio" name="fork-destination" value="source" [checked]="!!workspace.target_item_id" [disabled]="!item().forked_from_id" (change)="selectDestination('source', $event)" /> Original story #{{item().forked_from_number}}</label>
                 <p class="muted">Changing the destination requires preparing and testing again.</p>
               </fieldset>
