@@ -132,14 +132,22 @@ import type { Note } from '../core/models';
               <ng-container [ngTemplateOutlet]="rewriteBlock" />
             }
             <div class="codex-stage-grid">
-              <section class="codex-stage-section">
-                <h3>What changed and how to test</h3>
-                @if (reviewHandoff(); as handoff) {
-                  <dp-note-content [body]="handoff" />
-                } @else {
-                  <p class="muted">The review handoff will appear here when changes are ready.</p>
+              <div class="codex-stage-stack">
+                <section class="codex-stage-section">
+                  <h3>What changed and how to test</h3>
+                  @if (reviewHandoff(); as handoff) {
+                    <dp-note-content [body]="handoff" />
+                  } @else {
+                    <p class="muted">The review handoff will appear here when changes are ready.</p>
+                  }
+                </section>
+                @if (item().status === 'testing' && !active()) {
+                  <section class="codex-stage-section">
+                    <h3>Request changes</h3>
+                    <ng-container [ngTemplateOutlet]="stageComposer" [ngTemplateOutletContext]="{mode: 'implementation', feedback: true}" />
+                  </section>
                 }
-              </section>
+              </div>
               <div class="codex-stage-stack">
                 @if (run()?.worktree) {
                   <ng-container [ngTemplateOutlet]="worktreeBlock" />
@@ -147,12 +155,6 @@ import type { Note } from '../core/models';
                   <section class="codex-stage-section">
                     <ng-container [ngTemplateOutlet]="reviewChecklist()" />
                   </section>
-                }
-                @if (item().status === 'testing' && !active()) {
-                  <details class="codex-stage-section" dpStoryDisclosure="request-changes">
-                    <summary>Request changes</summary>
-                    <ng-container [ngTemplateOutlet]="stageComposer" [ngTemplateOutletContext]="{mode: 'implementation', feedback: true}" />
-                  </details>
                 }
               </div>
             </div>
@@ -269,8 +271,10 @@ import type { Note } from '../core/models';
           <p class="codex-current-activity">
             @if (run()?.status === 'starting') {
               Connecting Codex to this story<span class="loading-dots" aria-hidden="true">…</span>
+            } @else if (run()?.status === 'running') {
+              Codex is working on this story<span class="loading-dots" aria-hidden="true">…</span>@if (!useWorkspace()) {&ngsp;Follow its progress in the notes above.}
             } @else {
-              <dp-card-text [compact]="true" [text]="activityLabel()" />
+              <dp-card-text [compact]="true" [text]="waitingLabel()" />
             }
           </p>
         }
@@ -705,12 +709,8 @@ export class CodexRunPanel implements OnChanges {
     : this.run()?.attention?.answer_type === 'yes_no' ? 'Choose Yes or No, or write your own answer'
     : this.run()?.attention?.answer_type === 'multiple_choice' ? 'Write your answer or choose a suggestion' : 'Write your answer');
   readonly executing = computed(() => ['starting', 'running'].includes(this.run()?.status ?? ''));
-  readonly activityLabel = computed(() => {
-    const run = this.run();
-    if (run?.status === 'waiting') return run.pending.some(request => request.kind === 'approval')
-      ? 'Codex is waiting for your approval below.' : 'Codex is waiting for your reply below.';
-    return this.useWorkspace() ? 'Codex is working on this story.' : 'Codex is working on this story. Follow its progress in the notes above.';
-  });
+  readonly waitingLabel = computed(() => this.run()?.pending.some(request => request.kind === 'approval')
+    ? 'Codex is waiting for your approval below.' : 'Codex is waiting for your reply below.');
   readonly statusLabel = computed(() => {
     const run = this.run();
     if (run && !run.id) return 'Not started';

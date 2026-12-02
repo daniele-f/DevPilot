@@ -112,10 +112,14 @@ export function visibleItems(
   query: string,
 ): Item[] {
   const term = query.trim().toLowerCase();
+  // The ID button copies "#number - title". The title may have changed since then.
+  const referencedNumber = /^#(\d+)(?:$|\s+-\s+\S)/.exec(term)?.[1];
   return items.filter(
     (i) =>
       Boolean(i.archived_at) === archived &&
       (archived || i.status !== "done" || !(i.published ?? i.published_with_milestone)) &&
-      `${i.card_number ?? ""} ${i.title} ${i.description}`.toLowerCase().includes(term),
+      (referencedNumber
+        ? String(i.card_number) === referencedNumber
+        : `${i.card_number ?? ""} ${i.title} ${i.description}`.toLowerCase().includes(term)),
   ).sort((a, b) => (a.lane_position ?? 0) - (b.lane_position ?? 0));
 }
