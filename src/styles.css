@@ -1633,12 +1633,22 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   .story-notes-disclosure > summary { cursor: pointer; }
   .story-notes-disclosure > summary .muted { margin-inline-start: .4rem; }
   .story-workspace-header, .story-workspace-nav {
+    --workspace-header-gutter: clamp(14px, 4vw, 40px);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 14px;
-    padding: 10px clamp(14px, 4vw, 40px);
+    padding: 10px var(--workspace-header-gutter);
     border-bottom: 1px solid var(--border);
+  }
+  .story-workspace-header {
+    position: relative;
+    padding-inline-end: calc(var(--workspace-header-gutter) + 46px);
+  }
+  .story-workspace-close {
+    position: absolute;
+    inset-block-start: 10px;
+    inset-inline-end: var(--workspace-header-gutter);
   }
   .story-workspace-header .secondary { display: inline-flex; align-items: center; gap: 6px; }
   .story-workspace-title { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }

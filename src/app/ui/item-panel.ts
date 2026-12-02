@@ -149,7 +149,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           aria-label="Close story"
           [title]="canGoBack() ? 'Return to previous story' : 'Close story'"
           (click)="requestPanelDismiss()"
-          [disabled]="confirmationBusy()"
+          [disabled]="panelDismissBlocked()"
         >
           <dp-icon name="close" />
         </button>
@@ -157,7 +157,9 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
       </header>
       @if (workspaceView() && item(); as current) {
         <header class="story-workspace-header">
-          <button #backToStory type="button" class="secondary" (click)="requestPanelDismiss()"><dp-icon name="arrow-left" /> {{canGoBack() ? 'Back to previous story' : 'Back to story'}}</button>
+          <button #backToStory type="button" class="secondary" [disabled]="panelDismissBlocked()" (click)="requestPanelDismiss()">
+            <dp-icon name="arrow-left" /> {{canGoBack() ? 'Back to previous story' : 'Back to story'}}
+          </button>
           <div class="story-workspace-title card-heading">
             @if (current.card_number; as number) {
               <ng-container [ngTemplateOutlet]="cardNumber" [ngTemplateOutletContext]="{number}" />
@@ -168,6 +170,10 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             }
           </div>
           <dp-preview-badge [labelOnly]="true" />
+          <button type="button" class="icon-button story-workspace-close" aria-label="Close story" title="Close story"
+            [disabled]="panelDismissBlocked()" (click)="requestClose()">
+            <dp-icon name="close" />
+          </button>
           @if (copyError() && workspaceStage()) { <dp-error-notice context="Story action failed." [error]="copyError()" /> }
         </header>
         <nav class="story-workspace-nav" aria-label="Workspace views">
@@ -558,7 +564,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             }
             @if (canGoBack()) {
               <button type="button" class="icon-button card-reference-back" aria-label="Back to previous story"
-                title="Back to previous story" [disabled]="confirmationBusy()" (click)="backRequested.emit()">
+                title="Back to previous story" [disabled]="panelDismissBlocked()" (click)="requestPanelDismiss()">
                 <dp-icon name="arrow-left" />
               </button>
             }
@@ -685,6 +691,9 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'delete' | 'tool-permissions' | 'reference'; note?: Element | null } | null>(null);
   confirmationBusy(): boolean {
     return this.navigationBusy() || this.busy() || this.saving() || this.noteBusy() || !!this.codexPanel()?.working();
+  }
+  panelDismissBlocked(): boolean {
+    return !!this.confirmation() || this.missingTitle() || this.confirmationBusy();
   }
   cancelConfirmation(target: HTMLElement | null): void {
     this.referenceNavigation = undefined;
@@ -1729,11 +1738,12 @@ export class ItemPanel implements OnInit, OnChanges {
         return;
       }
     }
+    if (this.panelDismissBlocked()) return;
     if (this.canGoBack()) this.backRequested.emit();
     else this.requestClose();
   }
   requestReferenceNavigation(navigate: () => void, message = 'Discard your unsaved changes and open the referenced story?'): void {
-    if (this.confirmation() || this.confirmationBusy()) return;
+    if (this.panelDismissBlocked()) return;
     if (this.hasUnsavedChanges()) {
       this.referenceNavigation = navigate;
       this.confirmation.set({ message, action: 'reference' });
@@ -1742,7 +1752,7 @@ export class ItemPanel implements OnInit, OnChanges {
     navigate();
   }
   requestPanelDismiss(): void {
-    if (this.confirmation() || this.confirmationBusy()) return;
+    if (this.panelDismissBlocked()) return;
     if (this.canGoBack()) this.backRequested.emit();
     else if (this.workspaceView()) this.returnToStory();
     else this.requestClose();
@@ -1754,8 +1764,7 @@ export class ItemPanel implements OnInit, OnChanges {
       || this.fieldImagesPending();
   }
   requestClose(action: 'close' | 'tool-permissions' = 'close'): void {
-    if (this.confirmation()) return;
-    if (this.busy() || this.saving() || this.noteBusy() || this.codexPanel()?.working()) return;
+    if (this.panelDismissBlocked()) return;
     if (this.hasUnsavedChanges()) {
       this.confirmation.set({ message: 'Discard your unsaved changes?', action });
       return;
