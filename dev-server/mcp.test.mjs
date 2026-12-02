@@ -178,6 +178,9 @@ test("real MCP client discovers scoped tools, persists edits, denies cross-proje
     assert.equal((await result(client, "get_project")).id, project.id);
     const item = await result(client, "create_item", { title: "New idea" });
     assert.equal(item.status, "ideas");
+    assert.equal(item.priority, "low");
+    const explicitPriority = await result(client, "create_item", { title: "High priority", priority: "high" });
+    assert.equal(explicitPriority.priority, "high");
     const edited = await result(client, "update_item", {
       id: item.id,
       title: "Ready to build",

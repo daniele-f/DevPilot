@@ -29,10 +29,11 @@ const project = (
 ).rows[0];
 const item = (
   await db.query(
-    "insert into public.items(project_id,title) values ($1,'First idea') returning id",
+    "insert into public.items(project_id,title) values ($1,'First idea') returning id,priority",
     [project.id],
   )
 ).rows[0];
+assert.equal(item.priority, "low");
 const firstNumber = (await db.query("select card_number from public.items where id=$1", [item.id])).rows[0].card_number;
 await db.exec('begin');
 await db.query("update public.items set status='brainstorm' where id=$1", [item.id]);
@@ -72,8 +73,9 @@ await assert.rejects(db.query("insert into public.item_activity(item_id,actor,ki
 await assert.rejects(db.query("update public.item_activity set actor='codex' where item_id=$1", [item.id]));
 assert.equal((await db.query("delete from public.item_activity where item_id=$1 returning id", [item.id])).rows.length, 0, 'Regular activity cannot be deleted');
 assert.match(String(firstNumber), /^\d{8}$/);
-const numberedCard = (await db.query("insert into public.items(project_id,title) values ($1,'Next number') returning id,card_number", [project.id])).rows[0];
+const numberedCard = (await db.query("insert into public.items(project_id,title,priority) values ($1,'Next number','high') returning id,card_number,priority", [project.id])).rows[0];
 assert.equal(numberedCard.card_number, firstNumber + 1);
+assert.equal(numberedCard.priority, "high");
 await assert.rejects(db.query("update public.items set card_number=20000000 where id=$1", [item.id]));
 await assert.rejects(db.query("insert into public.items(project_id,title,card_number) values ($1,'Manual number',20000000)", [project.id]));
 assert.equal((await db.query("delete from public.items where id=$1 returning id", [numberedCard.id])).rows.length, 0, 'Active stories cannot be permanently deleted');
