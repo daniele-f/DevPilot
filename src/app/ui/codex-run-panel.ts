@@ -132,14 +132,22 @@ import type { Note } from '../core/models';
               <ng-container [ngTemplateOutlet]="rewriteBlock" />
             }
             <div class="codex-stage-grid">
-              <section class="codex-stage-section">
-                <h3>What changed and how to test</h3>
-                @if (reviewHandoff(); as handoff) {
-                  <dp-note-content [body]="handoff" />
-                } @else {
-                  <p class="muted">The review handoff will appear here when changes are ready.</p>
+              <div class="codex-stage-stack">
+                <section class="codex-stage-section">
+                  <h3>What changed and how to test</h3>
+                  @if (reviewHandoff(); as handoff) {
+                    <dp-note-content [body]="handoff" />
+                  } @else {
+                    <p class="muted">The review handoff will appear here when changes are ready.</p>
+                  }
+                </section>
+                @if (item().status === 'testing' && !active()) {
+                  <section class="codex-stage-section">
+                    <h3>Request changes</h3>
+                    <ng-container [ngTemplateOutlet]="stageComposer" [ngTemplateOutletContext]="{mode: 'implementation', feedback: true}" />
+                  </section>
                 }
-              </section>
+              </div>
               <div class="codex-stage-stack">
                 @if (run()?.worktree) {
                   <ng-container [ngTemplateOutlet]="worktreeBlock" />
@@ -147,12 +155,6 @@ import type { Note } from '../core/models';
                   <section class="codex-stage-section">
                     <ng-container [ngTemplateOutlet]="reviewChecklist()" />
                   </section>
-                }
-                @if (item().status === 'testing' && !active()) {
-                  <details class="codex-stage-section" dpStoryDisclosure="request-changes">
-                    <summary>Request changes</summary>
-                    <ng-container [ngTemplateOutlet]="stageComposer" [ngTemplateOutletContext]="{mode: 'implementation', feedback: true}" />
-                  </details>
                 }
               </div>
             </div>
