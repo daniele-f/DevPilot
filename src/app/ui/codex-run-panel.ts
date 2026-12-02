@@ -269,8 +269,10 @@ import type { Note } from '../core/models';
           <p class="codex-current-activity">
             @if (run()?.status === 'starting') {
               Connecting Codex to this story<span class="loading-dots" aria-hidden="true">…</span>
+            } @else if (run()?.status === 'running') {
+              Codex is working on this story<span class="loading-dots" aria-hidden="true">…</span>@if (!useWorkspace()) {&ngsp;Follow its progress in the notes above.}
             } @else {
-              <dp-card-text [compact]="true" [text]="activityLabel()" />
+              <dp-card-text [compact]="true" [text]="waitingLabel()" />
             }
           </p>
         }
@@ -705,12 +707,8 @@ export class CodexRunPanel implements OnChanges {
     : this.run()?.attention?.answer_type === 'yes_no' ? 'Choose Yes or No, or write your own answer'
     : this.run()?.attention?.answer_type === 'multiple_choice' ? 'Write your answer or choose a suggestion' : 'Write your answer');
   readonly executing = computed(() => ['starting', 'running'].includes(this.run()?.status ?? ''));
-  readonly activityLabel = computed(() => {
-    const run = this.run();
-    if (run?.status === 'waiting') return run.pending.some(request => request.kind === 'approval')
-      ? 'Codex is waiting for your approval below.' : 'Codex is waiting for your reply below.';
-    return this.useWorkspace() ? 'Codex is working on this story.' : 'Codex is working on this story. Follow its progress in the notes above.';
-  });
+  readonly waitingLabel = computed(() => this.run()?.pending.some(request => request.kind === 'approval')
+    ? 'Codex is waiting for your approval below.' : 'Codex is waiting for your reply below.');
   readonly statusLabel = computed(() => {
     const run = this.run();
     if (run && !run.id) return 'Not started';
