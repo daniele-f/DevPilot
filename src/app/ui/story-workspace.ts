@@ -10,11 +10,14 @@ export const STORY_WORK_STAGES = [
   { id: 'review', label: 'Review' },
 ] as const;
 
+const STORY_WORK_SHORTCUTS = STORY_WORK_STAGES.filter(stage => stage.id !== 'review');
+
 export interface StoryWorkEntry {
   stage: StoryWorkStage;
   status: string;
   label?: string;
   attention?: boolean;
+  showStageShortcuts?: boolean;
 }
 
 export function storyRunStage(item: Item, run: CodexRun | null | undefined): 'brainstorm' | 'build' {
@@ -50,7 +53,7 @@ export function storyWorkEntry(item: Item, run: CodexRun | null | undefined, rew
     return { stage: 'build', status: 'The brainstorm is finished. Start the build when you’re ready.', label: 'Open Build', attention: item.next_actor === 'user' };
   if (item.next_actor === 'user')
     return { stage, status: item.next_action?.trim() || 'This story is assigned to you.', label: stage === 'brainstorm' ? 'Open Brainstorm' : 'Open Build', attention: true };
-  return { stage, status: 'Nothing needed from you right now.' };
+  return { stage, status: 'Nothing needed from you right now.', showStageShortcuts: item.status === 'ideas' && !run };
 }
 
 @Component({
@@ -59,7 +62,14 @@ export function storyWorkEntry(item: Item, run: CodexRun | null | undefined, rew
     @if (entry(); as work) {
       <div class="story-work-entry" [class.story-work-attention]="work.attention">
         <p>{{work.status}}</p>
-        @if (canOpen()) {
+        @if (canOpen() && work.showStageShortcuts) {
+          <div class="story-work-shortcuts">
+            @for (shortcut of shortcuts; track shortcut.id; let first = $first) {
+              <button type="button" class="secondary" [attr.cdkFocusInitial]="first && focusOnOpen() ? '' : null"
+                (click)="openWorkspace.emit(shortcut.id)">{{shortcut.label}}</button>
+            }
+          </div>
+        } @else if (canOpen()) {
           <button type="button" [attr.cdkFocusInitial]="focusOnOpen() ? '' : null" [class.primary]="!!(work.attention && work.label)"
             [class.secondary]="!work.attention || !work.label" (click)="openWorkspace.emit(work.stage)">
             {{work.label || 'Open Codex workspace'}}
@@ -71,10 +81,12 @@ export function storyWorkEntry(item: Item, run: CodexRun | null | undefined, rew
   styles: `
     .story-work-entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
     .story-work-attention { border-inline-start-color: var(--accent); }
+    .story-work-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; }
     p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   `,
 })
 export class StoryWorkEntryCard {
+  protected readonly shortcuts = STORY_WORK_SHORTCUTS;
   readonly entry = input.required<StoryWorkEntry>();
   readonly canOpen = input(true);
   readonly focusOnOpen = input(false);

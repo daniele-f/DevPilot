@@ -273,7 +273,7 @@
       <div class="example">
         <dt>Story next action</dt>
         <dd>Show what needs the viewer’s attention and link to the relevant Codex stage.</dd>
-        @for (entry of sampleWorkEntries; track entry.stage) {
+        @for (entry of sampleWorkEntries; track entry) {
           <dd class="sample"><dp-story-work-entry [entry]="entry" (openWorkspace)="lastAction.set('Opened ' + $event)" /></dd>
         }
       </div>
