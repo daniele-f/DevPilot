@@ -9,7 +9,7 @@ import { Icon } from './icon';
     '(click)': 'interacted.emit()',
     '(document:click)': 'closeOutside($event)',
     '(keydown.escape)': 'closeOnEscape($event)',
-    '(focusout)': 'closeOnFocusOut($event)',
+    '(keydown.tab)': 'closeAfterTab()',
   },
   template: `
     <button #trigger type="button" class="secondary" (click)="open.set(!open())"
@@ -33,7 +33,11 @@ import { Icon } from './icon';
       border: 1px solid var(--border); border-radius: 10px;
       background: var(--panel); box-shadow: var(--shadow-compact);
     }
-    label { display: flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer; }
+    label {
+      display: flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer;
+      -webkit-user-select: none;
+      user-select: none;
+    }
     input { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--accent); }
   `],
 })
@@ -45,14 +49,17 @@ export class TimelineFilter {
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
 
   closeOutside(event: Event): void {
-    if (!this.host.nativeElement.contains(event.target as Node)) this.open.set(false);
+    if (this.open() && !event.composedPath().includes(this.host.nativeElement)) this.open.set(false);
   }
 
-  closeOnFocusOut(event: FocusEvent): void {
-    // Clicking label text can briefly move focus to the document before the
-    // label's default action focuses and toggles its checkbox. Keep it mounted
-    // for that action; the document click handler handles clicks outside.
-    if (event.relatedTarget && !this.host.nativeElement.contains(event.relatedTarget as Node)) this.open.set(false);
+  closeAfterTab(): void {
+    if (!this.open()) return;
+    const host = this.host.nativeElement;
+    // Let Tab move focus before checking it. Pointer focus changes can happen
+    // before native label activation and must not dismiss the checkbox.
+    setTimeout(() => {
+      if (host.isConnected && !host.contains(host.ownerDocument.activeElement)) this.open.set(false);
+    });
   }
 
   closeOnEscape(event: Event): void {
