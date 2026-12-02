@@ -15,7 +15,9 @@ export class BoardKeyboard {
     const lane = target.closest<HTMLElement>('.board-column');
     const lanes = Array.from(this.root.querySelectorAll<HTMLElement>('.board-column'));
     if (!lane) return;
-    const cards = (column: HTMLElement) => Array.from(column.querySelectorAll<HTMLElement>('.card-open'));
+    const cards = (column: HTMLElement) => Array.from(column.querySelectorAll<HTMLElement>(
+      '.column-items:not([inert]) > .lane-cards:not(.lane-cards-leave) .card-open',
+    ));
     const row = cards(lane).indexOf(target);
     if (target !== this.lastTarget) this.preferredRow = row >= 0 ? row : null;
     let next: HTMLElement | undefined;

@@ -58,12 +58,15 @@ function createDemoTimelinePreferences() {
   providers: [
     { provide: TimelinePreferences, useFactory: createDemoTimelinePreferences },
     { provide: CODEX_RUNS, useFactory: () => {
-      let selected: string | null = null;
+      const selected: Record<'projects' | 'items', string | null> = { projects: 'sample-model', items: null };
       return {
-        models: async () => [{ id: 'sample-model', label: 'Example Codex model' }],
-        modelPreference: async (_scope, _id, model) => {
-          if (model !== undefined) selected = model;
-          return { model: selected };
+        models: async () => [
+          { id: 'sample-model', label: 'Example Codex model' },
+          { id: 'sample-override', label: 'Another Codex model' },
+        ],
+        modelPreference: async (scope, _id, model) => {
+          if (model !== undefined) selected[scope] = model;
+          return { model: selected[scope] };
         },
       } satisfies Pick<CodexClient, 'models' | 'modelPreference'>;
     } },
@@ -93,6 +96,7 @@ export class UiShowcase {
   readonly sampleHistoryQuery = signal('');
   readonly query = signal('');
   readonly laneOpen = signal(true);
+  readonly sampleLaneCount = 128;
   readonly sampleCardNumbers = new Set([42]);
   readonly sampleFilters = signal<GitLogFilters>({});
   readonly sampleChanges = async () => ({ files: [{ status: 'M', path: 'src/app/board.ts' }] });

@@ -614,12 +614,12 @@ describe("collapsible lanes", () => {
     expect(lane.classList.contains('lane-collapsed')).toBe(true);
     expect(lane.querySelector('h2')?.textContent).toContain('Ideas');
     expect(lane.querySelector('.count')?.textContent?.trim()).toBe('1');
-    expect(lane.querySelector('.item-card')).toBeNull();
-    expect(lane.querySelector('.add-column-item')).toBeNull();
+    expect(lane.querySelector('.column-items')?.hasAttribute('inert')).toBe(true);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(toggle.getAttribute('aria-label')).toBe('Expand Ideas lane');
     toggle.click();
     await fixture.whenStable();
+    expect(lane.querySelector('.column-items')?.hasAttribute('inert')).toBe(false);
     expect(lane.querySelector('.item-card')).not.toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });

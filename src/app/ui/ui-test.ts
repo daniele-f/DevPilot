@@ -2,16 +2,24 @@ import { Component, inject, signal } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { IconToggle } from './icon-toggle';
 import { SwitchControl } from './switch-control';
+import { UiTestLaneMotion } from './ui-test-lane-motion';
 
 type ExampleColumn = 'first' | 'second';
 
 @Component({
   selector: 'app-root',
-  imports: [IconToggle, SwitchControl],
+  imports: [IconToggle, SwitchControl, UiTestLaneMotion],
   template: `
     <main>
       <a href="/ui-showcase#showcase-fields">Back to UI Showcase</a>
-      <h1>On/off controls</h1>
+      <h1>UI Test</h1>
+      <nav class="test-links" aria-label="UI Test sections">
+        <a href="#lane-animations">Lane animations</a>
+        <a href="#on-off-controls">On/off controls</a>
+      </nav>
+      <dp-ui-test-lane-motion />
+      <section id="on-off-controls" class="control-comparison" aria-labelledby="on-off-title">
+      <h2 id="on-off-title">On/off controls</h2>
       <p>Change any control to swap the On and Off columns. The examples use demo data.</p>
       <table class="examples" aria-label="On and off control comparison">
         <thead>
@@ -72,11 +80,14 @@ type ExampleColumn = 'first' | 'second';
           }
         </tbody>
       </table>
+      </section>
     </main>
   `,
   styles: [`
     main { width: min(100%, 64rem); margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
     h1 { margin-block: 1.25rem 0.5rem; font-size: clamp(1.75rem, 5vw, 2.75rem); }
+    .test-links { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-block-end: 2rem; }
+    .control-comparison { margin-block-start: 2.5rem; }
     .examples { width: 100%; table-layout: fixed; border-collapse: collapse; margin-block-start: 1.5rem; }
     th, td {
       padding: 0.75rem clamp(0.25rem, 2vw, 1rem);
@@ -120,7 +131,7 @@ export class UiTest {
   protected readonly choices = [{ label: 'On', enabled: true }, { label: 'Off', enabled: false }];
 
   constructor() {
-    inject(Title).setTitle('On/off Controls · DevPilot');
+    inject(Title).setTitle('UI Test · DevPilot');
     inject(Meta).addTag({ name: 'robots', content: 'noindex' });
   }
 
