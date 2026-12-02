@@ -1074,7 +1074,7 @@ export class ItemPanel implements OnInit, OnChanges {
     title: "",
     description: "",
     type: "idea",
-    priority: "medium",
+    priority: "low",
     status: "ideas",
     next_actor: null,
     next_action: "",

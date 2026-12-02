@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod/v4";
-import { fail } from "./workspace.mjs";
+import { DEFAULT_ITEM_PRIORITY, fail } from "./workspace.mjs";
 const status = z.enum(["ideas", "brainstorm", "todo", "in_progress", "testing", "done"]).describe("Ideas, Brainstorm (requirements discussion; user moves to To Do when approved), To Do, In Progress, Ready for Review (testing), Done. Done requires explicit user acceptance.");
 const fields = {
   title: z.string().trim().min(1).max(200),
@@ -130,7 +130,7 @@ export async function handleMcp(
       title: fields.title,
       description: fields.description.default(""),
       type: fields.type.default("idea"),
-      priority: fields.priority.default("medium"),
+      priority: fields.priority.default(DEFAULT_ITEM_PRIORITY),
       status: fields.status.default("ideas"),
       next_actor: fields.next_actor.default(null),
       next_action: fields.next_action.default(""),

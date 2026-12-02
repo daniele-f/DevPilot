@@ -109,7 +109,6 @@ test("SQLite dev API persists projects, items and notes and requires a local ses
     assert.equal(
       (
         await request(`/projects/${project.id}/items/${item.id}`, "PATCH", {
-          ...item,
           title: "Refined idea",
           status: "testing",
         })
@@ -157,6 +156,7 @@ test("SQLite dev API persists projects, items and notes and requires a local ses
     assert.equal((await request("/auth/session")).body.id, "local-dev", "Login survives an API restart");
     const persisted = (await request(`/projects/${project.id}/items`)).body[0];
     assert.equal(persisted.title, "Refined idea");
+    assert.equal(persisted.priority, "medium");
     assert.equal(persisted.status, "testing");
     assert.equal(persisted.next_action, "Test after restart");
     assert.deepEqual(persisted.acceptance_criteria, [{ text: "Persisted across restarts", completed: false }]);
@@ -166,6 +166,14 @@ test("SQLite dev API persists projects, items and notes and requires a local ses
       "Persistent note",
     );
     await request(`/items/${item.id}/archive`, "PATCH", { archived: false });
+    const defaultPriority = await request(`/projects/${project.id}/items`, "POST", {
+      title: "Default priority",
+      description: "",
+      type: "idea",
+      status: "ideas",
+    });
+    assert.equal(defaultPriority.status, 200);
+    assert.equal(defaultPriority.body.priority, "low");
     await request(`/projects/${project.id}`, "PATCH", { name: "Renamed" });
     assert.equal((await request("/projects")).body[0].name, "Renamed");
     await request(`/projects/${project.id}`, "DELETE");
