@@ -5,8 +5,7 @@ import { ImageDraft, ImageDrafts } from '../core/image-drafts';
 import { message } from '../core/store';
 import { NoteAttachments, ImagePreview } from './note-attachments';
 import { RichMarkdownEditor } from './rich-markdown-editor';
-
-const imagePattern = () => /!\[([^\]\r\n]*)\]\((\/api\/note-images\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\s+"[^"\r\n]*")?\)/g;
+import { attachmentImagePattern } from './attachment-markdown';
 
 /** Share attachment controls without changing each field's existing save path. */
 @Component({
@@ -177,7 +176,7 @@ export class CardImageField {
   private persistDraft(body: string, previews: ImagePreview[]): Promise<void> {
     if (!this.repo.uploadCardImages || !this.activeDraftKey || this.suppressDraft) return Promise.resolve();
     const pending = previews.filter(image => !!image.upload.data_base64).map(image => ({ upload: image.upload, size: image.size }));
-    const needsDraft = pending.length > 0 || (body !== this.baseline && (imagePattern().test(body) || imagePattern().test(this.baseline)));
+    const needsDraft = pending.length > 0 || (body !== this.baseline && (attachmentImagePattern().test(body) || attachmentImagePattern().test(this.baseline)));
     this.draftActive.emit(needsDraft);
     if (!needsDraft && !this.hadDraft) return Promise.resolve();
     this.hadDraft = needsDraft;
@@ -210,7 +209,7 @@ export class CardImageField {
     let body = this.body();
     for (const image of this.previews()) {
       if (!image.upload.data_base64 && !retained.has(image.url)) {
-        body = body.replace(imagePattern(), (match, _name: string, path: string) => path === image.url ? '' : match);
+        body = body.replace(attachmentImagePattern(), (match, _name: string, path: string) => path === image.url ? '' : match);
       }
     }
     return body;
@@ -240,7 +239,7 @@ export class CardImageField {
     if (!this.repo.uploadCardImages) return;
     const existing = new Map(this.previews().map(image => [image.url, image]));
     const images: ImagePreview[] = [];
-    for (const match of body.matchAll(imagePattern())) {
+    for (const match of body.matchAll(attachmentImagePattern())) {
       const url = match[2];
       if (images.some(image => image.url === url)) continue;
       images.push({ upload: { name: match[1] || 'Image', mime_type: '', data_base64: '' }, url, size: this.sizes.get(url) ?? existing.get(url)?.size ?? 0 });

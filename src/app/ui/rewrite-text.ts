@@ -1,13 +1,14 @@
 import { A11yModule } from '@angular/cdk/a11y';
 import { CdkConnectedOverlay, ConnectedPosition, Overlay, OverlayModule } from '@angular/cdk/overlay';
 import { DOCUMENT } from '@angular/common';
-import { afterEveryRender, Component, DestroyRef, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { afterEveryRender, Component, computed, DestroyRef, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { CODEX_RUNS } from '../core/codex-runs';
 import { PREVIEW_CONTEXT } from '../core/preview-context';
 import { message } from '../core/store';
 import { Icon } from './icon';
 import { BrandLoadingStatus } from './brand-loading-status';
 import { RewriteHighlight } from './rewrite-highlight';
+import { splitAttachmentMarkdown } from './attachment-markdown';
 
 let nextBubbleId = 0;
 const popupGap = 8;
@@ -45,7 +46,7 @@ function generationId(): string {
         [attr.aria-label]="'Rewrite ' + label() + ' using AI'"
         [title]="unchangedSinceConfirmation() ? 'Edit this text to use AI again.' : 'Rewrite with AI'"
         aria-haspopup="dialog" [attr.aria-expanded]="open()" [attr.aria-controls]="open() ? bubbleId : null"
-        [disabled]="disabled() || working() || !projectId() || !text().trim() || unchangedSinceConfirmation()"
+        [disabled]="disabled() || working() || !projectId() || !rewriteDraft().text.trim() || unchangedSinceConfirmation()"
         (click)="rewrite()"><dp-icon name="sparkles" /></button>
       <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin"
         [cdkConnectedOverlayOpen]="open()" [cdkConnectedOverlayPositions]="positions"
@@ -108,6 +109,8 @@ export class RewriteText {
   readonly field = input.required<'title' | 'description' | 'criterion' | 'note'>();
   readonly label = input.required<string>();
   readonly text = input.required<string>();
+  protected readonly rewriteDraft = computed(() => this.field() === 'title'
+    ? { text: this.text(), images: [] } : splitAttachmentMarkdown(this.text()));
   readonly confirmedText = input<string | null>(null);
   private readonly lastConfirmation = signal<{ text: string; context: string; project: string; field: string } | null>(null);
   readonly disabled = input(false);
@@ -119,7 +122,7 @@ export class RewriteText {
   readonly open = signal(false);
   readonly working = signal(false);
   readonly error = signal('');
-  readonly suggestion = signal<{ text: string; title?: string; original: string; context: string; project: string } | null>(null);
+  readonly suggestion = signal<{ text: string; title?: string; original: string; source: string; replacement: string; context: string; project: string } | null>(null);
   readonly bubbleId = `rewrite-bubble-${++nextBubbleId}`;
   readonly positions = anchoredPositions;
   readonly scrollStrategy = inject(Overlay).scrollStrategies.reposition({ scrollThrottle: 0 });
@@ -160,7 +163,7 @@ export class RewriteText {
   }
   stale(): boolean {
     const preview = this.suggestion();
-    return !!preview && (preview.original !== this.text() || preview.context !== this.context() || preview.project !== this.projectId());
+    return !!preview && (preview.source !== this.text() || preview.context !== this.context() || preview.project !== this.projectId());
   }
   unchangedSinceConfirmation(): boolean {
     const local = this.lastConfirmation();
@@ -175,16 +178,26 @@ export class RewriteText {
     this.panelWheel.emit(event);
   }
   async rewrite(): Promise<void> {
-    if (!this.client?.rewrite || this.disabled() || this.working() || !this.text().trim() || !this.projectId() || this.unchangedSinceConfirmation()) return;
-    const original = this.text(), context = this.context(), project = this.projectId();
+    const { text: original, images } = this.rewriteDraft();
+    if (!this.client?.rewrite || this.disabled() || this.working() || !original.trim() || !this.projectId() || this.unchangedSinceConfirmation()) return;
+    const source = this.text(), field = this.field(), context = this.context(), project = this.projectId();
     const requestId = ++this.requestId;
     this.error.set(''); this.suggestion.set(null); this.open.set(true);
     this.working.set(true);
     const controller = this.controller = new AbortController();
     const generation = this.generation = { project, id: generationId() };
     try {
-      const result = await this.client.rewrite(project, this.field(), original, controller.signal, generation.id, this.generateTitle());
-      if (!this.destroyed && requestId === this.requestId) this.suggestion.set({ text: result.text, title: result.title, original, context, project });
+      const result = await this.client.rewrite(project, field, original, controller.signal, generation.id, this.generateTitle());
+      if (this.destroyed || requestId !== this.requestId) return;
+      const text = field === 'title' ? result.text : splitAttachmentMarkdown(result.text).text;
+      if (!text.trim()) throw new Error('The rewrite did not return any text. Try again.');
+      // Reuse the upload layout and restore the original references, never the model's.
+      const replacement = images.length ? [text.trimEnd(), ...images].join('\n\n') : text;
+      const maxLength = this.host.nativeElement.querySelector('textarea')?.maxLength ?? -1;
+      if (images.length && maxLength >= 0 && replacement.length > maxLength) {
+        throw new Error('The rewritten text and attached images exceed this field’s character limit. Try shortening the text first.');
+      }
+      this.suggestion.set({ text, title: result.title, original, source, replacement, context, project });
     } catch (error) { if (!this.destroyed && requestId === this.requestId) this.error.set(message(error)); }
     finally {
       if (!this.destroyed && requestId === this.requestId) { this.working.set(false); this.controller = null; this.generation = null; }
@@ -220,9 +233,9 @@ export class RewriteText {
   accept(): void {
     const preview = this.suggestion();
     if (!preview || this.disabled() || this.stale() || this.working()) return;
-    this.lastConfirmation.set({ text: preview.text, context: this.context(), project: this.projectId(), field: this.field() });
+    this.lastConfirmation.set({ text: preview.replacement, context: this.context(), project: this.projectId(), field: this.field() });
     this.cancel();
-    this.accepted.emit(preview.text);
+    this.accepted.emit(preview.replacement);
     if (preview.title) this.acceptedTitle.emit(preview.title);
   }
 }
