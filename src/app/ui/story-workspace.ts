@@ -10,8 +10,6 @@ export const STORY_WORK_STAGES = [
   { id: 'review', label: 'Review' },
 ] as const;
 
-const STORY_WORK_SHORTCUTS = STORY_WORK_STAGES.filter(stage => stage.id !== 'review');
-
 export interface StoryWorkEntry {
   stage: StoryWorkStage;
   status: string;
@@ -64,10 +62,10 @@ export function storyWorkEntry(item: Item, run: CodexRun | null | undefined, rew
         <p>{{work.status}}</p>
         @if (canOpen() && work.showStageShortcuts) {
           <div class="story-work-shortcuts">
-            @for (shortcut of shortcuts; track shortcut.id; let first = $first) {
-              <button type="button" class="secondary" [attr.cdkFocusInitial]="first && focusOnOpen() ? '' : null"
-                (click)="openWorkspace.emit(shortcut.id)">{{shortcut.label}}</button>
-            }
+            <button type="button" class="secondary" [attr.cdkFocusInitial]="focusOnOpen() ? '' : null"
+              (click)="openWorkspace.emit('brainstorm')">Brainstorm</button>
+            <button type="button" class="secondary" [disabled]="buildConnecting()"
+              (click)="startBuild.emit()">Start Build</button>
           </div>
         } @else if (canOpen()) {
           <button type="button" [attr.cdkFocusInitial]="focusOnOpen() ? '' : null" [class.primary]="!!(work.attention && work.label)"
@@ -86,9 +84,10 @@ export function storyWorkEntry(item: Item, run: CodexRun | null | undefined, rew
   `,
 })
 export class StoryWorkEntryCard {
-  protected readonly shortcuts = STORY_WORK_SHORTCUTS;
   readonly entry = input.required<StoryWorkEntry>();
   readonly canOpen = input(true);
+  readonly buildConnecting = input(false);
   readonly focusOnOpen = input(false);
   readonly openWorkspace = output<StoryWorkStage>();
+  readonly startBuild = output<void>();
 }
