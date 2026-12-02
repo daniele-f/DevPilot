@@ -800,19 +800,19 @@ export class ItemPanel implements OnInit, OnChanges {
     if (this.draft.description === this.item()?.description || await this.saveFields(['description'])) this.closeDescription();
   }
 
-  cancelDescription(restoreFocus = true): void {
+  cancelDescription(): void {
     const item = this.item();
     if (!item || this.saving()) return;
     this.draft.description = item.description;
     this.confirmedAiDescription.set(null);
     this.clearFieldRetry('description');
     void this.imageDrafts.save(this.imageDrafts.key(item.project_id, item.id, 'description'), undefined).catch(() => {});
-    this.closeDescription(restoreFocus);
+    this.closeDescription();
   }
 
-  private closeDescription(restoreFocus = true): void {
+  private closeDescription(): void {
     this.editingDescription.set(false);
-    if (restoreFocus) afterNextRender(() => document.getElementById('edit-item-description')?.focus(), { injector: this.injector });
+    afterNextRender(() => document.getElementById('edit-item-description')?.focus(), { injector: this.injector });
   }
   private readonly contextStories = viewChild(ContextStories);
   protected initialContextStoriesView?: ContextStoriesView;
@@ -1715,12 +1715,13 @@ export class ItemPanel implements OnInit, OnChanges {
       let editing = true;
       if (item && this.editingTitle() && target.closest('.item-title-row')) {
         if (!this.saving()) this.cancelTitleEditing(item);
-      } else if (this.editingDescription() && target.closest('.description-editor')) {
-        this.cancelDescription(false);
       } else if (this.editingCriteria() && target.closest('.criterion-editor, .acceptance-section .editor-actions')) {
         this.cancelCriteriaEditing();
       } else if (this.editingNote() && target.closest('.note-edit-form')) {
         if (!this.noteBusy() && !this.codexPanel()?.working()) this.cancelNoteEdit();
+      } else if (this.editingDescription() && !this.workspaceStage()) {
+        this.cancelDescription();
+        return;
       } else {
         editing = false;
       }
