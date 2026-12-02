@@ -1410,11 +1410,15 @@ describe("workspace session lifecycle", () => {
     expect(app.store.items()[0].priority).toBe("high");
     expect(addNote).not.toHaveBeenCalled();
   });
-  it.each(['Brainstorm', 'Build'])('opens %s from a new card without starting Codex', async (stage) => {
-    const run: CodexRun = { id: 'run1', status: 'running', cwd: 'C:/project', thread_id: 'thread1', summary: '', pending: [] };
+  it.each([
+    { shortcut: 'Brainstorm', stage: 'Brainstorm', cwd: 'C:/project', starts: false },
+    { shortcut: 'Start Build', stage: 'Build', cwd: 'C:/project', starts: true },
+    { shortcut: 'Start Build', stage: 'Build', cwd: '', starts: false },
+  ])('opens $stage via $shortcut with configured folder "$cwd"', async ({ shortcut, stage, cwd, starts }) => {
+    const run: CodexRun = { id: 'run1', mode: 'implementation', status: 'running', cwd, thread_id: 'thread1', summary: '', pending: [] };
     const start = vi.fn(async () => run);
     const client: CodexClient = {
-      config: async () => ({ cwd: 'C:/project' }), configure: async () => ({ cwd: 'C:/project' }),
+      config: async () => ({ cwd }), configure: async () => ({ cwd }),
       state: async () => null, start, reply: async () => run, stop: async () => run,
     };
     const { fixture, app } = await setup({}, client);
@@ -1422,12 +1426,16 @@ describe("workspace session lifecycle", () => {
     await fixture.whenStable();
 
     const shortcuts = Array.from(fixture.nativeElement.querySelectorAll('dp-story-work-entry button') as NodeListOf<HTMLButtonElement>);
-    expect(shortcuts.map(button => button.textContent?.trim())).toEqual(['Brainstorm', 'Build']);
-    shortcuts.find(button => button.textContent?.trim() === stage)!.click();
+    expect(shortcuts.map(button => button.textContent?.trim())).toEqual(['Brainstorm', 'Start Build']);
+    shortcuts.find(button => button.textContent?.trim() === shortcut)!.click();
     await fixture.whenStable();
 
     expect(fixture.nativeElement.querySelector('.story-workspace-nav [aria-current="page"]')?.textContent.trim()).toBe(stage);
-    expect(start).not.toHaveBeenCalled();
+    if (starts) {
+      expect(start).toHaveBeenCalledExactlyOnceWith(item.id, '', 'implementation', undefined);
+    } else {
+      expect(start).not.toHaveBeenCalled();
+    }
   });
   it("shows a completed clarification and sends approval text from the desktop card", async () => {
     const run: CodexRun = { id: 'run1', status: 'needs_input', cwd: 'C:/project', thread_id: 'thread1', summary: 'Approve moving ideas to Brainstorm?', pending: [] };

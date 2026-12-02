@@ -238,7 +238,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           </div>
           @if (item()) {
             <dp-story-work-entry [entry]="workEntry()!" [canOpen]="!!codexClient && !removed()" [focusOnOpen]="true"
-              (openWorkspace)="openWorkspace($event)" />
+              [buildConnecting]="!codexPanel()?.loaded() && !codexPanel()?.error()"
+              (openWorkspace)="openWorkspace($event)" (startBuild)="startNewBuild()" />
             @if (!editingDescription()) {
               <div class="story-description">
                 @if (draft.description.trim()) { <dp-note-content [body]="draft.description" /> }
@@ -795,6 +796,13 @@ export class ItemPanel implements OnInit, OnChanges {
     }
     this.selectWorkspaceView(stage, threadId);
     if (enteringWorkspace) afterNextRender(() => this.backToStory()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  startNewBuild(): void {
+    const panel = this.codexPanel();
+    if (!panel?.client || this.removed() || !this.workEntry()?.showStageShortcuts) return;
+    this.openWorkspace('build');
+    if (!this.codexBlocked()) void panel.start('', 'implementation');
   }
 
   openRewriteReview(): void {
