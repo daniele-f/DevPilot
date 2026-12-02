@@ -8,7 +8,7 @@ import { message } from '../core/store';
 import { Icon } from './icon';
 import { BrandLoadingStatus } from './brand-loading-status';
 import { RewriteHighlight } from './rewrite-highlight';
-import { splitAttachmentMarkdown } from './attachment-markdown';
+import { appendAttachmentMarkdown, splitAttachmentMarkdown } from './attachment-markdown';
 
 let nextBubbleId = 0;
 const popupGap = 8;
@@ -192,7 +192,7 @@ export class RewriteText {
       const text = field === 'title' ? result.text : splitAttachmentMarkdown(result.text).text;
       if (!text.trim()) throw new Error('The rewrite did not return any text. Try again.');
       // Reuse the upload layout and restore the original references, never the model's.
-      const replacement = images.length ? [text.trimEnd(), ...images].join('\n\n') : text;
+      const replacement = appendAttachmentMarkdown(text, images);
       const maxLength = this.host.nativeElement.querySelector('textarea')?.maxLength ?? -1;
       if (images.length && maxLength >= 0 && replacement.length > maxLength) {
         throw new Error('The rewritten text and attached images exceed this field’s character limit. Try shortening the text first.');

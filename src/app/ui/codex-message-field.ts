@@ -21,6 +21,7 @@ import { CodexModelPicker } from './codex-model-picker';
         [label]="label()" [text]="text()" [disabled]="disabled()" [composer]="chooseModel()" (accepted)="textChange.emit($event)">
         <span class="quick-accept-field">
           <textarea dpRichMarkdown [richMarkdownKey]="context()" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpQuickAccept
+            [richMarkdownSeparateImages]="!!repo.uploadCardImages"
             [richMarkdownForwardEscape]="forwardEscape()"
             (quickAccept)="confirm.emit()" dpTextareaFit [id]="fieldId()" [rows]="rows()" maxlength="10000"
             [ngModel]="text()" (ngModelChange)="textChange.emit($event)" [ngModelOptions]="{standalone: true}"

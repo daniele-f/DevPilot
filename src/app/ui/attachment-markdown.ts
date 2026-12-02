@@ -13,3 +13,7 @@ export function splitAttachmentMarkdown(body: string): { text: string; images: s
     images,
   };
 }
+
+export function appendAttachmentMarkdown(text: string, images: readonly string[]): string {
+  return images.length ? [text.trimEnd(), ...images].filter(Boolean).join('\n\n') : text;
+}
