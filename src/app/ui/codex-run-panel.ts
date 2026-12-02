@@ -1,8 +1,8 @@
 import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
-import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, TemplateRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { CODEX_RUNS, CardRewrite, CardToolPermissions, CardWorkspaceAction, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
+import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, TemplateRef, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
+import { CODEX_RUNS, CardRewrite, CardToolPermissions, CardWorkspaceAction, CardWorktree, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { LocalApiError } from '../core/local';
 import { message } from '../core/store';
@@ -323,9 +323,9 @@ import type { Note } from '../core/models';
             } @else {
               <p>Prepare the result, test it in this card’s preview, then accept the tested version.</p>
               <div class="codex-actions">
-                @if (workspace.status !== 'prepared' || !workspaceStage()) {
+                @if (!workspaceStage() || (workspace.status !== 'prepared' && !needsPreparationAgain())) {
                   <button type="button" [class.primary]="!!workspaceStage() && !workspace.conflicted" [class.secondary]="!workspaceStage() || workspace.conflicted"
-                    (click)="workspaceAction('prepare')" [disabled]="working() || active() || blocked()" title="Unavailable while Codex is working or edits are blocked">Prepare for testing</button>
+                    (click)="workspaceAction('prepare')" [disabled]="!canPrepare()" title="Unavailable while Codex is working or edits are blocked">Prepare for testing</button>
                 }
                 @if (workspace.conflicted) {
                   <button type="button" class="secondary" (click)="start('', 'implementation', 'resolve_conflicts')" [disabled]="!canStart()" title="Configure Codex and finish any blocked edits first">Resolve conflicts with Codex</button>
@@ -338,17 +338,23 @@ import type { Note } from '../core/models';
                 <p>Codex will back up unfinished work, resolve compatible changes and run checks before preparing again. You will need to retest the result.</p>
               }
               @if (workspace.status === 'prepared') {
-                <p>Preparation starts this card’s preview automatically. Once it is ready, open it and test this version before approving. Source or target changes require preparation and testing again.</p>
-                @if (workspaceStage()) {
-                  <label dpSwitch [checked]="testedVersion()" (checkedChange)="confirmTestedVersion($event)">I tested the prepared version</label>
+                @if (needsPreparationAgain()) {
+                  <p>Prepare and test the updated version before marking this story Done.</p>
+                } @else {
+                  <p>Preparation starts this card’s preview automatically. Once it is ready, open it and test this version before approving. Source or target changes require preparation and testing again.</p>
                 }
-                <button type="button" [class.secondary]="!!workspaceStage()" [class.primary]="!workspaceStage()"
-                  (click)="workspaceAction('merge')" [disabled]="working() || active() || blocked() || (!!workspaceStage() && !testedVersion())">I tested this version, mark Done</button>
+                @if (workspaceStage()) {
+                  <label dpSwitch [checked]="testedVersion()" [disabled]="needsPreparationAgain()" (checkedChange)="confirmTestedVersion($event)">I tested the prepared version</label>
+                }
+                <button type="button" [class.primary]="canMarkDone()" [class.secondary]="!canMarkDone()"
+                  (click)="workspaceAction('merge')" [disabled]="!canMarkDone()">I tested this version, mark Done</button>
               }
               @if (workspaceStage()) {
-                <details dpStoryDisclosure="testing-and-merge-options"><summary>Testing and merge options</summary>
-                  @if (workspace.status === 'prepared') {
-                    <button type="button" class="secondary" (click)="workspaceAction('prepare')" [disabled]="working() || active() || blocked()">Prepare again</button>
+                <details dpStoryDisclosure="testing-and-merge-options" [expandForNextAction]="needsPreparationAgain()"><summary>Testing and merge options</summary>
+                  @if (workspace.status === 'prepared' || needsPreparationAgain()) {
+                    @let highlightPreparation = needsPreparationAgain() && canPrepare() && !workspace.conflicted;
+                    <button type="button" [class.primary]="highlightPreparation" [class.secondary]="!highlightPreparation"
+                      (click)="workspaceAction('prepare')" [disabled]="!canPrepare()">Prepare again</button>
                   }
                   <button type="button" class="secondary" (click)="workspaceAction('manual')" [disabled]="working() || active()">Leave branch for manual merge</button>
                 </details>
@@ -600,14 +606,27 @@ export class CodexRunPanel implements OnChanges {
       this.progressNotes().find(note => note.body.startsWith('Ready for your review'))?.body ||
       (this.item().status === 'testing' ? this.item().next_action?.trim() || this.progressNotes()[0]?.body : '') || '';
   });
-  private readonly tested = signal('');
   private readonly preparedVersion = computed(() => {
     const worktree = this.run()?.worktree;
     return worktree?.status === 'prepared' && worktree.review_head && worktree.review_base
       ? JSON.stringify([this.item().id, worktree.review_head, worktree.review_base])
       : '';
   });
+  private readonly tested = linkedSignal<string, string>({ source: this.preparedVersion, computation: () => '' });
   readonly testedVersion = computed(() => !!this.preparedVersion() && this.tested() === this.preparedVersion());
+  protected readonly needsPreparationAgain = linkedSignal<{
+    itemId: string; status: CardWorktree['status'] | undefined; version: string;
+  }, boolean>({
+    source: () => ({ itemId: this.item().id, status: this.run()?.worktree?.status, version: this.preparedVersion() }),
+    computation: (current, previous) => {
+      if (!previous || current.itemId !== previous.source.itemId) return false;
+      if (current.status === 'working') return !!previous.source.version || previous.value;
+      return current.status === 'prepared' && current.version === previous.source.version && previous.value;
+    },
+  });
+  protected readonly canPrepare = computed(() => !this.working() && !this.active() && !this.blocked());
+  protected readonly canMarkDone = computed(() =>
+    this.canPrepare() && !this.needsPreparationAgain() && (!this.workspaceStage() || this.testedVersion()));
 
   confirmTestedVersion(checked: boolean): void {
     this.tested.set(checked ? this.preparedVersion() : '');
@@ -648,6 +667,7 @@ export class CodexRunPanel implements OnChanges {
   private readonly workspaceWait = signal<'prepare' | 'start-preview' | 'merge' | 'resolve_conflicts' | null>(null);
   readonly previewStartPending = signal(false);
   readonly previewStarting = computed(() => this.previewStartPending() || this.run()?.preview?.status === 'starting');
+  readonly testingPreparationPending = computed(() => this.previewStarting() || !!this.run()?.conflict_recovery_pending);
   readonly previewCanStop = computed(() => this.previewStarting() || this.run()?.preview?.status === 'running' || this.run()?.preview?.status === 'stopping');
   readonly workspaceLoadingLabel = computed(() => {
     const wait = this.workspaceWait();
@@ -762,7 +782,7 @@ export class CodexRunPanel implements OnChanges {
       if (generation === this.generation && !this.destroyed) this.timer = setTimeout(() => void this.load(generation), 2000);
     }
   }
-  private async act<T>(action: (item: Item) => Promise<T>, apply: (result: T) => void): Promise<void> {
+  private async act<T>(action: (item: Item) => Promise<T>, apply: (result: T) => void, onError?: (error: unknown) => void): Promise<void> {
     if (!this.client || this.working()) return;
     const generation = this.generation;
     const item = this.item();
@@ -770,7 +790,12 @@ export class CodexRunPanel implements OnChanges {
     this.mutation++;
     this.working.set(true); this.error.set('');
     try { const result = await action(item); if (current()) apply(result); }
-    catch (e) { if (current()) this.error.set(message(e)); }
+    catch (e) {
+      if (current()) {
+        this.error.set(message(e));
+        onError?.(e);
+      }
+    }
     finally { if (current()) this.working.set(false); }
   }
   async start(message?: string | (() => Promise<string>), mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<boolean> {
@@ -844,7 +869,16 @@ export class CodexRunPanel implements OnChanges {
     const approval = action === 'merge' && workspace?.review_head && workspace.review_base
       ? { approved: true, head: workspace.review_head, base: workspace.review_base } : undefined;
     try {
-      await this.act(item => this.client!.workspaceAction!(item.id, action, approval), run => this.run.set(run));
+      await this.act(item => this.client!.workspaceAction!(item.id, action, approval), run => {
+        this.run.set(run);
+        if (action === 'prepare' && run.worktree?.status === 'prepared') this.needsPreparationAgain.set(false);
+      }, error => {
+        if (action === 'merge' && error instanceof LocalApiError && error.status === 409 &&
+          /tested source or target changed|prepared version changed|previously accepted work changed/i.test(error.message)) {
+          this.tested.set('');
+          this.needsPreparationAgain.set(true);
+        }
+      });
     } finally {
       if (generation === this.generation && !this.destroyed) {
         this.workspaceRequestPending.set(false);

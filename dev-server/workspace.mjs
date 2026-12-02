@@ -3,6 +3,8 @@ import { EventEmitter } from "node:events";
 import { prepareNoteImages } from "./note-images.mjs";
 import { formatLegacyCommandNote } from './command-notes.mjs';
 
+export const DEFAULT_ITEM_PRIORITY = "low";
+
 export function fail(status, message) {
   const error = new Error(message);
   error.status = status;
@@ -225,7 +227,7 @@ export class Workspace {
     if (existing && existing.project_id !== projectId)
       fail(404, "Item not found in project.");
     const actor = this.activityTransaction ? this.db.prepare('select actor from activity_context where id=1').get()?.actor : 'user';
-    const fields = existing ? { ...existing, ...value } : value;
+    const fields = { priority: DEFAULT_ITEM_PRIORITY, ...existing, ...value };
     const v = draft(fields);
     // Preserve stored legacy titles verbatim on unrelated edits.
     v.title = existing && (fields.title === existing.title || v.title === existing.title)
