@@ -1,5 +1,5 @@
 import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
-import { PREVIEW_CONTEXT, PREVIEW_STATUS } from '../core/preview-context';
+import { PREVIEW_CONTEXT, PREVIEW_STATUS, previewStoryUrl } from '../core/preview-context';
 import { CodexRun } from '../core/codex-runs';
 import { CodexStatusPill } from './codex-status-pill';
 import { PreviewBadge } from './preview-badge';
@@ -69,13 +69,7 @@ export class PreviewStatus {
   readonly approval = signal(false);
   readonly needsApproval = computed(() => this.status() === 'waiting' && this.approval());
   readonly needsAttention = computed(() => this.status() === 'waiting' || this.status() === 'needs_input');
-  readonly sourceStoryUrl = computed(() => {
-    const preview = this.context();
-    if (!preview) return null;
-    const url = new URL(preview.mainUrl);
-    url.searchParams.set('story', String(preview.cardNumber));
-    return url.href;
-  });
+  readonly sourceStoryUrl = computed(() => previewStoryUrl(this.context()));
   readonly bottom = signal(false);
   readonly blocked = input(false);
   readonly workspace = input<HTMLElement | null>(null);

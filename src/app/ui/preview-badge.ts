@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, ElementRef, HostListener, inject, input, viewChild } from '@angular/core';
-import { PREVIEW_CONTEXT } from '../core/preview-context';
+import { Component, ElementRef, HostListener, computed, inject, input, viewChild } from '@angular/core';
+import { PREVIEW_CONTEXT, previewStoryUrl } from '../core/preview-context';
 import { CardText, MarkdownLabel } from './card-references';
 
 @Component({
@@ -23,7 +23,7 @@ import { CardText, MarkdownLabel } from './card-references';
           </summary>
           <div class="preview-details">
             <p><dp-card-text [text]="preview.cardTitle" /></p>
-            <a [href]="preview.mainUrl">Back to main <span aria-hidden="true">↗</span></a>
+            <a [href]="sourceStoryUrl()">Back to main <span aria-hidden="true">↗</span></a>
           </div>
         </details>
       }
@@ -55,6 +55,7 @@ import { CardText, MarkdownLabel } from './card-references';
 export class PreviewBadge {
   readonly labelOnly = input(false);
   readonly context = inject(PREVIEW_CONTEXT);
+  readonly sourceStoryUrl = computed(() => previewStoryUrl(this.context()));
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly disclosure = viewChild<ElementRef<HTMLDetailsElement>>('disclosure');
 
