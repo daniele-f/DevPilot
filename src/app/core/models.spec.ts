@@ -61,7 +61,7 @@ describe("backlog rules", () => {
     expect(visibleItems(items, false, "EMAIL").map((i) => i.id)).toEqual(["1"]);
     expect(visibleItems(items, true, "").map((i) => i.id)).toEqual(["2"]);
   });
-  it("finds copied story references by exact number, even after a rename", () => {
+  it("finds bare and copied story references by exact number, even after a rename", () => {
     const story: Item = {
       id: "target", card_number: 10000218, title: "Revised title",
       description: "Activity notes", archived_at: null, project_id: "project",
@@ -70,11 +70,15 @@ describe("backlog rules", () => {
     const copied = "#10000218 - Adjust separators in Notes and activity";
     const other = { ...story, id: "other", card_number: 10000219, description: copied };
     const items = [other, story];
+    expect(visibleItems(items, false, "  #10000218  ")).toEqual([story]);
+    expect(visibleItems(items, false, "#1000021")).toEqual([]);
     expect(visibleItems(items, false, `  ${copied}  `)).toEqual([story]);
     expect(visibleItems(items, false, "#1000021 - Adjust separators")).toEqual([]);
     expect(visibleItems(items, false, "10000218")).toContain(story);
     const archived = { ...story, archived_at: "2026-01-01" };
     expect(visibleItems([archived, other], false, copied)).toEqual([]);
     expect(visibleItems([archived, other], true, copied)).toEqual([archived]);
+    expect(visibleItems([archived, other], false, "#10000218")).toEqual([]);
+    expect(visibleItems([archived, other], true, "#10000218")).toEqual([archived]);
   });
 });
