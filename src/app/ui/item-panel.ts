@@ -327,21 +327,19 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             }
             <p class="muted acceptance-help">Shared checks for this story: Codex checks verified results and records evidence in Notes and activities. Check frontend and visual results after testing them. Completing this checklist does not move the story to Done; final acceptance is yours.</p>
             @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
+              @if (editingCriteria()) {
               <div class="acceptance-row">
                 <ng-container [ngTemplateOutlet]="criterionCheckbox" [ngTemplateOutletContext]="{entry, index: i}" />
                 <div class="criterion-editor">
-                  @if (editingCriteria()) {
                   <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
                   <textarea dpRichMarkdown [richMarkdownKey]="entry" dpTextareaFit="0" dpQuickAccept (quickAccept)="saveCriteria()" [name]="'criterionText'+i" [(ngModel)]="entry.text" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
                   </dp-markdown-field>
-                  } @else {
-                    <dp-note-content [body]="entry.text" />
-                  }
                 </div>
-                @if (editingCriteria()) {
 <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="rewriteBlocked() || criteriaUploading()" title="Finish the current rewrite or image upload first"><dp-icon name="close" /></button>
-                }
               </div>
+              } @else {
+                <ng-container [ngTemplateOutlet]="criterionRow" [ngTemplateOutletContext]="{entry, index: i}" />
+              }
             }
             @if (editingCriteria()) {
 <button type="button" class="text-button add-criterion" (click)="addCriterion()" [disabled]="rewriteBlocked() || (draft.acceptance_criteria?.length || 0)>=50" title="Finish the current rewrite or remove an existing criterion first"><dp-icon name="plus" /> Add criterion</button>
@@ -475,7 +473,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                 No entries match the current filters. Use Filter to show notes or activities.
               </p>
             }
-            <form class="note-composer-form" [class.note-composer-top]="newestFirst() && timeline().length > 0" dpQuickAccept (ngSubmit)="addNote()" (paste)="noteImages()?.paste($event)">
+            <form [class.note-composer-top]="newestFirst() && timeline().length > 0" dpQuickAccept (ngSubmit)="addNote()" (paste)="noteImages()?.paste($event)">
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
               }
@@ -627,6 +625,12 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         [attr.aria-label]="'Accept: '+(entry.text || 'criterion '+(index+1))"
         [disabled]="busy() || saving() || editingCriteria() || rewriteBlocked() || fieldImagesPending() || (review && (item()?.status !== 'testing' || !!item()?.archived_at))" />
     </ng-template>
+    <ng-template #criterionRow let-entry="entry" let-index="index" let-review="review">
+      <label class="acceptance-row">
+        <ng-container [ngTemplateOutlet]="criterionCheckbox" [ngTemplateOutletContext]="{entry, index, review}" />
+        <dp-note-content class="criterion-editor" [body]="entry.text" />
+      </label>
+    </ng-template>
     <ng-template #reviewChecklist>
       @if (draft.acceptance_criteria?.length) {
         <details dpStoryDisclosure="acceptance-checklist">
@@ -636,10 +640,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <button type="button" class="text-button" (click)="retrySave()">Retry saving</button>
           }
           @for (entry of draft.acceptance_criteria; track $index; let i = $index) {
-            <div class="acceptance-row">
-              <ng-container [ngTemplateOutlet]="criterionCheckbox" [ngTemplateOutletContext]="{entry, index: i, review: true}" />
-              <div class="criterion-editor"><dp-note-content [body]="entry.text" /></div>
-            </div>
+            <ng-container [ngTemplateOutlet]="criterionRow" [ngTemplateOutletContext]="{entry, index: i, review: true}" />
           }
         </details>
       }

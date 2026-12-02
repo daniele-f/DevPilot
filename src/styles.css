@@ -471,8 +471,10 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   .acceptance-section > header { display:flex; justify-content:space-between; align-items:baseline; }
   .acceptance-section > header > span { font-size: 14px; }
   .acceptance-help { font-size: 14px; line-height:1.7; margin-bottom:15px; }
-  .acceptance-row { display:flex; align-items:flex-start; gap:8px; margin-bottom:10px;
+  .acceptance-row { display:flex; flex-direction:row; align-items:flex-start; gap:8px; margin-bottom:10px;
     padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--panel); }
+  label.acceptance-row { font-size: inherit; font-weight: inherit; }
+  label.acceptance-row:has(> input:enabled) { cursor:pointer; }
   .acceptance-row > input[type="checkbox"] { width:17px; height:17px; align-self:center; margin:0; padding:0; flex-shrink:0; accent-color:var(--accent); }
   .acceptance-row > input[type="checkbox"].checked-by-codex { accent-color:var(--ai-author); }
   .criterion-editor { flex:1; min-width:0; }
@@ -1897,7 +1899,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     border-top: 1px solid var(--border);
   }
   .notes {
-    margin-top: 34px;
+    margin-top: 10px;
   }
   .notes-controls {
     display: flex;
@@ -1915,10 +1917,6 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     flex-direction: column;
     align-items: flex-end;
     gap: 10px;
-  }
-  .notes .note-composer-form {
-    border-block-end: 1px solid var(--border);
-    padding-block-end: 16px;
   }
   .notes .note-composer-top {
     margin-top: 0;
