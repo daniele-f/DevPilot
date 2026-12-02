@@ -3,6 +3,7 @@ import { PreviewBadge } from './preview-badge';
 import { ErrorNotice } from './error-notice';
 import { RewriteText } from './rewrite-text';
 import { CodexModelPicker } from './codex-model-picker';
+import { CodexStatusPill } from './codex-status-pill';
 import { QuickAccept } from "./quick-accept";
 import { ConfirmationDialog } from './confirmation-dialog';
 import { MissingTitleDialog } from './missing-title-dialog';
@@ -86,7 +87,7 @@ export interface ItemPanelPosition {
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [ContextStories, ForkStoryDialog, CardText, PreviewBadge, CdkScrollable, RewriteText, CodexModelPicker, ActivityTooltip, TimelineFilter, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure],
+  imports: [ContextStories, ForkStoryDialog, CardText, PreviewBadge, CdkScrollable, RewriteText, CodexModelPicker, CodexStatusPill, ActivityTooltip, TimelineFilter, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure],
   template: `
     @if (forkOpen() && item(); as source) {
       <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
@@ -125,6 +126,18 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         @if (!item()) { <span class="eyebrow">NEW STORY</span> }
         @if (item()?.card_number; as number) {
           <ng-container [ngTemplateOutlet]="cardNumber" [ngTemplateOutletContext]="{number}" />
+        }
+        @if (codexPanel(); as panel) {
+          @if (panel.run(); as run) {
+            @if (run.id) {
+              <dp-codex-status-pill [status]="run.status" />
+            }
+          }
+          @if (panel.rewriteProposal(); as proposal) {
+            <button type="button" class="secondary" [disabled]="removed()" (click)="openRewriteReview()">
+              {{proposal.stale ? 'Review outdated changes' : 'Changes need approval'}}
+            </button>
+          }
         }
         @if (item()?.forked_from_number; as number) {
           <span class="muted">Forked from <dp-card-text [text]="'#' + number" /></span>
@@ -751,6 +764,13 @@ export class ItemPanel implements OnInit, OnChanges {
     }
     this.selectWorkspaceView(stage, threadId);
     if (enteringWorkspace) afterNextRender(() => this.backToStory()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  openRewriteReview(): void {
+    this.openWorkspace('review');
+    afterNextRender(() => {
+      if (this.workspaceView() === 'review') this.codexPanel()?.focusRewriteProposal();
+    }, { injector: this.injector });
   }
 
   selectWorkspaceView(view: 'story' | StoryWorkStage, threadId?: string): void {
