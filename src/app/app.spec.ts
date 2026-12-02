@@ -283,6 +283,49 @@ describe('story panel Escape dismissal', () => {
     }
   });
 
+  it.each(['Close button', 'Escape'])('dismisses the prepared story via %s while its preview starts', async control => {
+    const story: Item = { ...item, status: 'testing' };
+    const worktree = {
+      root: 'C:/project', path: 'C:/worktree', branch: 'story', target_branch: 'main',
+      merge_mode: 'managed' as const, status: 'working' as const, review_head: null, review_base: null,
+    };
+    const run: CodexRun = { id: 'run1', status: 'review', cwd: worktree.path, thread_id: null, summary: '', pending: [], worktree };
+    let prepared!: (result: CodexRun) => void;
+    const workspaceAction = vi.fn(() => new Promise<CodexRun>(resolve => { prepared = resolve; }));
+    const client: CodexClient = {
+      config: async () => ({ cwd: 'C:/project' }), configure: async () => ({ cwd: 'C:/project' }),
+      state: async () => run, start: async () => run, reply: async () => run, stop: async () => run, workspaceAction,
+    };
+    const { fixture, app } = await setup({ items: async () => [story] }, client);
+    app.openItem(story);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    panel.openWorkspace('review');
+    await fixture.whenStable();
+    const closeButton = () => fixture.nativeElement.querySelector('.story-workspace-header [aria-label="Close story"]') as HTMLButtonElement;
+    const preparation = panel.codexPanel()!.workspaceAction('prepare');
+    fixture.detectChanges();
+    expect(closeButton().disabled).toBe(true);
+
+    prepared({ ...run,
+      worktree: { ...worktree, status: 'prepared', review_head: 'head', review_base: 'base' },
+      preview: { status: 'starting', url: '', error: '' },
+    });
+    await preparation;
+    panel.codexPanel()!.confirmTestedVersion(true);
+    fixture.detectChanges();
+    const done = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.codex-request button'))
+      .find(button => button.textContent?.includes('mark Done'));
+    expect(done?.disabled).toBe(false);
+
+    if (control === 'Close button') closeButton().click();
+    else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    expect(app.panel()).toBeNull();
+    expect(workspaceAction).toHaveBeenCalledExactlyOnceWith(story.id, 'prepare', undefined);
+    expect(app.store.items()[0].status).toBe('testing');
+  });
+
   it('keeps unsaved changes behind a discard confirmation on document Escape', async () => {
     const { fixture, app } = await setup();
     app.openItem(item);
