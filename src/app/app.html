@@ -320,7 +320,9 @@
         }
       </div>
       } @else if(view()==='board' && !archived()){
-      <div class="board board-lane-motion" dpBoardKeyboard cdkDropListGroup [style.grid-template-columns]="boardColumns()">
+      <div class="board board-lane-motion workspace-board" dpBoardKeyboard cdkDropListGroup
+        [style.grid-template-columns]="boardColumns()" [style.--lane-count]="statuses.length"
+        [style.--expanded-lane-count]="expandedLaneCount()">
         @for(status of statuses;track status.id){
         @let count = column(status.id).length;
         <section class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)" [style.--column-color]="status.color"

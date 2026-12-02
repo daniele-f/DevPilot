@@ -182,6 +182,8 @@ dd {
 }
 
 .board.showcase-lane-board {
+  container-type: inline-size;
+  --lane-card-width: calc(min(100cqi, 300px) - 2px);
   grid-template-columns: minmax(0px, 300px);
   min-height: 221px;
   margin: 0;

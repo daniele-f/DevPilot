@@ -1,97 +1,91 @@
-import { Component, computed, signal } from '@angular/core';
-import { STATUSES } from '../core/models';
+import { Component, signal } from '@angular/core';
+import { Item, STATUSES } from '../core/models';
+import { BoardCardContent } from './board-card-content';
 import { CollapseToggle } from './collapse-toggle';
 
-const laneOptions = [
-  { id: 'instant', label: 'Instant', description: 'The lane switches immediately.' },
-  { id: 'chevron', label: 'Chevron turn', description: 'The lane switches immediately and the chevron turns in place.' },
-  { id: 'width', label: 'Width only', description: 'The column eases to its new width while the cards switch immediately.' },
-  { id: 'fade', label: 'Card fade', description: 'The cards fade as the column changes width.' },
-  { id: 'slide', label: 'Slide reveal', description: 'The cards slide behind the left edge, then slide back into view.' },
-  { id: 'cards-first', label: 'Cards first', description: 'The cards fade before the lane narrows. On reopen, the width changes first.' },
-  { id: 'stagger', label: 'Staggered cards', description: 'Cards enter from top to bottom and leave in reverse order.' },
-  { id: 'quick-close', label: 'Quick close, gentle reopen', description: 'The lane closes briskly and gives the header and cards more time to settle on reopen.' },
-] as const;
-
-type LaneOption = typeof laneOptions[number]['id'];
+const sampleStoryDefaults = {
+  project_id: 'lane-motion-preview',
+  status: STATUSES[3].id,
+  archived_at: null,
+  created_at: '2026-01-15T12:00:00Z',
+  updated_at: '2026-01-15T12:00:00Z',
+};
 
 @Component({
   selector: 'dp-ui-test-lane-motion',
-  imports: [CollapseToggle],
+  imports: [BoardCardContent, CollapseToggle],
   template: `
     <section id="lane-animations" aria-labelledby="lane-animation-title">
-      <div class="section-header">
-        <div>
-          <h2 id="lane-animation-title">Lane collapse and reopen</h2>
-          <p>Click a lane header to try one option, or run the previews together to compare their timing.</p>
-        </div>
-        <button type="button" class="secondary" (click)="toggleAll()">
-          {{ allCollapsed() ? 'Expand all previews' : 'Collapse all previews' }}
-        </button>
-      </div>
-      <div class="previews">
-        @for (option of options; track option.id) {
-          @let isCollapsed = collapsed().has(option.id);
-          <section class="preview" [attr.aria-labelledby]="'lane-option-' + option.id">
-            <h3 [id]="'lane-option-' + option.id">{{ option.label }}</h3>
-            <p>{{ option.description }}</p>
-            <div class="board board-lane-motion preview-board"
-              [attr.data-motion]="option.id" [class.preview-collapsed]="isCollapsed">
-              <div class="board-column" [class.lane-collapsed]="isCollapsed" [style.--column-color]="activeLane.color">
-                <header>
-                  <h2><i class="status-dot" aria-hidden="true" [style.background]="activeLane.color"></i>{{ activeLane.label }}
-                    <span class="count">{{ stories.length }}</span>
-                  </h2>
-                  <button dpCollapseToggle lane [expanded]="!isCollapsed" [controls]="'motion-cards-' + option.id"
-                    [target]="activeLane.label + ' lane, ' + option.label + ' preview'" [titleTarget]="activeLane.label"
-                    (click)="toggle(option.id)"></button>
-                </header>
-                <div class="column-items" [id]="'motion-cards-' + option.id" [attr.inert]="isCollapsed ? '' : null">
-                  <div class="lane-cards preview-cards">
-                    @for (story of stories; track story) {
-                      <article class="item-card" [style.--story-delay]="$index * 35 + 'ms'">
-                        <div class="card-open">{{ story }}</div>
-                      </article>
-                    }
-                  </div>
+      <h2 id="lane-animation-title">Lane collapse and reopen</h2>
+      <section class="preview" aria-labelledby="lane-rise-title">
+        <h3 id="lane-rise-title">Rise into place</h3>
+        <p>Click the lane header to see the cards rise and fade in, then lower and fade out on close.</p>
+        <div class="board board-lane-motion preview-board" [class.preview-collapsed]="collapsed()">
+          <div class="board-column" [class.lane-collapsed]="collapsed()" [style.--column-color]="activeLane.color">
+            <header>
+              <h2><i class="status-dot" aria-hidden="true" [style.background]="activeLane.color"></i>{{ activeLane.label }}
+                <span class="count">{{ stories.length }}</span>
+              </h2>
+              <button dpCollapseToggle lane [expanded]="!collapsed()" controls="motion-cards"
+                [target]="activeLane.label + ' lane'" [titleTarget]="activeLane.label"
+                (click)="collapsed.set(!collapsed())"></button>
+            </header>
+            <div class="column-items" id="motion-cards" [attr.inert]="collapsed() ? '' : null">
+              @if (!collapsed()) {
+                <div class="lane-cards" animate.enter="lane-cards-enter" animate.leave="lane-cards-leave">
+                  @for (story of stories; track story.id) {
+                    <article class="item-card">
+                      <div class="card-open"><dp-board-card-content [item]="story" [preview]="true" /></div>
+                    </article>
+                  }
                 </div>
-              </div>
-              <div class="board-column">
-                <header>
-                  <h2><i class="status-dot" aria-hidden="true" [style.background]="neighborLane.color"></i>{{ neighborLane.label }}
-                    <span class="count">1</span>
-                  </h2>
-                </header>
-                <div class="column-items">
-                  <article class="item-card"><div class="card-open">Review changes</div></article>
-                </div>
-              </div>
+              }
             </div>
-          </section>
-        }
-      </div>
+          </div>
+          <div class="board-column preview-neighbor">
+            <header>
+              <h2><i class="status-dot" aria-hidden="true" [style.background]="neighborLane.color"></i>{{ neighborLane.label }}
+                <span class="count">0</span>
+              </h2>
+            </header>
+          </div>
+        </div>
+      </section>
     </section>
   `,
   styleUrl: './ui-test-lane-motion.css',
 })
 export class UiTestLaneMotion {
-  protected readonly options = laneOptions;
   protected readonly activeLane = STATUSES[3];
   protected readonly neighborLane = STATUSES[2];
-  protected readonly stories = ['Update board filters', 'Check keyboard navigation', 'Refine empty states'];
-  protected readonly collapsed = signal<ReadonlySet<LaneOption>>(new Set());
-  protected readonly allCollapsed = computed(() => this.collapsed().size === laneOptions.length);
-
-  protected toggle(option: LaneOption): void {
-    this.collapsed.update(current => {
-      const next = new Set(current);
-      if (next.has(option)) next.delete(option);
-      else next.add(option);
-      return next;
-    });
-  }
-
-  protected toggleAll(): void {
-    this.collapsed.set(new Set(this.allCollapsed() ? [] : laneOptions.map(option => option.id)));
-  }
+  protected readonly stories: readonly Item[] = [
+    {
+      ...sampleStoryDefaults,
+      id: 'preview-filters',
+      card_number: 42,
+      title: 'Update board filters',
+      description: 'Let users filter stories by priority.',
+      type: 'feature',
+      priority: 'medium',
+    },
+    {
+      ...sampleStoryDefaults,
+      id: 'preview-focus',
+      card_number: 43,
+      title: 'Keep keyboard focus after moving a story',
+      description: 'Keep the focused story in view in its new lane.',
+      type: 'bug',
+      priority: 'high',
+    },
+    {
+      ...sampleStoryDefaults,
+      id: 'preview-empty',
+      card_number: 44,
+      title: 'Review empty lanes',
+      description: 'Check the copy for lanes with no stories.',
+      type: 'task',
+      priority: 'low',
+    },
+  ];
+  protected readonly collapsed = signal(false);
 }

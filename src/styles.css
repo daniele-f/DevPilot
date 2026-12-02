@@ -33,7 +33,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     --collapsed-lane-width: 36px;
     /* Keep both track sizes in minmax() so they can interpolate. */
     --collapsed-lane-track: minmax(var(--collapsed-lane-width), var(--collapsed-lane-width));
-    --lane-motion: 220ms ease-in-out;
+    --lane-width-motion: 190ms ease-out;
     --bg: #111215;
     --sidebar: #151619;
     --panel: #191b1f;
@@ -1057,10 +1057,14 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     height: 14px;
   }
   .board {
+    --board-lane-gap: 16px;
+    --expanded-lane-min: 200px;
+    --expanded-lane-max: 300px;
+    --expanded-lane-track: minmax(var(--expanded-lane-min), var(--expanded-lane-max));
     display: grid;
-    grid-template-columns: repeat(6, minmax(200px, 300px));
+    grid-template-columns: repeat(6, var(--expanded-lane-track));
     justify-content: start;
-    gap: 16px;
+    gap: var(--board-lane-gap);
     overflow-x: auto;
     min-height: 410px;
     padding-top: 24px;
@@ -1150,24 +1154,24 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     background: color-mix(in srgb, var(--column-color) 7%, transparent);
     outline: 1px dashed var(--column-color);
   }
+  .column-items[hidden] {
+    display: none;
+  }
   .lane-cards {
     display: flex;
     flex-direction: column;
     gap: inherit;
   }
-  .column-items:has(> :is(.lane-cards-enter, .lane-cards-leave)) {
-    overflow: clip;
-  }
-  .column-items:not([inert]) > .lane-cards-leave {
-    /* A quick reopen can render new cards before the old group finishes leaving. */
-    position: absolute;
-    visibility: hidden;
-  }
-  .lane-collapsed .column-items {
+  .lane-collapsed > .column-items[inert] {
     position: absolute;
     inset: calc(var(--lane-toggle-size) + var(--lane-header-spacing)) 0 auto;
     min-height: 0;
     padding: 0;
+  }
+  .column-items:not([inert]) > .lane-cards-leave,
+  .column-items > .lane-cards-leave:has(~ .lane-cards) {
+    position: absolute;
+    visibility: hidden;
   }
   .lane-collapsed .cdk-drag-placeholder {
     display: none;
@@ -1227,29 +1231,38 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   }
   @media (prefers-reduced-motion: no-preference) {
     .board-lane-motion {
-      transition: grid-template-columns var(--lane-motion);
+      transition: grid-template-columns var(--lane-width-motion);
     }
-    .board-column > header:has(> .lane-toggle) > h2 {
-      --lane-label-transition: var(--lane-label-motion, var(--lane-motion));
-      transition: top var(--lane-label-transition), left var(--lane-label-transition), rotate var(--lane-label-transition);
+    .board-lane-motion > .board-column > .column-items {
+      overflow: clip;
+      overflow-clip-margin: 6px;
     }
-    .board-column > header .lane-toggle dp-icon {
-      --lane-chevron-transition: var(--lane-chevron-motion, var(--lane-motion));
-      transition: top var(--lane-chevron-transition), left var(--lane-chevron-transition),
-        rotate var(--lane-chevron-turn, var(--lane-chevron-transition));
+    .workspace-board {
+      container-type: inline-size;
     }
-    .board-column > header .count {
-      --lane-count-transition: var(--lane-label-motion, var(--lane-motion));
-      transition: rotate var(--lane-count-transition), translate var(--lane-count-transition);
+    .workspace-board > .board-column {
+      --lanes-sharing-width: var(--expanded-lane-count);
+      /* Match the grid's settled track width so the cards never rewrap during the transition. */
+      --lane-card-width: calc(clamp(var(--expanded-lane-min),
+        (100cqi - (var(--lane-count) - 1) * var(--board-lane-gap)
+          - (var(--lane-count) - var(--lanes-sharing-width)) * var(--collapsed-lane-width))
+          / max(1, var(--lanes-sharing-width)), var(--expanded-lane-max)) - 2px);
+    }
+    .workspace-board > .lane-collapsed {
+      /* Outgoing cards use the width from before this lane collapsed. */
+      --lanes-sharing-width: calc(var(--expanded-lane-count) + 1);
+    }
+    .lane-cards {
+      inline-size: var(--lane-card-width, auto);
     }
     .lane-cards-enter {
-      animation: lane-cards-reveal var(--lane-motion) both;
+      animation: lane-cards-rise 155ms ease-out both;
     }
     .lane-cards-leave {
-      animation: lane-cards-reveal var(--lane-motion) reverse both;
+      animation: lane-cards-rise 155ms ease-in reverse both;
     }
-    @keyframes lane-cards-reveal {
-      from { opacity: 0; translate: -12px 0; }
+    @keyframes lane-cards-rise {
+      from { opacity: 0; translate: 0 10px; }
       to { opacity: 1; translate: 0 0; }
     }
   }
@@ -1437,7 +1450,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     gap: 10px;
     color: var(--dim);
   }
-  .column-items:has(> .card-placeholder) > .empty-column {
+  .column-items:has(.card-placeholder) .empty-column {
     display: none;
   }
   .empty-column > span {
@@ -2485,7 +2498,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
       padding: 44px 45px;
     }
     .board {
-      gap: 20px;
+      --board-lane-gap: 20px;
     }
     .card-open {
       padding: 18px;
@@ -2514,7 +2527,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
       padding: 0 24px;
     }
     .board {
-      gap: 12px;
+      --board-lane-gap: 12px;
     }
     .story-content h1 {
       font-size: 47px;
@@ -2762,9 +2775,9 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
       font-size: 15px;
     }
     .board {
-      grid-template-columns: repeat(6, 245px);
-      --expanded-lane-track: minmax(245px, 245px);
-      gap: 14px;
+      --expanded-lane-min: 245px;
+      --expanded-lane-max: 245px;
+      --board-lane-gap: 14px;
       margin-right: -18px;
       padding-right: 18px;
       scroll-snap-type: x proximity;
