@@ -2,43 +2,51 @@ import { Component, ElementRef, computed, effect, inject, input, signal, viewChi
 import { PREVIEW_CONTEXT, PREVIEW_STATUS } from '../core/preview-context';
 import { CodexRun } from '../core/codex-runs';
 import { CodexStatusPill } from './codex-status-pill';
+import { PreviewBadge } from './preview-badge';
 import { DOCUMENT } from '@angular/common';
 
 @Component({
   selector: 'dp-preview-status',
-  imports: [CodexStatusPill],
+  imports: [CodexStatusPill, PreviewBadge],
   template: `
-    @if (status(); as current) {
+    @if (context()) {
       <div #pill popover="manual" class="preview-status" [class.at-bottom]="bottom() && !needsAttention()"
         [class.needs-attention]="needsAttention()"
         [style.left.px]="workspacePosition()?.left"
         [style.--workspace-top]="needsAttention() ? (workspacePosition()?.top ?? 8) + 'px' : null"
         [style.max-width.px]="needsAttention() ? workspacePosition()?.width : null"
         [style.max-height.px]="needsAttention() ? workspacePosition()?.height : null"
-        (pointerenter)="moveAside()">
+        (pointerenter)="moveAside($event)">
         @if (needsAttention()) {
-          <div class="approval-notice" role="status">
+          <div class="approval-notice" role="status" [inert]="blocked()">
             <span class="approval-icon" aria-hidden="true">!</span>
             <strong>{{needsApproval() ? 'Your approval is needed on source story' : 'Your input is needed on source story'}}</strong>
-            <a class="source-story-button" [href]="sourceStoryUrl()">Open source story</a>
+            <a class="source-story-button" [href]="sourceStoryUrl()" target="_blank" rel="noopener noreferrer"
+              aria-label="Open source story (opens in a new tab)">Open source story</a>
           </div>
-        } @else {
+        } @else if (status(); as current) {
           <dp-codex-status-pill [status]="current" />
         }
+        <dp-preview-badge [labelOnly]="blocked()" [class.at-bottom]="bottom() && !needsAttention()" />
       </div>
     }
   `,
   styles: `
     .preview-status { position: fixed; inset: auto; top: max(8px, env(safe-area-inset-top)); left: 50%;
+      display: none; flex-direction: column; align-items: center; gap: 4px; pointer-events: none;
       transform: translateX(-50%); z-index: 2147483647; margin: 0; padding: 0;
-      width: max-content; max-width: calc(100vw - 16px); border: 0; border-radius: 999px;
-      background: var(--panel); color: var(--text); box-shadow: var(--shadow-compact); overflow: visible; }
+      width: max-content; max-width: calc(100vw - 16px); border: 0;
+      background: transparent; color: var(--text); overflow: visible; }
+    .preview-status:popover-open { display: flex; }
+    .preview-status > * { pointer-events: auto; max-width: 100%; }
+    dp-codex-status-pill { display: block; border-radius: 999px;
+      background: var(--panel); box-shadow: var(--shadow-compact); }
     .preview-status.at-bottom { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); }
-    .preview-status.needs-attention { border: 2px solid var(--accent); border-radius: 14px;
-      top: max(var(--workspace-top, 8px), env(safe-area-inset-top)); overflow: auto;
-      background: var(--panel); color: var(--text); box-shadow: var(--shadow-compact); }
+    .preview-status.needs-attention { top: max(var(--workspace-top, 8px), env(safe-area-inset-top)); }
     .approval-notice { display: grid; grid-template-columns: 32px minmax(0, 1fr);
-      align-items: center; gap: 12px; padding: 14px 20px; }
+      align-items: center; gap: 12px; padding: 14px 20px; box-sizing: border-box;
+      min-height: 0; overflow: auto; border: 2px solid var(--accent); border-radius: 14px;
+      background: var(--panel); box-shadow: var(--shadow-compact); }
     .approval-icon { display: grid; place-items: center; flex: 0 0 32px; height: 32px;
       border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 22px; font-weight: 800; }
     .approval-notice strong { display: block; overflow-wrap: anywhere; font-size: 18px; line-height: 1.35; font-weight: 750; }
@@ -53,7 +61,7 @@ import { DOCUMENT } from '@angular/common';
   `,
 })
 export class PreviewStatus {
-  private readonly context = inject(PREVIEW_CONTEXT);
+  readonly context = inject(PREVIEW_CONTEXT);
   private readonly document = inject(DOCUMENT);
   private readonly readStatus = inject(PREVIEW_STATUS);
   private readonly pill = viewChild<ElementRef<HTMLElement>>('pill');
@@ -69,11 +77,13 @@ export class PreviewStatus {
     return url.href;
   });
   readonly bottom = signal(false);
+  readonly blocked = input(false);
   readonly workspace = input<HTMLElement | null>(null);
   readonly workspacePosition = signal<{ left: number; top: number; width: number; height: number } | null>(null);
 
-  moveAside(): void {
-    if (!this.needsAttention()) this.bottom.update(value => !value);
+  moveAside(event: PointerEvent): void {
+    if (event.pointerType === 'mouse' && !this.needsAttention() && !this.bottom()
+      && !this.pill()?.nativeElement.matches(':focus-within')) this.bottom.set(true);
   }
 
   constructor() {
@@ -103,7 +113,12 @@ export class PreviewStatus {
     effect(onCleanup => {
       if (this.needsAttention()) { this.bottom.set(false); return; }
       if (!this.bottom()) return;
-      const timer = setTimeout(() => this.bottom.set(false), 5000);
+      let timer: ReturnType<typeof setTimeout>;
+      const returnToTop = () => {
+        if (this.pill()?.nativeElement.matches(':hover, :focus-within')) timer = setTimeout(returnToTop, 5000);
+        else this.bottom.set(false);
+      };
+      timer = setTimeout(returnToTop, 5000);
       onCleanup(() => clearTimeout(timer));
     });
     effect(onCleanup => {
