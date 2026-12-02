@@ -124,6 +124,98 @@ async function openNoteActions(note: HTMLElement): Promise<HTMLButtonElement[]> 
 }
 
 describe('story panel Escape dismissal', () => {
+  it.each([
+    { field: 'new story description', existing: false, checklist: false },
+    { field: 'new story checklist', existing: false, checklist: true },
+    { field: 'existing story checklist', existing: true, checklist: true },
+  ])('keeps the $field draft on Escape', async ({ existing, checklist }) => {
+    const story = { ...item, acceptance_criteria: [{ text: 'Saved criterion', completed: false }] };
+    const { fixture, app } = await setup({ items: async () => [story] });
+    app.openItem(existing ? story : null);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    if (checklist) {
+      const details = fixture.nativeElement.querySelector('.acceptance-section') as HTMLDetailsElement;
+      details.open = true;
+      panel.editingCriteria.set(true);
+      if (!existing) panel.addCriterion();
+      await fixture.whenStable();
+    }
+
+    const field = fixture.nativeElement.querySelector(checklist ? '.criterion-editor' : '.description-editor') as HTMLElement;
+    const source = field.querySelector('textarea')!;
+    source.value = 'Draft text';
+    source.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    const editor = field.querySelector<HTMLElement>('.rich-markdown-input')!;
+    editor.focus();
+    editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+
+    expect(app.panel()).not.toBeNull();
+    expect(panel.confirmation()).toBeNull();
+    expect(document.activeElement).toBe(panel.referenceSheet());
+    expect(panel.editingCriteria()).toBe(checklist);
+    expect(checklist ? panel.draft.acceptance_criteria?.[0]?.text : panel.draft.description).toBe('Draft text');
+    if (existing) expect(app.store.items()[0].acceptance_criteria?.[0]?.text).toBe('Saved criterion');
+  });
+
+  it.each([false, true])('keeps the note draft on Escape (editing an existing note: %s)', async editing => {
+    const note = { id: 'n1', item_id: item.id, body: 'Saved note', author: 'user' as const, created_at: item.created_at };
+    const { fixture, app } = await setup({ notes: async () => [note] });
+    app.openItem(item);
+    await fixture.whenStable();
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    if (editing) {
+      panel.editNote(note);
+      await fixture.whenStable();
+    }
+
+    const form = fixture.nativeElement.querySelector(editing ? '.note-edit-form' : '.note-composer') as HTMLElement;
+    const source = form.querySelector('textarea')!;
+    source.value = 'Unsent note';
+    source.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    const editor = form.querySelector<HTMLElement>('.rich-markdown-input')!;
+    editor.focus();
+    editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+
+    expect(document.activeElement).toBe(panel.referenceSheet());
+    expect(app.panel()?.item?.id).toBe(item.id);
+    expect(panel.editingNote()).toBe(editing ? note.id : null);
+    expect(editing ? panel.editNoteBody : panel.noteBody).toBe('Unsent note');
+    expect(panel.notes()[0].body).toBe(note.body);
+  });
+
+  it('cancels a description draft from the formatted editor on Escape', async () => {
+    const story = { ...item, description: 'Saved description' };
+    const { fixture, app } = await setup({ items: async () => [story] });
+    app.openItem(story);
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('#edit-item-description').click();
+    await fixture.whenStable();
+
+    const source = fixture.nativeElement.querySelector('[name="description"]') as HTMLTextAreaElement;
+    source.value = 'Unsaved description';
+    source.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;
+    expect(panel.draft.description).toBe('Unsaved description');
+    const editor = fixture.nativeElement.querySelector('.description-editor .rich-markdown-input') as HTMLElement;
+    editor.focus();
+    // ProseMirror prevents the default action for the native Escape key code.
+    editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+
+    expect(app.panel()?.item?.id).toBe(story.id);
+    expect(panel.draft.description).toBe(story.description);
+    expect(fixture.nativeElement.querySelector('.description-editor')).toBeNull();
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('#edit-item-description'));
+  });
+
   it('clears focus before dismissing a blank new story', async () => {
     const { fixture, app } = await setup();
     app.openItem();

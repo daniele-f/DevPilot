@@ -288,6 +288,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             [generateTitle]="!draft.title.trim()" (acceptedTitle)="acceptGeneratedTitle($event)"
             [disabled]="rewriteBlocked()" (panelWheel)="onScrollWheel($event, true)" (accepted)="acceptDescriptionRewrite($event)"><span class="quick-accept-field"><textarea dpRichMarkdown
               [richMarkdownKey]="item()?.id ?? 'new'" [richMarkdownCollapsible]="!!item()"
+              [richMarkdownForwardEscape]="true"
               [attr.cdkFocusInitial]="!item() ? '' : null"
               id="item-description"
               name="description" dpQuickAccept (quickAccept)="item() ? finishDescription() : save()"
@@ -332,7 +333,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                 <ng-container [ngTemplateOutlet]="criterionCheckbox" [ngTemplateOutletContext]="{entry, index: i}" />
                 <div class="criterion-editor">
                   <dp-markdown-field [label]="'Acceptance criterion ' + (i+1)">
-                  <textarea dpRichMarkdown [richMarkdownKey]="entry" dpTextareaFit="0" dpQuickAccept (quickAccept)="saveCriteria()" [name]="'criterionText'+i" [(ngModel)]="entry.text" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
+                  <textarea dpRichMarkdown [richMarkdownKey]="entry" [richMarkdownForwardEscape]="true"
+                    dpTextareaFit="0" dpQuickAccept (quickAccept)="saveCriteria()" [name]="'criterionText'+i" [(ngModel)]="entry.text" maxlength="500" [attr.aria-label]="'Acceptance criterion '+(i+1)" aria-keyshortcuts="Control+Enter" placeholder="An observable result to verify" [disabled]="busy() || saving() || !!codexPanel()?.working()"></textarea>
                   </dp-markdown-field>
                 </div>
 <button type="button" class="icon-button" [attr.aria-label]="'Remove acceptance criterion '+(i+1)" (click)="removeCriterion(i)" [disabled]="rewriteBlocked() || criteriaUploading()" title="Finish the current rewrite or image upload first"><dp-icon name="close" /></button>
@@ -429,7 +431,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                     <dp-markdown-field label="Edit note">
                     <dp-rewrite-text [projectId]="current.project_id" [context]="note.id" field="note" label="note" [text]="editNoteBody"
                       [disabled]="rewriteBlocked() || noteBusy() || editedNoteRemoved()" (panelWheel)="onScrollWheel($event, true)" (accepted)="editNoteBody = $event">
-                      <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="note.id" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
+                      <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="note.id" [richMarkdownForwardEscape]="true"
+                        [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
                     </dp-rewrite-text>
                     </dp-markdown-field>
                     </dp-card-image-field>
@@ -502,6 +505,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                 aria-describedby="note-shortcut"
                 id="note-body" #noteEditor
                 dpRichMarkdown [richMarkdownKey]="current.id" [richMarkdownImageAttachments]="!!repo.addNoteWithImages"
+                [richMarkdownForwardEscape]="true"
                 (richMarkdownImageDrop)="noteImages()?.drop($event)"
                 (dragover)="noteImages()?.dragOver($event)" (drop)="noteImages()?.drop($event)"
                 name="note"
@@ -1713,13 +1717,14 @@ export class ItemPanel implements OnInit, OnChanges {
     const target = event.target instanceof Element && sheet?.contains(event.target) ? event.target : null;
     const field = target?.closest('input:not([type="hidden"]), textarea, select, [contenteditable]:not([contenteditable="false"])');
     if (target && sheet) {
+      if (target.closest('.note-edit-form, .note-composer') ||
+        (this.editingCriteria() && target.closest('.criterion-editor, .acceptance-section .editor-actions'))) {
+        sheet.focus({ preventScroll: true });
+        return;
+      }
       let editing = true;
       if (item && this.editingTitle() && target.closest('.item-title-row')) {
         if (!this.saving()) this.cancelTitleEditing(item);
-      } else if (this.editingCriteria() && target.closest('.criterion-editor, .acceptance-section .editor-actions')) {
-        this.cancelCriteriaEditing();
-      } else if (this.editingNote() && target.closest('.note-edit-form')) {
-        if (!this.noteBusy() && !this.codexPanel()?.working()) this.cancelNoteEdit();
       } else if (this.editingDescription() && !this.workspaceStage()) {
         this.cancelDescription();
         return;
