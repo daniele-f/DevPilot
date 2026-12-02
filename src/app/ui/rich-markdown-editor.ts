@@ -48,6 +48,7 @@ function previewLineBottoms(content: HTMLElement): number[] {
 export class RichMarkdownEditor {
   readonly contextKey = input<unknown>('', { alias: 'richMarkdownKey' });
   readonly collapseEnabled = input(false, { alias: 'richMarkdownCollapsible' });
+  readonly forwardEscape = input(false, { alias: 'richMarkdownForwardEscape' });
   readonly collapsible = signal(false);
   readonly expanded = signal(false);
   readonly editorId = `formatted-markdown-${++nextEditorId}`;
@@ -388,11 +389,16 @@ export class RichMarkdownEditor {
             return true;
           },
           keydown: (_view, event) => {
-            if (event.key !== 'Enter' || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return false;
+            if (event.defaultPrevented || event.isComposing) return false;
+            const quickAccept = event.key === 'Enter' && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+            // ProseMirror prevents Escape by default. Give the card's keyboard handler
+            // an unhandled event from the source field before the editor consumes it.
+            const cancelEdit = event.key === 'Escape' && this.forwardEscape();
+            if (!quickAccept && !cancelEdit) return false;
             event.preventDefault();
             event.stopPropagation();
             this.zone.run(() => this.source.dispatchEvent(new KeyboardEvent('keydown', {
-              key: 'Enter', ctrlKey: true, repeat: event.repeat, bubbles: true, cancelable: true,
+              key: event.key, ctrlKey: event.ctrlKey, repeat: event.repeat, bubbles: true, cancelable: true,
             })));
             return true;
           },

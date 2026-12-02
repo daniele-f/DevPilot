@@ -171,6 +171,7 @@ import type { Note } from '../core/models';
         <label for="codex-stage-message">{{feedback ? 'What needs to change?' : mode === 'brainstorm' ? 'Message for Codex' : 'Build instructions'}} @if (!feedback) { <span class="muted">optional</span> }</label>
         <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
           fieldId="codex-stage-message" [label]="feedback ? 'What needs to change?' : 'Message for Codex'" [rows]="3"
+          [forwardEscape]="forwardMessageEscape()"
           [(text)]="followup" [disabled]="working()" [chooseModel]="!item().archived_at && item().status !== 'done'"
           (confirm)="(!feedback || followup.trim()) && startStage(mode)" />
         <div class="codex-actions">
@@ -424,6 +425,7 @@ import type { Note } from '../core/models';
             </div>
             <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
               fieldId="codex-followup" label="Reply to Codex" [rows]="3" [(text)]="followup"
+              [forwardEscape]="forwardMessageEscape()"
               [disabled]="working()" [chooseModel]="!item().archived_at && item().status !== 'done'"
               [placeholder]="replyPlaceholder()" (confirm)="followup.trim() && start()" />
             @if (item().status === 'done' && followup.length > 0) {
@@ -466,6 +468,7 @@ import type { Note } from '../core/models';
                 <label [for]="'codex-answer-' + answerKey(request, question.id)"><dp-card-text [compact]="true" [text]="question.question" /></label>
                 <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), answerPurpose(request, question.id))"
                   [fieldId]="'codex-answer-' + answerKey(request, question.id)" [label]="question.question | markdownLabel"
+                  [forwardEscape]="forwardMessageEscape()"
                   [text]="answer(request, question.id)" (textChange)="setAnswer(request, question.id, $event)"
                   [disabled]="working()" (confirm)="!working() && canAnswer(request) && respond(request)" />
                 @for (option of question.options || []; track option.label) {
@@ -566,6 +569,7 @@ export class CodexRunPanel implements OnChanges {
   readonly item = input.required<Item>();
   readonly useWorkspace = input(false);
   readonly workspaceStage = input<StoryWorkStage | null>(null);
+  protected readonly forwardMessageEscape = computed(() => this.workspaceStage() === 'brainstorm' || this.workspaceStage() === 'review');
   readonly reviewChecklist = input<TemplateRef<unknown> | null>(null);
   readonly workspaceVisit = input(0);
   readonly progressNotes = input<Note[]>([]);

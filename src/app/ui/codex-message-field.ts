@@ -21,6 +21,7 @@ import { CodexModelPicker } from './codex-model-picker';
         [label]="label()" [text]="text()" [disabled]="disabled()" [composer]="chooseModel()" (accepted)="textChange.emit($event)">
         <span class="quick-accept-field">
           <textarea dpRichMarkdown [richMarkdownKey]="context()" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpQuickAccept
+            [richMarkdownForwardEscape]="forwardEscape()"
             (quickAccept)="confirm.emit()" dpTextareaFit [id]="fieldId()" [rows]="rows()" maxlength="10000"
             [ngModel]="text()" (ngModelChange)="textChange.emit($event)" [ngModelOptions]="{standalone: true}"
             [disabled]="disabled()" [placeholder]="placeholder()" [attr.aria-label]="label()"
@@ -52,6 +53,7 @@ export class CodexMessageField {
   readonly placeholder = input('');
   readonly disabled = input(false);
   readonly chooseModel = input(false);
+  readonly forwardEscape = input(false);
   readonly modelPicker = viewChild(CodexModelPicker);
   readonly textChange = output<string>();
   readonly confirm = output<void>();
