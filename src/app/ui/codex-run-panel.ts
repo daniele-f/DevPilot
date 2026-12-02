@@ -82,13 +82,15 @@ import type { Note } from '../core/models';
             </div>
           }
           @case ('build') {
-            <div class="codex-stage-grid codex-stage-grid-conversation">
+            <div class="codex-stage-grid codex-stage-grid-conversation codex-stage-grid-build">
               <div class="codex-stage-stack">
                 @if (liveStage() === 'build') {
                   <ng-container [ngTemplateOutlet]="attentionBlock" />
                   <ng-container [ngTemplateOutlet]="recoveryBlock" />
                   <ng-container [ngTemplateOutlet]="stopAction" />
                 }
+              </div>
+              <div class="codex-stage-stack">
                 @if (showStageComposer('build')) {
                   <section class="codex-stage-section">
                     <h3>{{run()?.id && !run()?.brainstorm_finished ? 'Continue the build' : 'Start a build'}}</h3>
@@ -119,7 +121,6 @@ import type { Note } from '../core/models';
                       <dt>Branch</dt><dd>{{workspace.branch}}</dd>
                       <dt>Folder</dt><dd>{{workspace.path}}</dd>
                     </dl>
-                    <ng-container [ngTemplateOutlet]="previewControls" [ngTemplateOutletContext]="{allowStart: !active()}" />
                   }
                   <ng-container [ngTemplateOutlet]="permissionsBlock" />
                 </details>
@@ -163,23 +164,6 @@ import type { Note } from '../core/models';
     <ng-template #stopAction>
       @if (active()) {
         <div><button type="button" class="secondary" (click)="stop()" [disabled]="working()">Stop Codex work</button></div>
-      }
-    </ng-template>
-    <ng-template #previewControls let-allowStart="allowStart">
-      @if (item().status !== 'done' && !item().archived_at && (allowStart || previewCanStop())) {
-        <div class="codex-actions">
-          @if (previewCanStop()) {
-            @if (run()?.preview?.status === 'running') {
-              <a [class.primary]="workspaceStage() === 'review'" [class.text-button]="workspaceStage() !== 'review'" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
-            } @else if (run()?.preview?.status === 'stopping') {
-              <span role="status">Stopping preview<span class="loading-dots" aria-hidden="true">…</span></span>
-            }
-            <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
-          } @else {
-            <button type="button" [class.primary]="workspaceStage() === 'review'" [class.secondary]="workspaceStage() !== 'review'"
-              (click)="workspaceAction('start-preview')" [disabled]="working()">Start preview</button>
-          }
-        </div>
       }
     </ng-template>
     <ng-template #stageComposer let-mode="mode" let-feedback="feedback">
@@ -308,7 +292,22 @@ import type { Note } from '../core/models';
                 <p class="muted">Changing the destination requires preparing and testing again.</p>
               </fieldset>
             }
-            <ng-container [ngTemplateOutlet]="previewControls" [ngTemplateOutletContext]="{ allowStart: !workspaceStage() || workspace.merge_mode === 'manual' || workspace.status === 'prepared' }" />
+            @let canStartPreview = !workspaceStage() || workspace.merge_mode === 'manual' || workspace.status === 'prepared';
+            @if (item().status !== 'done' && !item().archived_at && (canStartPreview || previewCanStop())) {
+              <div class="codex-actions">
+                @if (previewCanStop()) {
+                  @if (run()?.preview?.status === 'running') {
+                    <a [class.primary]="workspaceStage() === 'review'" [class.text-button]="workspaceStage() !== 'review'" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
+                  } @else if (run()?.preview?.status === 'stopping') {
+                    <span role="status">Stopping preview<span class="loading-dots" aria-hidden="true">…</span></span>
+                  }
+                  <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
+                } @else {
+                  <button type="button" [class.primary]="workspaceStage() === 'review'" [class.secondary]="workspaceStage() !== 'review'"
+                    (click)="workspaceAction('start-preview')" [disabled]="working()">Start preview</button>
+                }
+              </div>
+            }
             @if (item().status !== 'done' && !item().archived_at) {
             @if (!workspaceStage() && run()?.preview?.url) { <p class="muted">{{run()?.preview?.url}}</p> }
             @if (run()?.preview?.error) { <dp-error-notice context="This story’s preview failed." [error]="(run()?.preview?.error) || 'No error explanation was provided.'" /> }
