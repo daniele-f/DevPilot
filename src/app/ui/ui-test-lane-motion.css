@@ -1,0 +1,56 @@
+.preview {
+  container-type: inline-size;
+  max-inline-size: 30rem;
+  border-block-start: 1px solid var(--border);
+  margin-block-start: 1rem;
+  padding-block-start: 0.75rem;
+}
+
+.preview > h3 {
+  font-size: 1rem;
+}
+
+.preview > p {
+  margin-block-start: 0.35rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.board.preview-board {
+  --preview-gap: 12px;
+  --preview-padding: 4px;
+  --preview-neighbor-width: 100px;
+  --preview-card-inset: 1px;
+  --preview-expanded-width: clamp(var(--collapsed-lane-width),
+    100cqi - 2 * var(--preview-padding) - var(--preview-gap) - var(--preview-neighbor-width), 250px);
+  --lane-card-width: calc(var(--preview-expanded-width) - 2 * var(--preview-card-inset));
+  --preview-active-track: minmax(var(--preview-expanded-width), var(--preview-expanded-width));
+  grid-template-columns: var(--preview-active-track) minmax(var(--preview-neighbor-width), var(--preview-neighbor-width));
+  gap: var(--preview-gap);
+  min-height: 31rem;
+  margin: 0;
+  padding: 8px var(--preview-padding);
+  scroll-snap-type: none;
+}
+
+.preview-board.preview-collapsed {
+  --preview-active-track: var(--collapsed-lane-track);
+}
+
+.preview-board .column-items {
+  overflow: clip;
+  overflow-clip-margin: 0px;
+  gap: 7px;
+  padding: var(--preview-card-inset);
+}
+
+@container (inline-size < 320px) {
+  .board.preview-board {
+    --preview-gap: 0px;
+    --preview-neighbor-width: 0px;
+  }
+
+  .preview-neighbor {
+    display: none;
+  }
+}
