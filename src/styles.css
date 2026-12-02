@@ -30,6 +30,10 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   :root {
     color-scheme: dark;
     --view-search-width: 320px;
+    --collapsed-lane-width: 36px;
+    /* Keep both track sizes in minmax() so they can interpolate. */
+    --collapsed-lane-track: minmax(var(--collapsed-lane-width), var(--collapsed-lane-width));
+    --lane-width-motion: 190ms ease-out;
     --bg: #111215;
     --sidebar: #151619;
     --panel: #191b1f;
@@ -471,8 +475,10 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   .acceptance-section > header { display:flex; justify-content:space-between; align-items:baseline; }
   .acceptance-section > header > span { font-size: 14px; }
   .acceptance-help { font-size: 14px; line-height:1.7; margin-bottom:15px; }
-  .acceptance-row { display:flex; align-items:flex-start; gap:8px; margin-bottom:10px;
+  .acceptance-row { display:flex; flex-direction:row; align-items:flex-start; gap:8px; margin-bottom:10px;
     padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--panel); }
+  label.acceptance-row { font-size: inherit; font-weight: inherit; }
+  label.acceptance-row:has(> input:enabled) { cursor:pointer; }
   .acceptance-row > input[type="checkbox"] { width:17px; height:17px; align-self:center; margin:0; padding:0; flex-shrink:0; accent-color:var(--accent); }
   .acceptance-row > input[type="checkbox"].checked-by-codex { accent-color:var(--ai-author); }
   .criterion-editor { flex:1; min-width:0; }
@@ -1053,16 +1059,22 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     height: 14px;
   }
   .board {
+    --board-lane-gap: 16px;
+    --expanded-lane-min: 200px;
+    --expanded-lane-max: 300px;
+    --expanded-lane-track: minmax(var(--expanded-lane-min), var(--expanded-lane-max));
     display: grid;
-    grid-template-columns: repeat(6, minmax(200px, 300px));
+    grid-template-columns: repeat(6, var(--expanded-lane-track));
     justify-content: start;
-    gap: 16px;
+    gap: var(--board-lane-gap);
     overflow-x: auto;
     min-height: 410px;
     padding-top: 24px;
     padding-bottom: 12px;
   }
   .board-column {
+    --lane-toggle-size: 22px;
+    --lane-header-spacing: 13px;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -1072,7 +1084,26 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    padding: 0 5px 13px;
+    padding: 0 5px var(--lane-header-spacing);
+  }
+  .board-column:not(.lane-collapsed) > header {
+    position: relative;
+  }
+  .board-column:not(.lane-collapsed) > header .lane-toggle::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--lane-header-spacing) / -2) 0 0;
+    z-index: 2;
+  }
+  .board-column:not(.lane-collapsed) > header:hover::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--lane-header-spacing) / -2) 0 calc(var(--lane-header-spacing) / 2);
+    pointer-events: none;
+  }
+  .board-column:not(.lane-collapsed) > header .lane-toggle:hover {
+    /* Keep the header as the containing block for the click target on hover. */
+    filter: none;
   }
   .board-column h2 {
     flex: 1;
@@ -1085,12 +1116,32 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     white-space: nowrap;
   }
   .board-column > header .icon-button {
-    width: 22px;
-    height: 22px;
+    width: var(--lane-toggle-size);
+    height: var(--lane-toggle-size);
   }
   .board-column > header .icon-button dp-icon {
     width: 14px;
     height: 14px;
+  }
+  .board-column > header .lane-toggle dp-icon {
+    position: absolute;
+    top: 4px;
+    left: calc(100% - 23px);
+    pointer-events: none;
+    rotate: 0deg;
+  }
+  .board-column > header:has(> .lane-toggle) > h2 {
+    position: absolute;
+    top: 0;
+    left: 5px;
+    height: var(--lane-toggle-size);
+    width: max-content;
+    transform-origin: left center;
+    rotate: 0deg;
+    z-index: 1;
+  }
+  .board-column > header .lane-toggle {
+    margin-inline-start: auto;
   }
   .column-items {
     display: flex;
@@ -1108,15 +1159,34 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   .column-items[hidden] {
     display: none;
   }
+  .lane-cards {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+  }
+  .lane-collapsed > .column-items[inert] {
+    position: absolute;
+    inset: calc(var(--lane-toggle-size) + var(--lane-header-spacing)) 0 auto;
+    min-height: 0;
+    padding: 0;
+  }
+  .column-items:not([inert]) > .lane-cards-leave,
+  .column-items > .lane-cards-leave:has(~ .lane-cards) {
+    position: absolute;
+    visibility: hidden;
+  }
   .lane-collapsed .cdk-drag-placeholder {
     display: none;
+  }
+  .board-column.lane-collapsed,
+  .board-column:not(.lane-collapsed) > header:hover::before {
+    border: 1px solid var(--border);
+    border-radius: 8px;
   }
   .board-column.lane-collapsed {
     position: relative;
     align-self: start;
     height: 200px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
     background: var(--panel);
   }
   .board-column.lane-collapsed > header {
@@ -1133,7 +1203,12 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     align-items: flex-start;
     padding: 8px 0;
     border-radius: inherit;
-    z-index: 1;
+    z-index: 2;
+  }
+  .board-column.lane-collapsed > header .lane-toggle dp-icon {
+    top: 8px;
+    left: calc(50% - 7px);
+    rotate: 180deg;
   }
   .board-column.lane-collapsed > header .lane-toggle:hover {
     background: color-mix(in srgb, var(--column-color) 10%, transparent);
@@ -1142,13 +1217,56 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     outline: 2px solid var(--column-color);
     outline-offset: 2px;
   }
-  .board-column.lane-collapsed h2 {
+  .board-column.lane-collapsed > header:not(:has(> .lane-toggle)) > h2 {
     writing-mode: vertical-rl;
     flex: none;
     gap: 8px;
   }
-  .lane-collapsed .count {
-    writing-mode: horizontal-tb;
+  .board-column.lane-collapsed > header:has(> .lane-toggle) > h2 {
+    top: 27px;
+    left: 50%;
+    rotate: 90deg;
+  }
+  .board-column.lane-collapsed > header .count {
+    rotate: -90deg;
+    translate: -4px 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .board-lane-motion {
+      transition: grid-template-columns var(--lane-width-motion);
+    }
+    .board-lane-motion > .board-column > .column-items {
+      overflow: clip;
+      overflow-clip-margin: 6px;
+    }
+    .workspace-board {
+      container-type: inline-size;
+    }
+    .workspace-board > .board-column {
+      --lanes-sharing-width: var(--expanded-lane-count);
+      /* Match the grid's settled track width so the cards never rewrap during the transition. */
+      --lane-card-width: calc(clamp(var(--expanded-lane-min),
+        (100cqi - (var(--lane-count) - 1) * var(--board-lane-gap)
+          - (var(--lane-count) - var(--lanes-sharing-width)) * var(--collapsed-lane-width))
+          / max(1, var(--lanes-sharing-width)), var(--expanded-lane-max)) - 2px);
+    }
+    .workspace-board > .lane-collapsed {
+      /* Outgoing cards use the width from before this lane collapsed. */
+      --lanes-sharing-width: calc(var(--expanded-lane-count) + 1);
+    }
+    .lane-cards {
+      inline-size: var(--lane-card-width, auto);
+    }
+    .lane-cards-enter {
+      animation: lane-cards-rise 155ms ease-out both;
+    }
+    .lane-cards-leave {
+      animation: lane-cards-rise 155ms ease-in reverse both;
+    }
+    @keyframes lane-cards-rise {
+      from { opacity: 0; translate: 0 10px; }
+      to { opacity: 1; translate: 0 0; }
+    }
   }
   .item-card {
     position: relative;
@@ -1334,7 +1452,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     gap: 10px;
     color: var(--dim);
   }
-  .column-items:has(> .card-placeholder) > .empty-column {
+  .column-items:has(.card-placeholder) .empty-column {
     display: none;
   }
   .empty-column > span {
@@ -1907,9 +2025,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     border-top: 1px solid var(--border);
   }
   .notes {
-    margin-top: 34px;
-    border-top: 1px solid var(--border);
-    padding-top: 24px;
+    margin-top: 10px;
   }
   .notes-controls {
     display: flex;
@@ -2392,7 +2508,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
       padding: 44px 45px;
     }
     .board {
-      gap: 20px;
+      --board-lane-gap: 20px;
     }
     .card-open {
       padding: 18px;
@@ -2421,7 +2537,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
       padding: 0 24px;
     }
     .board {
-      gap: 12px;
+      --board-lane-gap: 12px;
     }
     .story-content h1 {
       font-size: 47px;
@@ -2669,9 +2785,9 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
       font-size: 15px;
     }
     .board {
-      grid-template-columns: repeat(6, 245px);
-      --expanded-lane-width: 245px;
-      gap: 14px;
+      --expanded-lane-min: 245px;
+      --expanded-lane-max: 245px;
+      --board-lane-gap: 14px;
       margin-right: -18px;
       padding-right: 18px;
       scroll-snap-type: x proximity;
@@ -2893,6 +3009,9 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
 .codex-stage-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: 18px; align-items: start; }
 .codex-stage-grid-conversation { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
 .codex-stage-grid-conversation > .codex-stage-stack:only-child { grid-column: 1 / -1; }
+.codex-stage-grid-build { row-gap: 14px; }
+.codex-stage-grid-build:not(:has(> details)) { grid-template-columns: minmax(0, 1fr); }
+.codex-stage-grid-build > .codex-stage-stack { grid-column: 1; }
 .codex-stage-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
 .codex-stage-stack:empty { display: none; }
 .codex-stage-section, .codex-stage .codex-request {

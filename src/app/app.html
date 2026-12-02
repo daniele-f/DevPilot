@@ -320,7 +320,9 @@
         }
       </div>
       } @else if(view()==='board' && !archived()){
-      <div class="board" dpBoardKeyboard cdkDropListGroup [style.grid-template-columns]="boardColumns()">
+      <div class="board board-lane-motion workspace-board" dpBoardKeyboard cdkDropListGroup
+        [style.grid-template-columns]="boardColumns()" [style.--lane-count]="statuses.length"
+        [style.--expanded-lane-count]="expandedLaneCount()">
         @for(status of statuses;track status.id){
         @let count = column(status.id).length;
         <section class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)" [style.--column-color]="status.color"
@@ -334,17 +336,19 @@
                 >{{laneCollapsed(status.id) && count > 99 ? '99+' : count}}</span
               >
             </h2>
-            <button dpCollapseToggle class="lane-toggle"
+            <button dpCollapseToggle lane
               [target]="status.label + ' lane'" [titleTarget]="status.label"
+              [laneCount]="count"
               [expanded]="!laneCollapsed(status.id)" [controls]="'lane-items-' + status.id"
               (click)="toggleLane(status.id)"></button>
           </header>
           <div
             class="column-items"
             [id]="'lane-items-' + status.id"
-            [hidden]="laneCollapsed(status.id)"
+            [attr.inert]="laneCollapsed(status.id) ? '' : null"
           >
             @if (!laneCollapsed(status.id)) {
+            <div class="lane-cards" animate.enter="lane-cards-enter" animate.leave="lane-cards-leave">
             @for(item of column(status.id);track item.id){
             <article
               class="item-card"
@@ -398,6 +402,7 @@
               <dp-icon name="plus" /> Add Story
             </button>
             }
+            </div>
             }
           </div>
         </section>

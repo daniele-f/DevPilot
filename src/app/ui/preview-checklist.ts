@@ -1,5 +1,5 @@
 import { CardText } from './card-references';
-import { Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { PREVIEW_CHECKLIST, PREVIEW_CONTEXT, PreviewChecklistValue } from '../core/preview-context';
 import { Icon } from './icon';
 import { PreviewPreferences } from '../core/preview-preferences';
@@ -7,6 +7,10 @@ import { PreviewPreferences } from '../core/preview-preferences';
 @Component({
   selector: 'dp-preview-checklist',
   imports: [CardText, Icon],
+  host: {
+    '(document:visibilitychange)': 'saveScrollWhenHidden()',
+    '(window:pagehide)': 'saveScrollBeforeLeaving()',
+  },
   template: `
     @if (context(); as preview) {
       <section #panel popover="manual" class="checklist" [class.on-left]="atLeft()" [class.minimized]="minimized()"
@@ -34,7 +38,7 @@ import { PreviewPreferences } from '../core/preview-preferences';
             <dp-icon [name]="minimized() ? 'plus' : 'minimise'" [class.lowered]="!minimized()" />
           </button>
         </header>
-        <div id="preview-checklist-body" [hidden]="minimized()" class="body">
+        <div #body id="preview-checklist-body" [hidden]="minimized()" class="body" (scroll)="rememberScroll()">
           <p class="source">Source story #{{preview.cardNumber}}</p>
           @if (loadError()) {
             <p role="alert">{{loadError()}} <button type="button" (click)="refresh()">Retry</button></p>
@@ -96,7 +100,11 @@ export class PreviewChecklist {
   readonly context = inject(PREVIEW_CONTEXT);
   private readonly api = inject(PREVIEW_CHECKLIST);
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  private readonly body = viewChild<ElementRef<HTMLElement>>('body');
   private readonly preferences = inject(PreviewPreferences);
+  private readonly scrollPositionReady = computed(() => this.preferences.checklistScrollTop() !== null);
+  private readonly checklistLoaded = computed(() => this.value() !== null);
+  private lastScrollTop: number | null = null;
   readonly left = this.preferences.checklistLeft.asReadonly();
   readonly sidePanelOpen = input(false);
   readonly atLeft = computed(() => this.sidePanelOpen() || this.left());
@@ -117,7 +125,26 @@ export class PreviewChecklist {
   }
 
   toggleMinimized(): void {
+    this.rememberScroll();
     this.preferences.set('checklistMinimized', !this.minimized());
+  }
+
+  protected rememberScroll(): void {
+    const body = this.body()?.nativeElement;
+    if (!body || this.minimized() || this.lastScrollTop === null) return;
+    const top = Math.max(0, body.scrollTop);
+    if (top === this.lastScrollTop) return;
+    this.lastScrollTop = top;
+    this.preferences.rememberChecklistScroll(top);
+  }
+
+  protected saveScrollBeforeLeaving(): void {
+    this.rememberScroll();
+    this.preferences.flushChecklistScroll();
+  }
+
+  protected saveScrollWhenHidden(): void {
+    if (document.visibilityState === 'hidden') this.saveScrollBeforeLeaving();
   }
 
   constructor() {
@@ -144,6 +171,14 @@ export class PreviewChecklist {
     effect(() => {
       const element = this.panel()?.nativeElement;
       if (element && !element.matches(':popover-open')) element.showPopover();
+    });
+    afterRenderEffect(() => {
+      const body = this.body()?.nativeElement;
+      this.lastScrollTop = null;
+      if (!body || !this.context() || this.minimized() || !this.checklistLoaded() || !this.scrollPositionReady()) return;
+      // Wait until the async checklist is visible so the browser can resolve the saved offset.
+      body.scrollTop = untracked(this.preferences.checklistScrollTop) ?? 0;
+      this.lastScrollTop = body.scrollTop;
     });
   }
 

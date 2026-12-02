@@ -173,8 +173,7 @@ dd {
   gap: 0.25rem 1rem;
 }
 
-.sample-result,
-.showcase-lane {
+.sample-result {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -182,18 +181,17 @@ dd {
   overflow-wrap: anywhere;
 }
 
-.showcase-lane > header {
-  padding: 0;
+.board.showcase-lane-board {
+  container-type: inline-size;
+  --lane-card-width: calc(min(100cqi, 300px) - 2px);
+  grid-template-columns: minmax(0px, 300px);
+  min-height: 221px;
+  margin: 0;
+  padding: 7px 0;
 }
 
-.showcase-lane > header .icon-button {
-  width: 2rem;
-  height: 2rem;
-}
-
-.showcase-lane .sample-result {
-  border: 0;
-  padding-inline: 0.25rem;
+.board.showcase-lane-closed {
+  grid-template-columns: var(--collapsed-lane-track);
 }
 
 .showcase-progress {
