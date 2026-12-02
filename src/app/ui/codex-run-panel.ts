@@ -667,7 +667,7 @@ export class CodexRunPanel implements OnChanges {
   private readonly workspaceWait = signal<'prepare' | 'start-preview' | 'merge' | 'resolve_conflicts' | null>(null);
   readonly previewStartPending = signal(false);
   readonly previewStarting = computed(() => this.previewStartPending() || this.run()?.preview?.status === 'starting');
-  readonly testingPreparationPending = computed(() => this.previewStarting() || !!this.run()?.conflict_recovery_pending);
+  readonly conflictRecoveryPending = computed(() => !!this.run()?.conflict_recovery_pending);
   readonly previewCanStop = computed(() => this.previewStarting() || this.run()?.preview?.status === 'running' || this.run()?.preview?.status === 'stopping');
   readonly workspaceLoadingLabel = computed(() => {
     const wait = this.workspaceWait();
