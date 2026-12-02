@@ -26,6 +26,13 @@ export interface PreviewContext {
   mainUrl: string;
 }
 
+export function previewStoryUrl(preview: PreviewContext | null): string | null {
+  if (!preview) return null;
+  const url = new URL(preview.mainUrl);
+  url.searchParams.set('story', String(preview.cardNumber));
+  return url.href;
+}
+
 // Production and non-preview workspaces have no preview identity.
 export const PREVIEW_CONTEXT = new InjectionToken<Signal<PreviewContext | null>>('Preview context', {
   providedIn: 'root', factory: () => signal<PreviewContext | null>(null).asReadonly(),
