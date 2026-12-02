@@ -1,5 +1,4 @@
 import { CardText } from './card-references';
-import { PreviewBadge } from './preview-badge';
 import { ErrorNotice } from './error-notice';
 import { RewriteText } from './rewrite-text';
 import { CodexModelPicker } from './codex-model-picker';
@@ -86,7 +85,7 @@ export interface ItemPanelPosition {
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [ContextStories, ForkStoryDialog, CardText, PreviewBadge, CdkScrollable, RewriteText, CodexModelPicker, ActivityTooltip, TimelineFilter, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure],
+  imports: [ContextStories, ForkStoryDialog, CardText, CdkScrollable, RewriteText, CodexModelPicker, ActivityTooltip, TimelineFilter, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure],
   template: `
     @if (forkOpen() && item(); as source) {
       <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
@@ -104,7 +103,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
     }
     <div class="sheet-backdrop" [inert]="!!confirmation() || missingTitle() || navigationBusy()" (click)="requestPanelDismiss()" (wheel)="onScrollWheel($event)"></div>
     <section
-      class="item-sheet"
+      class="item-sheet story-sheet"
       [class.item-sheet-reference-child]="canGoBack()"
       [class.item-sheet-workspace]="workspaceView()"
       [class.item-sheet-workspace-right]="workspaceView() && initialPosition()?.rightAligned"
@@ -121,7 +120,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
     >
       <header class="sheet-header" [hidden]="!!workspaceView()">
         <div class="card-header-content"><div class="card-heading">
-        <dp-preview-badge [labelOnly]="true" />
         @if (!item()) { <span class="eyebrow">NEW STORY</span> }
         @if (item()?.card_number; as number) {
           <ng-container [ngTemplateOutlet]="cardNumber" [ngTemplateOutletContext]="{number}" />
@@ -157,24 +155,31 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
       </header>
       @if (workspaceView() && item(); as current) {
         <header class="story-workspace-header">
-          <button #backToStory type="button" class="secondary" [disabled]="panelDismissBlocked()" (click)="requestPanelDismiss()">
-            <dp-icon name="arrow-left" /> {{canGoBack() ? 'Back to previous story' : 'Back to story'}}
-          </button>
-          <div class="story-workspace-title card-heading">
-            @if (current.card_number; as number) {
-              <ng-container [ngTemplateOutlet]="cardNumber" [ngTemplateOutletContext]="{number}" />
-            }
-            <dp-card-text [text]="current.title" />
-            @if (workspaceView() === 'story' && current.forked_from_number; as number) {
-              <span class="muted">Forked from <dp-card-text [text]="'#' + number" /></span>
-            }
+          <div class="story-workspace-heading">
+            <button #backToStory type="button" class="secondary" [disabled]="panelDismissBlocked()" (click)="requestPanelDismiss()">
+              <dp-icon name="arrow-left" /> {{canGoBack() ? 'Back to previous story' : 'Back to story'}}
+            </button>
+            <div class="story-workspace-title card-heading">
+              @if (current.card_number; as number) {
+                <ng-container [ngTemplateOutlet]="cardNumber" [ngTemplateOutletContext]="{number}" />
+              }
+              <dp-card-text [text]="current.title" />
+              @if (workspaceView() === 'story' && current.forked_from_number; as number) {
+                <span class="muted">Forked from <dp-card-text [text]="'#' + number" /></span>
+              }
+            </div>
+            @if (copyError() && workspaceStage()) { <dp-error-notice context="Story action failed." [error]="copyError()" /> }
           </div>
-          <dp-preview-badge [labelOnly]="true" />
-          <button type="button" class="icon-button story-workspace-close" aria-label="Close story" title="Close story"
-            [disabled]="panelDismissBlocked()" (click)="requestClose()">
-            <dp-icon name="close" />
-          </button>
-          @if (copyError() && workspaceStage()) { <dp-error-notice context="Story action failed." [error]="copyError()" /> }
+          <div class="sheet-header-actions">
+            <button type="button" class="icon-button" aria-label="Minimise story to side panel" title="Minimise to side panel"
+              [disabled]="panelDismissBlocked()" (click)="returnToStory()">
+              <dp-icon name="panel-right" />
+            </button>
+            <button type="button" class="icon-button" aria-label="Close story" title="Close story"
+              [disabled]="panelDismissBlocked()" (click)="requestClose()">
+              <dp-icon name="close" />
+            </button>
+          </div>
         </header>
         <nav class="story-workspace-nav" aria-label="Workspace views">
           @let work = workEntry();
@@ -543,11 +548,26 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         }
         </div>
       </div>
-      <footer class="sheet-footer" [hidden]="!!workspaceStage()">
+      @if (item(); as current) {
+          <div class="story-workspace-scroll" [hidden]="!workspaceStage()" cdkScrollable #workspaceScroll
+            (scroll)="updateScrollPosition()" (touchstart)="onScrollTouchStart($event)"
+            (touchmove)="onScrollTouchMove($event)" (touchend)="scrollTouchY = null" (touchcancel)="scrollTouchY = null"
+            (pointerdown)="onScrollPointerDown($event)">
+            <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [useWorkspace]="true" [workspaceStage]="workspaceStage()"
+              [workspaceVisit]="workspaceVisit()" [reviewChecklist]="reviewChecklist"
+              [progressNotes]="workNotes()" [hasNoteDraft]="!!noteBody.trim() || !!draftQuote() || !!noteImagePreviews().length"
+              (sendNoteDraft)="requestWork($event)" (stageStarted)="onWorkspaceStageStarted($event)"
+              (statusRequested)="openStatusSelector()" (toolPermissionsSettings)="requestClose('tool-permissions')" />
+          </div>
+      }
+      @if (workspaceStage() && (error() || validationError()); as footerError) {
+        <dp-error-notice context="Story action failed." [error]="footerError" />
+      }
+      <footer class="sheet-footer">
         @if (canScroll() || canGoBack()) {
           <div class="card-side-controls">
             @if (canScroll()) {
-            <div class="card-scroll-controls" role="group" aria-label="Story scrolling">
+            <div class="card-scroll-controls" role="group" aria-label="Scroll controls">
             <button type="button" class="icon-button card-scroll-arrow" aria-label="Scroll to top"
               title="Scroll to top and keep following" [class.active]="autoScroll() === 'top'"
               [attr.aria-pressed]="autoScroll() === 'top'" (click)="startAutoScroll('top')">
@@ -608,15 +628,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           @if (busy()) { <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Create story }
         </button> }
       </footer>
-      @if (item(); as current) {
-          <div class="story-workspace-scroll" [hidden]="!workspaceStage()" cdkScrollable #workspaceScroll>
-            <dp-codex-run-panel [item]="current" [blocked]="codexBlocked()" [useWorkspace]="true" [workspaceStage]="workspaceStage()"
-              [workspaceVisit]="workspaceVisit()" [reviewChecklist]="reviewChecklist"
-              [progressNotes]="workNotes()" [hasNoteDraft]="!!noteBody.trim() || !!draftQuote() || !!noteImagePreviews().length"
-              (sendNoteDraft)="requestWork($event)" (stageStarted)="onWorkspaceStageStarted($event)"
-              (statusRequested)="openStatusSelector()" (toolPermissionsSettings)="requestClose('tool-permissions')" />
-          </div>
-      }
       <!-- Floating preview tools belong to the story's modal and focus boundary. -->
       <ng-content select="dp-preview-checklist" />
     </section>
@@ -691,7 +702,9 @@ export class ItemPanel implements OnInit, OnChanges {
   private restoringPosition = false;
   readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'delete' | 'tool-permissions' | 'reference'; note?: Element | null } | null>(null);
   confirmationBusy(): boolean {
-    return this.navigationBusy() || this.busy() || this.saving() || this.noteBusy() || !!this.codexPanel()?.working();
+    const codex = this.codexPanel();
+    return this.navigationBusy() || this.busy() || this.saving() || this.noteBusy()
+      || !!codex?.working() || !!codex?.testingPreparationPending();
   }
   panelDismissBlocked(): boolean {
     return !!this.confirmation() || this.missingTitle() || this.confirmationBusy();
@@ -777,6 +790,7 @@ export class ItemPanel implements OnInit, OnChanges {
       if (this.workspaceView() !== view) return;
       if (view === 'story') this.restoreScrollPosition(this.workspaceStoryScrollTop);
       else this.workspaceScroll()?.nativeElement.scrollTo({ top: 0 });
+      this.updateScrollPosition();
       this.element.nativeElement.querySelector<HTMLElement>('.story-workspace-nav [aria-current="page"]')?.focus();
     }, { injector: this.injector });
   }
@@ -792,6 +806,7 @@ export class ItemPanel implements OnInit, OnChanges {
     const focus = this.storyFocus;
     this.storyFocus = null;
     afterNextRender(() => {
+      this.updateScrollPosition();
       if (restoreFocus) {
         this.restoreScrollPosition(this.storyScrollTop);
         const target = focus?.isConnected && this.element.nativeElement.contains(focus) ? focus
@@ -1219,6 +1234,11 @@ export class ItemPanel implements OnInit, OnChanges {
       });
       observer.observe(root);
       observer.observe(content);
+      const workspace = this.workspaceScroll()?.nativeElement;
+      if (workspace) {
+        observer.observe(workspace);
+        if (workspace.firstElementChild) observer.observe(workspace.firstElementChild);
+      }
       destroyRef.onDestroy(() => observer.disconnect());
     });
     // Run after textarea fitting and other render writes have changed content height.
@@ -1298,14 +1318,13 @@ export class ItemPanel implements OnInit, OnChanges {
     target?.focus({ preventScroll: true });
   }
   updateScrollPosition(): void {
-    const root = this.scrollArea()?.nativeElement;
-    if (!root) return;
-    this.canScroll.set(root.scrollHeight > root.clientHeight + 2);
+    const root = this.visibleScrollArea();
+    this.canScroll.set(!!root && root.scrollHeight > root.clientHeight + 2);
   }
   startAutoScroll(direction: 'top' | 'bottom'): void {
     this.cancelScrollAnimation();
     this.autoScroll.set(direction);
-    const root = this.scrollArea()?.nativeElement;
+    const root = this.visibleScrollArea();
     if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.followScrollEdge();
       this.updateScrollPosition();
@@ -1314,7 +1333,7 @@ export class ItemPanel implements OnInit, OnChanges {
     const startTop = root.scrollTop;
     const started = performance.now();
     const animate = (now: number) => {
-      if (this.destroyed || this.autoScroll() !== direction || this.scrollArea()?.nativeElement !== root) {
+      if (this.destroyed || this.autoScroll() !== direction || this.visibleScrollArea() !== root) {
         this.scrollAnimation = null;
         return;
       }
@@ -1366,7 +1385,7 @@ export class ItemPanel implements OnInit, OnChanges {
     }
   }
   private lockForScrollDelta(delta: number, target: EventTarget | null): void {
-    const root = this.scrollArea()?.nativeElement;
+    const root = this.visibleScrollArea();
     if (!root || !delta || root.scrollHeight <= root.clientHeight + 2) return;
     // A nested scroller gets first use of the gesture until it reaches its edge.
     let element = target instanceof HTMLElement ? target : null;
@@ -1388,10 +1407,9 @@ export class ItemPanel implements OnInit, OnChanges {
     }
   }
   onScrollWheel(event: WheelEvent, fromRewritePopup = false): void {
-    if (this.workspaceStage()) return;
     if (this.confirmation() || event.ctrlKey || event.defaultPrevented || !event.deltaY
       || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-    const root = this.scrollArea()?.nativeElement;
+    const root = this.visibleScrollArea();
     if (!root) return;
     const target = event.target;
     const outsideContent = fromRewritePopup || !(target instanceof Node) || !root.contains(target);
@@ -1432,7 +1450,7 @@ export class ItemPanel implements OnInit, OnChanges {
     this.scrollTouchY = y;
   }
   onScrollPointerDown(event: PointerEvent): void {
-    const root = this.scrollArea()?.nativeElement;
+    const root = this.visibleScrollArea();
     if (!root || event.pointerType !== 'mouse' || event.target !== root) return;
     // Padding also targets the scroll area. Only a click in the native scrollbar
     // gutter should unlock it; clientLeft includes a left-side scrollbar in RTL.
@@ -1447,13 +1465,12 @@ export class ItemPanel implements OnInit, OnChanges {
     if (inScrollbar) this.stopAutoScroll();
   }
   onScrollKeyDown(event: KeyboardEvent): void {
-    if (this.workspaceStage()) return;
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     if (!['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return;
     const target = event.target;
     if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]')) return;
     if (['PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
-      const root = this.scrollArea()?.nativeElement;
+      const root = this.visibleScrollArea();
       const outsideScrollArea = root && target instanceof Node && !root.contains(target);
       const delta = event.key === 'PageUp' || event.key === 'Home' ? -1 : 1;
       this.unlockForScrollDelta(delta);
@@ -1470,7 +1487,7 @@ export class ItemPanel implements OnInit, OnChanges {
       }
       return;
     }
-    const root = this.scrollArea()?.nativeElement;
+    const root = this.visibleScrollArea();
     if (!root || !(target instanceof Node) || !root.contains(target)) return;
     if (target instanceof HTMLElement && target.closest('input, textarea, select, button, [contenteditable]')) return;
     const upward = ['ArrowUp', 'PageUp', 'Home'].includes(event.key) || (event.key === ' ' && event.shiftKey);
@@ -1478,7 +1495,7 @@ export class ItemPanel implements OnInit, OnChanges {
     this.lockForScrollDelta(upward ? -1 : 1, event.target);
   }
   private followScrollEdge(): void {
-    const root = this.scrollArea()?.nativeElement;
+    const root = this.visibleScrollArea();
     const direction = this.autoScroll();
     if (!root || !direction || this.destroyed || this.scrollAnimation !== null) return;
     const top = direction === 'top' ? 0 : Math.max(0, root.scrollHeight - root.clientHeight);
@@ -2004,7 +2021,7 @@ export class ItemPanel implements OnInit, OnChanges {
       if (this.destroyed || request !== this.noteRequest) return;
       if (mutation !== this.noteMutation) { this.pendingNotesRefresh = true; return; }
       for (const event of this.bufferedNoteEvents) notes = applyNoteEvent(notes, event, item.id);
-      if (this.notesLoading() && this.autoScroll() === 'bottom') this.notesLoadedWhileFollowingBottom = true;
+      if (!this.workspaceStage() && this.notesLoading() && this.autoScroll() === 'bottom') this.notesLoadedWhileFollowingBottom = true;
       this.acceptNotes(notes);
     } catch (e) {
       if (!this.destroyed && request === this.noteRequest && mutation === this.noteMutation) this.notesError.set(message(e));

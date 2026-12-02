@@ -35,7 +35,6 @@ import { ItemPanel, type ItemPanelContent, type ItemPanelPosition } from "./ui/i
 import { SettingsPage } from "./ui/settings-page";
 import { SettingsPreferences } from './core/settings-preferences';
 import { WorkflowSummary } from "./ui/workflow-summary";
-import { PreviewBadge } from './ui/preview-badge';
 import { PreviewStatus } from './ui/preview-status';
 import { PreviewChecklist } from './ui/preview-checklist';
 import { CodexStatusPill } from './ui/codex-status-pill';
@@ -77,7 +76,6 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     GitGraph,
     SettingsPage,
     WorkflowSummary,
-    PreviewBadge,
     PreviewStatus,
     PreviewChecklist,
     CodexStatusPill,

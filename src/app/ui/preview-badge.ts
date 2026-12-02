@@ -13,7 +13,7 @@ import { CardText, MarkdownLabel } from './card-references';
         <span class="preview-title"><dp-card-text [text]="preview.cardTitle" [links]="false" /></span>
       </ng-template>
       @if (labelOnly()) {
-        <div class="preview-label preview-label-static" [attr.title]="preview.cardTitle | markdownLabel">
+        <div class="preview-label" [attr.title]="preview.cardTitle | markdownLabel">
           <ng-container [ngTemplateOutlet]="label" />
         </div>
       } @else {
@@ -34,21 +34,22 @@ import { CardText, MarkdownLabel } from './card-references';
     :host:empty { display: none; }
     details { position: relative; }
     .preview-label { display: flex; align-items: center; gap: 6px;
-      padding: 5px 9px; border: 1px solid var(--preview-border); border-radius: 5px; background: #fbbf2420;
+      padding: 5px 9px; border: 1px solid var(--preview-border); border-radius: 999px;
+      background: color-mix(in srgb, #fbbf24 13%, var(--panel)); box-shadow: var(--shadow-compact);
       color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; }
     .preview-label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #d99a16; }
     .preview-label::before, .preview-id { flex-shrink: 0; }
-    .preview-title { min-width: 0; max-width: min(32vw, 360px); overflow: hidden; text-overflow: ellipsis; }
-    .preview-label-static .preview-title { max-width: 360px; }
+    .preview-title { min-width: 0; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
     summary { cursor: pointer; list-style: none; }
     summary::-webkit-details-marker { display: none; }
     summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-    .preview-details { position: absolute; right: 0; top: calc(100% + 10px); z-index: 12;
+    .preview-details { position: absolute; left: 50%; top: calc(100% + 10px); transform: translateX(-50%); z-index: 12;
       width: 280px; max-width: calc(100vw - 32px); padding: 16px; border: 1px solid var(--border);
-      border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: var(--shadow-compact); }
+      border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: var(--shadow-compact);
+      box-sizing: border-box; }
+    :host(.at-bottom) .preview-details { top: auto; bottom: calc(100% + 10px); }
     p { margin: 0 0 12px; font-size: 14px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
     a { color: var(--text); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
-    @media (max-width: 760px) { .preview-details { position: fixed; left: 16px; right: 16px; top: 64px; width: auto; } }
   `,
 })
 export class PreviewBadge {

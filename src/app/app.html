@@ -22,7 +22,7 @@
 } @else if (!auth.user() || auth.recovery()) {
 <dp-auth (signInPhase)="signInPhase.set($event)" />
 } @else {
-<dp-preview-status [attr.inert]="panel() || activityOpen() ? '' : null" [workspace]="previewWorkspace" />
+<dp-preview-status [blocked]="!!panel() || activityOpen()" [workspace]="previewWorkspace" />
 @if (!panel()) {
 <dp-preview-checklist [attr.inert]="activityOpen() ? '' : null" [sidePanelOpen]="previewChecklistSidePanelOpen()" />
 }
@@ -159,7 +159,13 @@
         ><span class="breadcrumb-slash desktop-only">/</span
         ><dp-icon [name]="settingsOpen() ? 'settings' : 'folder'" /><strong
           ><dp-card-text [text]="settingsOpen() ? settingsProject()?.name || settingsTitle() : store.project()?.name || 'Projects'" [links]="false" /></strong
-        ><dp-preview-badge />
+        >
+        @if (!panel() && previewSourceStoryUrl(); as sourceStoryUrl) {
+          <a class="secondary preview-link" [href]="sourceStoryUrl" target="_blank" rel="noopener noreferrer"
+            aria-label="Open source story (opens in a new tab)">
+            Open source story <span aria-hidden="true">↗</span>
+          </a>
+        }
       </div>
       <div class="activity-control">
         <button type="button" class="activity-trigger" (click)="activityOpen.set(!activityOpen())" [attr.aria-label]="'Need attention: ' + attentionCount() + ' stories'" title="Need attention" [attr.aria-expanded]="activityOpen()" aria-haspopup="dialog" aria-controls="attention-activity">{{attentionCount()}}</button>
@@ -591,7 +597,8 @@
   <div class="codex-attention-toast" [inert]="!!panel() || activityOpen()">
     <dp-error-notice [error]="codexSyncError()" />
     @if (previewSourceStoryUrl(); as sourceStoryUrl) {
-      <a class="secondary" [href]="sourceStoryUrl">Open source story</a>
+      <a class="secondary" [href]="sourceStoryUrl" target="_blank" rel="noopener noreferrer"
+        aria-label="Open source story (opens in a new tab)">Open source story</a>
     }
   </div>
 }
