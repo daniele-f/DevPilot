@@ -127,18 +127,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         @if (item()?.card_number; as number) {
           <ng-container [ngTemplateOutlet]="cardNumber" [ngTemplateOutletContext]="{number}" />
         }
-        @if (codexPanel(); as panel) {
-          @if (panel.run(); as run) {
-            @if (run.id) {
-              <dp-codex-status-pill [status]="run.status" />
-            }
-          }
-          @if (panel.rewriteProposal(); as proposal) {
-            <button type="button" class="secondary" [disabled]="removed()" (click)="openRewriteReview()">
-              {{proposal.stale ? 'Review outdated changes' : 'Changes need approval'}}
-            </button>
-          }
-        }
+        <ng-container [ngTemplateOutlet]="codexHeaderControls" />
         @if (item()?.forked_from_number; as number) {
           <span class="muted">Forked from <dp-card-text [text]="'#' + number" /></span>
         }
@@ -175,6 +164,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             @if (current.card_number; as number) {
               <ng-container [ngTemplateOutlet]="cardNumber" [ngTemplateOutletContext]="{number}" />
             }
+            <ng-container [ngTemplateOutlet]="codexHeaderControls" />
             <dp-card-text [text]="current.title" />
             @if (workspaceView() === 'story' && current.forked_from_number; as number) {
               <span class="muted">Forked from <dp-card-text [text]="'#' + number" /></span>
@@ -632,6 +622,20 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         [attr.aria-label]="'Copy #'+number+' and title to clipboard'" title="Copy story ID and title">#{{number}}</button>
       <span class="muted card-copy-status" role="status">{{numberCopied() ? 'Copied' : ''}}</span>
     </ng-template>
+    <ng-template #codexHeaderControls>
+      @if (codexPanel(); as panel) {
+        @if (panel.run(); as run) {
+          @if (run.id) {
+            <dp-codex-status-pill [status]="run.status" />
+          }
+        }
+        @if (panel.rewriteProposal(); as proposal) {
+          <button type="button" class="secondary" [disabled]="removed()" (click)="openRewriteReview()">
+            {{proposal.stale ? 'Review outdated changes' : 'Changes need approval'}}
+          </button>
+        }
+      }
+    </ng-template>
     <ng-template #criterionCheckbox let-entry="entry" let-index="index" let-review="review">
       <input type="checkbox" [ngModelOptions]="{standalone: true}" [ngModel]="entry.completed" (ngModelChange)="checkCriterion(index, $event)"
         [class.checked-by-codex]="entry.completed && entry.checked_by === 'codex'"
@@ -768,6 +772,10 @@ export class ItemPanel implements OnInit, OnChanges {
   }
 
   openRewriteReview(): void {
+    if (this.workspaceView() === 'review') {
+      this.codexPanel()?.focusRewriteProposal();
+      return;
+    }
     this.openWorkspace('review');
     afterNextRender(() => {
       if (this.workspaceView() === 'review') this.codexPanel()?.focusRewriteProposal();
