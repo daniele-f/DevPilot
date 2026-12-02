@@ -723,13 +723,15 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly backRequested = output<void>();
   private restoringPosition = false;
   readonly confirmation = signal<{ message: string; action: 'note' | 'close' | 'archive' | 'delete' | 'tool-permissions' | 'reference'; note?: Element | null } | null>(null);
-  confirmationBusy(): boolean {
+  confirmationBusy(action = this.confirmation()?.action): boolean {
     const codex = this.codexPanel();
+    // A preview can keep starting after dismissal. Keep archive and delete guarded.
     return this.navigationBusy() || this.busy() || this.saving() || this.noteBusy()
-      || !!codex?.working() || !!codex?.testingPreparationPending();
+      || !!codex?.working() || !!codex?.conflictRecoveryPending()
+      || ((!action || action === 'archive' || action === 'delete') && !!codex?.previewStarting());
   }
   panelDismissBlocked(): boolean {
-    return !!this.confirmation() || this.missingTitle() || this.confirmationBusy();
+    return !!this.confirmation() || this.missingTitle() || this.confirmationBusy('close');
   }
   cancelConfirmation(target: HTMLElement | null): void {
     this.referenceNavigation = undefined;
