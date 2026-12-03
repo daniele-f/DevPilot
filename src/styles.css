@@ -2000,13 +2000,30 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     font-size: 14px;
   }
   .story-sheet > .sheet-footer { flex: 0 0 auto; }
-  .sheet-footer:has(.story-archive-action, .card-scroll-footer) {
+  .sheet-footer:has(.story-archive-action),
+  .story-footer-start {
     flex-wrap: wrap;
   }
-  .card-scroll-footer {
-    flex-basis: 100%;
+  .story-footer-start {
     display: flex;
-    justify-content: center;
+    align-items: center;
+    gap: 8px;
+  }
+  .sheet-footer:has(.card-scroll-footer) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    column-gap: clamp(4px, 2vw, 16px);
+  }
+  .sheet-footer:has(.card-scroll-footer) > button {
+    justify-self: end;
+  }
+  .sheet-footer:has(.card-scroll-footer) :is(.story-footer-start > button, .card-scroll-footer + button) {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .card-scroll-footer {
+    display: flex;
   }
   .story-archive-action {
     margin-inline-start: auto;

@@ -70,9 +70,9 @@
       </div>
       <div class="example">
         <dt>Story scroll control</dt>
-        <dd>Use at the bottom center of a scrollable story view. The highlighted arrow shows which edge the view is following. This sample only changes the highlight.</dd>
+        <dd>Use at the bottom center of a scrollable story view. The highlighted arrow shows which edge the view is following. Press it again to stop following. This sample only changes the highlight.</dd>
         <dd class="sample">
-          <dp-card-scroll-controls [following]="sampleScrollEdge()" (follow)="sampleScrollEdge.set($event)" />
+          <dp-card-scroll-controls [(following)]="sampleScrollEdge" />
         </dd>
       </div>
       <div class="example">

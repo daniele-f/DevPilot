@@ -572,25 +572,44 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         <dp-error-notice context="Story action failed." [error]="footerError" />
       }
       <footer class="sheet-footer">
-        @if (canGoBack()) {
-          <div class="card-side-controls">
-            <button type="button" class="icon-button card-reference-back" aria-label="Back to previous story"
-              title="Back to previous story" [disabled]="panelDismissBlocked()" (click)="requestPanelDismiss()">
-              <dp-icon name="arrow-left" />
+        <div class="story-footer-start">
+          @if (canGoBack()) {
+            <div class="card-side-controls">
+              <button type="button" class="icon-button card-reference-back" aria-label="Back to previous story"
+                title="Back to previous story" [disabled]="panelDismissBlocked()" (click)="requestPanelDismiss()">
+                <dp-icon name="arrow-left" />
+              </button>
+            </div>
+          }
+          @if (item(); as current) {
+            @if (codexClient?.fork && codexPanel()?.run()?.worktree && !removed()) {
+              <button type="button" class="secondary" (click)="forkOpen.set(true)"
+                [disabled]="codexBlocked() || codexPanel()?.active() || codexPanel()?.working()">Fork story</button>
+            }
+            @if (current.archived_at && !removed()) {
+              <button type="button" class="text-button danger" style="padding: 0 15px;" (click)="requestDelete()"
+                [disabled]="confirmationBusy()">
+                Permanently delete story
+              </button>
+            }
+          } @else {
+            <button
+              type="button"
+              class="secondary"
+              (click)="requestClose()"
+              [disabled]="busy() || saving() || !!codexPanel()?.working()"
+            >
+              Cancel
             </button>
+          }
+        </div>
+        @if (canScroll()) {
+          <div class="card-scroll-footer">
+            <dp-card-scroll-controls [following]="autoScroll()"
+              (followingChange)="$event === null ? stopAutoScroll() : startAutoScroll($event)" />
           </div>
         }
         @if (item(); as current) {
-          @if (codexClient?.fork && codexPanel()?.run()?.worktree && !removed()) {
-            <button type="button" class="secondary" (click)="forkOpen.set(true)"
-              [disabled]="codexBlocked() || codexPanel()?.active() || codexPanel()?.working()">Fork story</button>
-          }
-          @if (current.archived_at && !removed()) {
-            <button type="button" class="text-button danger" style="padding: 0 15px;" (click)="requestDelete()"
-              [disabled]="confirmationBusy()">
-              Permanently delete story
-            </button>
-          }
           <button
             type="button"
             class="text-button muted story-archive-action"
@@ -603,26 +622,13 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           </button>
         } @else {
           <button
-            type="button"
-            class="secondary"
-            (click)="requestClose()"
-            [disabled]="busy() || saving() || !!codexPanel()?.working()"
+            class="primary"
+            type="submit"
+            form="item-form"
+            [disabled]="busy() || noteBusy()"
           >
-            Cancel
+            @if (busy()) { <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Create story }
           </button>
-        }
-        @if (!item()) { <button
-          class="primary"
-          type="submit"
-          form="item-form"
-          [disabled]="busy() || noteBusy()"
-        >
-          @if (busy()) { <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Create story }
-        </button> }
-        @if (canScroll()) {
-          <div class="card-scroll-footer">
-            <dp-card-scroll-controls [following]="autoScroll()" (follow)="startAutoScroll($event)" />
-          </div>
         }
       </footer>
       <!-- Floating preview tools belong to the story's modal and focus boundary. -->
