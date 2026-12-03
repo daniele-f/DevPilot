@@ -11,6 +11,7 @@ import { ItemPanel } from "./ui/item-panel";
 import { By } from "@angular/platform-browser";
 import { InteractivityChecker } from "@angular/cdk/a11y";
 import { CdkDrag, CdkDropList } from "@angular/cdk/drag-drop";
+import { CdkScrollable } from "@angular/cdk/scrolling";
 import { PanelState, readPanelState, writePanelState } from './core/panel-state';
 import { CardReferences } from './ui/card-references';
 import { installNativeDialogStub } from '../testing/native-dialog';
@@ -740,6 +741,16 @@ describe('preview attention notifications', () => {
 });
 
 describe("collapsible lanes", () => {
+  it("registers both board scroll areas as ancestors of each lane", async () => {
+    const { fixture } = await setup();
+    const lane = fixture.debugElement.query(By.directive(CdkDropList)).nativeElement as HTMLElement;
+    const parents = fixture.debugElement.queryAll(By.directive(CdkScrollable))
+      .map(scrollable => scrollable.nativeElement as HTMLElement)
+      .filter(scrollable => scrollable.contains(lane));
+    expect(parents.some(parent => parent.classList.contains('workspace-board'))).toBe(true);
+    expect(parents.some(parent => parent.classList.contains('workspace-scroll'))).toBe(true);
+  });
+
   it("hides cards and add controls while keeping the lane name, count and accessible toggle", async () => {
     const { fixture } = await setup();
     const lane = fixture.nativeElement.querySelector('.board-column') as HTMLElement;

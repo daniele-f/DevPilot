@@ -1080,6 +1080,10 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     padding-top: 24px;
     padding-bottom: 12px;
   }
+  .workspace-board:has(.cdk-drop-list-dragging) {
+    /* Let CDK's small auto-scroll steps reach the next lane on narrow screens. */
+    scroll-snap-type: none;
+  }
   .board-column {
     --lane-toggle-size: 22px;
     --lane-header-spacing: 13px;

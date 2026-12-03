@@ -17,6 +17,7 @@ import { AI_CONNECTIONS } from './core/connections';
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
 import { CdkDragDrop, CdkDragEnter, DragDropModule } from "@angular/cdk/drag-drop";
+import { CdkScrollable } from "@angular/cdk/scrolling";
 import { A11yModule } from "@angular/cdk/a11y";
 import { AUTH } from "./core/auth";
 import { REPOSITORY, StoryView } from "./core/repository";
@@ -68,6 +69,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     DatePipe,
     TitleCasePipe,
     DragDropModule,
+    CdkScrollable,
     A11yModule,
     Icon,
     BrandLoadingStatus,
@@ -1200,7 +1202,14 @@ export class App {
     lane.insertBefore(event.item.getPlaceholderElement(), lane.querySelector(':scope > .add-idea-box'));
   }
   async drop(event: CdkDragDrop<Status, Status, Item>): Promise<void> {
-    if (!event.isPointerOverContainer || event.previousContainer === event.container || this.store.busy()) return;
+    if (event.previousContainer === event.container || this.store.busy() || event.event?.type === 'touchcancel') return;
+    if (!event.isPointerOverContainer) {
+      // CDK checks a cached rectangle. The lane can move as the board
+      // scrolls or lays out its placeholder while the preview settles.
+      const lane = event.container.element.nativeElement;
+      const { x, y } = event.dropPoint;
+      if (!lane.contains(lane.ownerDocument.elementFromPoint(x, y))) return;
+    }
     const item = event.item.data;
     const status = event.container.data;
     // CDK removes the preview when it reaches the slot. Render the card there

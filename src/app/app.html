@@ -176,7 +176,7 @@
       >
     </header>
     <div class="workspace-frame">
-    <div class="workspace-scroll">
+    <div class="workspace-scroll" cdkScrollable>
     <div id="workspace-content" class="workspace-content" tabindex="-1">
       @if(error() && !projectForm()){
       <div class="error-banner">
@@ -326,7 +326,7 @@
         }
       </div>
       } @else if(view()==='board' && !archived()){
-      <div class="board board-lane-motion workspace-board" dpBoardKeyboard cdkDropListGroup
+      <div class="board board-lane-motion workspace-board" dpBoardKeyboard cdkDropListGroup cdkScrollable
         (pointerdown)="boardCardDragged = false"
         [style.grid-template-columns]="boardColumns()" [style.--lane-count]="statuses.length"
         [style.--expanded-lane-count]="expandedLaneCount()">
