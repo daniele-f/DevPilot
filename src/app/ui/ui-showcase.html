@@ -351,7 +351,7 @@
         <dd class="sample">
           <article class="note" id="story-note-showcase-original" tabindex="-1" #sampleQuoteSource><div class="note-meta">
             <span class="note-author note-author-me">Me</span>
-            <time datetime="2026-01-15T12:00:00Z">Jan 15, 2026</time>
+            <dp-card-timestamp [timestamp]="sampleNoteTimestamp" />
             <dp-note-menu [showEditActions]="true" [copyStatus]="lastAction() === 'Copy note text selected.' ? 'Copy selected' : ''"
               (copy)="lastAction.set('Copy note text selected.')"
               (reply)="lastAction.set('Reply with quote selected.')" (edit)="lastAction.set('Edit note selected.')"
@@ -385,10 +385,10 @@
         <dd>Use to control whether the story timeline shows notes, activity, or both.</dd>
         <dd class="sample sample-stack">
           <div class="timeline-demo-toolbar"><dp-timeline-filter /></div>
-          <div class="sample-result" role="status">
+          <div class="sample-result">
             @if (timeline.showNotes()) { <p><strong>Note</strong> · Keyboard review is ready.</p> }
             @if (timeline.showActivities()) { <p><strong>Activity</strong> · You changed the title.</p> }
-            @if (!timeline.showNotes() && !timeline.showActivities()) { <p>No entries match the current filters.</p> }
+            <p [dpTimelineEmptyState]="!timeline.showNotes() && !timeline.showActivities()"></p>
           </div>
         </dd>
       </div>

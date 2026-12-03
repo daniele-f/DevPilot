@@ -6,8 +6,8 @@ import { CODEX_RUNS, CardRewrite, CardToolPermissions, CardWorkspaceAction, Card
 import { Item } from '../core/models';
 import { LocalApiError } from '../core/local';
 import { message } from '../core/store';
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { SettingsPreferences } from '../core/settings-preferences';
+import { NgTemplateOutlet } from '@angular/common';
+import { CardTimestamp } from './card-timestamp';
 import { NoteContent } from './note-content';
 import { BrainstormThread } from '../core/codex-runs';
 import { NoteDrafts } from '../core/note-drafts';
@@ -21,7 +21,7 @@ import type { Note } from '../core/models';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, DatePipe, NgTemplateOutlet, NoteContent, CodexMessageField, StoryDisclosure, SwitchControl],
+  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, CardTimestamp, NgTemplateOutlet, NoteContent, CodexMessageField, StoryDisclosure, SwitchControl],
   template: `
     @if (client && !useWorkspace()) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -73,7 +73,7 @@ import type { Note } from '../core/models';
                     @for (discussion of threads(); track discussion.id) {
                       <button type="button" class="text-button" (click)="openThread(discussion.id, true)"
                         [attr.aria-current]="discussion.id === thread()?.id ? 'true' : null">
-                        {{discussion.created_at | date:timestampFormats(discussion.created_at).dateTime}}{{discussion.closed_at ? ' · Closed' : ' · Open'}}
+                        <dp-card-timestamp [timestamp]="discussion.created_at" />{{discussion.closed_at ? ' · Closed' : ' · Open'}}
                       </button>
                     }
                   </details>
@@ -104,7 +104,7 @@ import type { Note } from '../core/models';
                   } @else if (progressNotes().length) {
                     @for (note of progressNotes(); track note.id) {
                       <article class="codex-stage-progress">
-                        <time class="muted" [attr.datetime]="note.created_at">{{note.created_at | date:timestampFormats(note.created_at).dateTime}}</time>
+                        <dp-card-timestamp class="muted" [timestamp]="note.created_at" />
                         <dp-note-content [body]="note.body" />
                       </article>
                     }
@@ -243,7 +243,7 @@ import type { Note } from '../core/models';
             <div class="brainstorm-messages" tabindex="0" aria-label="Chat log">
               @for (entry of discussion.messages || []; track entry.sequence) {
                 <article class="note">
-                  <div class="note-meta"><strong>{{entry.author === 'codex' ? 'Codex' : 'Me'}}</strong><time [attr.datetime]="entry.created_at">{{entry.created_at | date:timestampFormats(entry.created_at).dateTime}}</time></div>
+                  <div class="note-meta"><strong>{{entry.author === 'codex' ? 'Codex' : 'Me'}}</strong><dp-card-timestamp [timestamp]="entry.created_at" /></div>
                   <dp-note-content [body]="entry.body" />
                 </article>
               }
@@ -519,7 +519,6 @@ import type { Note } from '../core/models';
   `,
 })
 export class CodexRunPanel implements OnChanges {
-  protected readonly timestampFormats = inject(SettingsPreferences).timestampFormats;
   readonly rewriteProposal = signal<CardRewrite | null>(null);
   readonly rewriteNotice = signal('');
   readonly rewriteAvailable = signal(true);
