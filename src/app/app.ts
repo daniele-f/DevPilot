@@ -39,7 +39,7 @@ import { PreviewStatus } from './ui/preview-status';
 import { PreviewChecklist } from './ui/preview-checklist';
 import { CodexStatusPill } from './ui/codex-status-pill';
 import { CodexStats } from './ui/codex-stats';
-import { PREVIEW_CONTEXT } from './core/preview-context';
+import { PREVIEW_CONTEXT, previewStoryUrl } from './core/preview-context';
 import { DETAILS_SEPARATOR, errorInfo } from './core/error-info';
 import { Title } from '@angular/platform-browser';
 import { DestroyRef, ElementRef, untracked } from '@angular/core';
@@ -100,13 +100,7 @@ export class App {
   private readonly destroyRef = inject(DestroyRef);
   private readonly title = inject(Title);
   readonly previewContext = inject(PREVIEW_CONTEXT);
-  readonly previewSourceStoryUrl = computed(() => {
-    const preview = this.previewContext();
-    if (!preview) return null;
-    const url = new URL(preview.mainUrl);
-    url.searchParams.set('story', String(preview.cardNumber));
-    return url.href;
-  });
+  readonly previewSourceStoryUrl = computed(() => previewStoryUrl(this.previewContext()));
   readonly noteDrafts = inject(NoteDrafts);
   readonly shortcutsOpen = signal(false);
   private readonly injector = inject(Injector);

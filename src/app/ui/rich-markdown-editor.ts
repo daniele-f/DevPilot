@@ -10,6 +10,7 @@ import { richMarkdownExtensions } from './rich-markdown';
 import { markdownLinkTooltip } from './markdown-link-tooltip';
 import { editorReferenceAtPoint } from './editor-reference-probe';
 import { pasteMarkdown } from './rich-markdown-paste';
+import { appendAttachmentMarkdown, splitAttachmentMarkdown } from './attachment-markdown';
 
 let nextEditorId = 0;
 
@@ -53,6 +54,7 @@ export class RichMarkdownEditor {
   readonly expanded = signal(false);
   readonly editorId = `formatted-markdown-${++nextEditorId}`;
   readonly imageAttachments = input(false, { alias: 'richMarkdownImageAttachments' });
+  readonly separateImages = input(false, { alias: 'richMarkdownSeparateImages' });
   readonly imageDrop = output<DragEvent>({ alias: 'richMarkdownImageDrop' });
   private readonly source = inject<ElementRef<HTMLTextAreaElement>>(ElementRef).nativeElement;
   private readonly richMode = inject(MARKDOWN_RICH_MODE);
@@ -65,6 +67,7 @@ export class RichMarkdownEditor {
   private container?: HTMLDivElement;
   private status?: HTMLParagraphElement;
   private lastSource = '';
+  private lastSeparateImages = false;
   private lastContext: unknown = '';
   private replacing = false;
   private disposed = false;
@@ -118,7 +121,7 @@ export class RichMarkdownEditor {
     afterEveryRender({ write: () => {
       const state = [this.source.value, this.source.disabled, this.source.placeholder,
         this.source.hasAttribute('cdkFocusInitial'), this.contextKey(), this.richMode(),
-        this.imageAttachments(), this.collapseEnabled(), this.references.numbers()];
+        this.imageAttachments(), this.separateImages(), this.collapseEnabled(), this.references.numbers()];
       if (state.every((value, index) => value === this.syncState[index])) return;
       this.syncState = state;
       this.sync();
@@ -261,7 +264,7 @@ export class RichMarkdownEditor {
     const measureDescription = rich && this.collapseEnabled();
     const measurementChanged = this.container.classList.contains('description-scrollport') !== measureDescription;
     this.container.classList.toggle('description-scrollport', measureDescription);
-    const replace = rich && (!this.editor || this.lastSource !== this.source.value);
+    const replace = rich && (!this.editor || this.lastSource !== this.source.value || this.lastSeparateImages !== this.separateImages());
     const previousScroll = this.container.scrollTop;
     if (replace) {
       // Recreate on external changes (rewrite, draft restore, another story,
@@ -320,6 +323,12 @@ export class RichMarkdownEditor {
     this.releaseReferences?.();
     this.editor?.destroy();
     this.lastSource = this.source.value;
+    this.lastSeparateImages = this.separateImages();
+    // Fields with a separate attachment tray keep its images out of the
+    // editable document. Only external changes can add or remove these images.
+    const { text, images } = this.lastSeparateImages
+      ? splitAttachmentMarkdown(this.lastSource) : { text: this.lastSource, images: [] };
+    const withImages = (markdown: string) => appendAttachmentMarkdown(markdown, images);
     this.status!.textContent = '';
     this.status!.hidden = true;
     const adapter = this;
@@ -354,7 +363,7 @@ export class RichMarkdownEditor {
             if (adapter.source.disabled) return false;
             const maximum = adapter.source.maxLength;
             if (maximum < 0) return true;
-            const size = thisEditor.markdown!.serialize(transaction.doc.toJSON()).length;
+            const size = withImages(thisEditor.markdown!.serialize(transaction.doc.toJSON())).length;
             const oldSize = adapter.source.value.length;
             if (size <= maximum || (oldSize > maximum && size < oldSize)) {
               adapter.status!.textContent = '';
@@ -371,7 +380,7 @@ export class RichMarkdownEditor {
     const thisEditor: Editor = new Editor({
       element: this.container!,
       extensions: [...richMarkdownExtensions(), limit],
-      content: this.lastSource,
+      content: text,
       contentType: 'markdown',
       editable: !this.source.disabled,
       editorProps: {
@@ -473,7 +482,7 @@ export class RichMarkdownEditor {
       onUpdate: ({ editor }) => {
         if (this.replacing || this.disposed) return;
         this.zone.run(() => {
-          this.lastSource = editor.isEmpty ? '' : editor.getMarkdown();
+          this.lastSource = withImages(editor.isEmpty ? '' : editor.getMarkdown());
           this.source.value = this.lastSource;
           this.source.dispatchEvent(new Event('input', { bubbles: true }));
           this.setEmptyState(editor);

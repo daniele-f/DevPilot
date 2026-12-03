@@ -448,7 +448,8 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                     <dp-rewrite-text [projectId]="current.project_id" [context]="note.id" field="note" label="note" [text]="editNoteBody"
                       [disabled]="rewriteBlocked() || noteBusy() || editedNoteRemoved()" (panelWheel)="onScrollWheel($event, true)" (accepted)="editNoteBody = $event">
                       <span class="quick-accept-field"><textarea dpRichMarkdown [richMarkdownKey]="note.id" [richMarkdownForwardEscape]="true"
-                        [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
+                        [richMarkdownImageAttachments]="!!repo.uploadCardImages" [richMarkdownSeparateImages]="!!repo.uploadCardImages"
+                        dpTextareaFit [id]="'edit-note-' + note.id" name="editNote" rows="3" maxlength="10000" [(ngModel)]="editNoteBody" [disabled]="noteBusy() || !!codexPanel()?.working()"></textarea><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span>
                     </dp-rewrite-text>
                     </dp-markdown-field>
                     </dp-card-image-field>
