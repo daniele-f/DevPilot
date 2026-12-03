@@ -69,6 +69,13 @@
         </dd>
       </div>
       <div class="example">
+        <dt>Story scroll control</dt>
+        <dd>Use at the bottom center of a scrollable story view. The highlighted arrow shows which edge the view is following. This sample only changes the highlight.</dd>
+        <dd class="sample">
+          <dp-card-scroll-controls [following]="sampleScrollEdge()" (follow)="sampleScrollEdge.set($event)" />
+        </dd>
+      </div>
+      <div class="example">
         <dt>Side-panel collapse button</dt>
         <dd>Use at the edge of the project sidebar to make room for the board. Expand the sidebar to see project names again.</dd>
         <dd class="sample">
