@@ -8,6 +8,7 @@ import { DETAILS_SEPARATOR } from '../core/error-info';
 import { TimelinePreferences } from '../core/timeline-preferences';
 import { ActivityTooltip } from './activity-tooltip';
 import { BoardCardContent } from './board-card-content';
+import { CardScrollControls } from './card-scroll-controls';
 import { CardTimestamp } from './card-timestamp';
 import { ProjectSummary, ReopenLastStoryButton, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './board-controls';
 import { BrandLoader } from './brand-loader';
@@ -50,7 +51,7 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, BrandLoader, CardTimestamp, CodexModelPicker, CodexStats, CodexStatusPill,
+    ActivityTooltip, BoardCardContent, BrandLoader, CardScrollControls, CardTimestamp, CodexModelPicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
     GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
@@ -90,6 +91,7 @@ export class UiShowcase {
   ];
   readonly sampleTogglePressed = signal(true);
   readonly sampleIconTogglePressed = signal(true);
+  readonly sampleScrollEdge = signal<'top' | 'bottom' | null>(null);
   readonly sampleSwitchChecked = signal(true);
   readonly confirmationOpen = signal(false);
   protected readonly showLoaderPath = signal(false);

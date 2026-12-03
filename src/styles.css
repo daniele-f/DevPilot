@@ -19,7 +19,7 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); overflow: hidd
 .card-transition-back { z-index: 22; }
 .card-transition-underlay { display: none; z-index: 20; }
 body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.card-underlay-active { display: block; }
-.card-transition-layer .card-side-controls { visibility: hidden; }
+.card-transition-layer :is(.card-side-controls, .card-scroll-footer) { visibility: hidden; }
 .card-transition-layer .item-sheet { will-change: transform; }
 .card-open[role="button"], .list-title[role="button"] { cursor: pointer; color: inherit; font: inherit; }
 .card-open[role="button"]:focus-visible, .list-title[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -2035,8 +2035,30 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     font-size: 14px;
   }
   .story-sheet > .sheet-footer { flex: 0 0 auto; }
-  .sheet-footer:has(.story-archive-action) {
+  .sheet-footer:has(.story-archive-action),
+  .story-footer-start {
     flex-wrap: wrap;
+  }
+  .story-footer-start {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sheet-footer:has(.card-scroll-footer) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    column-gap: clamp(4px, 2vw, 16px);
+  }
+  .sheet-footer:has(.card-scroll-footer) > button {
+    justify-self: end;
+  }
+  .sheet-footer:has(.card-scroll-footer) :is(.story-footer-start > button, .card-scroll-footer + button) {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .card-scroll-footer {
+    display: flex;
   }
   .story-archive-action {
     margin-inline-start: auto;
@@ -2049,7 +2071,15 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   @media (prefers-reduced-motion: reduce) {
     .card-side-controls { transition: none; }
   }
-  .card-scroll-controls { display: flex; gap: 8px; }
+  .card-scroll-controls {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    box-shadow: var(--shadow);
+  }
   @media (min-width: 761px) {
     .item-sheet:not(.item-sheet-workspace) .card-side-controls {
       position: absolute;
@@ -2058,14 +2088,14 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
       transform: translateY(-50%);
       flex-direction: column;
     }
-    .item-sheet:not(.item-sheet-workspace) .card-scroll-controls { flex-direction: column; padding: 6px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      box-shadow: var(--shadow);
-    }
   }
-  .card-scroll-arrow.icon-button { color: var(--text); border: 1px solid transparent; }
+  .card-scroll-arrow.icon-button {
+    min-inline-size: 40px;
+    min-block-size: 40px;
+    color: var(--text);
+    border: 1px solid transparent;
+    border-radius: 999px;
+  }
   .card-scroll-arrow.icon-button.active { color: var(--accent); border-color: var(--accent); }
   .card-reference-back.icon-button { color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
   .story-section-separator {
