@@ -10,6 +10,7 @@ import { ConfirmationOptions } from './confirmation-options';
 import { NoteDrafts } from '../core/note-drafts';
 import { TimelinePreferences } from '../core/timeline-preferences';
 import { TimelineFilter } from './timeline-filter';
+import { TimelineEmptyState } from './timeline-empty-state';
 import { ActivityTooltip } from './activity-tooltip';
 import {
   Component,
@@ -86,7 +87,7 @@ export interface ItemPanelPosition {
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [ContextStories, ForkStoryDialog, CardText, CdkScrollable, RewriteText, CodexModelPicker, CodexStatusPill, ActivityTooltip, TimelineFilter, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure],
+  imports: [ContextStories, ForkStoryDialog, CardText, CdkScrollable, RewriteText, CodexModelPicker, CodexStatusPill, ActivityTooltip, TimelineFilter, TimelineEmptyState, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure],
   template: `
     @if (forkOpen() && item(); as source) {
       <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
@@ -483,16 +484,12 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               </article>
               }
             }
+            <p [dpTimelineEmptyState]="!notesLoading() && !notesError() && timeline().length === 0"></p>
             @if (!newestFirst()) {
               <ng-container [ngTemplateOutlet]="noteComposer" />
             }
             <ng-template #noteComposer>
-            @if (!notesLoading() && !notesError() && timeline().length === 0) {
-              <p class="muted timeline-empty" role="status">
-                No entries match the current filters. Use Filter to show notes or activities.
-              </p>
-            }
-            <form [class.note-composer-top]="newestFirst() && timeline().length > 0" dpQuickAccept (ngSubmit)="addNote()" (paste)="noteImages()?.paste($event)">
+            <form [class.note-composer-top]="newestFirst()" dpQuickAccept (ngSubmit)="addNote()" (paste)="noteImages()?.paste($event)">
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
               }

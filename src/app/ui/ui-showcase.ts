@@ -31,6 +31,7 @@ import { StoryListEmpty } from './story-list-empty';
 import { StoryPriority, StoryTypeLabel } from './story-indicators';
 import { SwitchControl } from './switch-control';
 import { TimelineFilter } from './timeline-filter';
+import { TimelineEmptyState } from './timeline-empty-state';
 import { WorkflowSummary } from './workflow-summary';
 import { StoryWorkEntryCard, type StoryWorkEntry } from './story-workspace';
 
@@ -53,7 +54,7 @@ function createDemoTimelinePreferences() {
     ContextStorySearch, ErrorNotice,
     GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
     ReopenLastStoryButton, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
-    StoryViewSwitcher, SwitchControl, TimelineFilter, WorkflowSummary, StoryWorkEntryCard,
+    StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard,
   ],
   providers: [
     { provide: TimelinePreferences, useFactory: createDemoTimelinePreferences },

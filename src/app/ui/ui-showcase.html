@@ -385,10 +385,10 @@
         <dd>Use to control whether the story timeline shows notes, activity, or both.</dd>
         <dd class="sample sample-stack">
           <div class="timeline-demo-toolbar"><dp-timeline-filter /></div>
-          <div class="sample-result" role="status">
+          <div class="sample-result">
             @if (timeline.showNotes()) { <p><strong>Note</strong> · Keyboard review is ready.</p> }
             @if (timeline.showActivities()) { <p><strong>Activity</strong> · You changed the title.</p> }
-            @if (!timeline.showNotes() && !timeline.showActivities()) { <p>No entries match the current filters.</p> }
+            <p [dpTimelineEmptyState]="!timeline.showNotes() && !timeline.showActivities()"></p>
           </div>
         </dd>
       </div>
