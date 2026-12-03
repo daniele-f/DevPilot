@@ -18,6 +18,14 @@ describe('actionable errors', () => {
     expect(requestFailure('/auth/session', 'GET', 401, 'Unauthorized')).toContain('sign in again');
     expect(requestFailure('/items', 'GET', 200, 'Invalid JSON')).toContain('unexpected response');
   });
+  it('keeps diagnostics for other sign-in failures', () => {
+    const network = errorInfo(requestFailure('/auth/login', 'POST', 0, 'Failed to fetch'));
+    expect(network.summary).toContain('Check your connection');
+    expect(network.details).toContain('POST /api/auth/login');
+
+    const unexpected = errorInfo(requestFailure('/auth/login', 'POST', 401, 'The server response was not valid JSON.'));
+    expect(unexpected.details).toContain('The server response was not valid JSON.');
+  });
   it('explains the exact preparation blocker instead of suggesting refresh', () => {
     const info = errorInfo(requestFailure('/items/i/codex/prepare', 'POST', 409, 'The target folder has uncommitted work. Commit or stash it before preparing or merging.'));
     expect(info.summary).toContain('Couldn’t prepare this story for testing.');

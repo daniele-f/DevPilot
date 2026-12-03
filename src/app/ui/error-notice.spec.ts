@@ -6,6 +6,18 @@ import { requestFailure } from '../core/error-info';
 afterEach(() => { TestBed.resetTestingModule(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('error notice', () => {
+  it('shows only a short alert for rejected local sign-in credentials', async () => {
+    await TestBed.configureTestingModule({ imports: [ErrorNotice] }).compileComponents();
+    const fixture = TestBed.createComponent(ErrorNotice);
+    fixture.componentRef.setInput('context', 'Sign-in or account action failed.');
+    fixture.componentRef.setInput('error', requestFailure('/auth/login', 'POST', 401, 'Incorrect username or password.'));
+    fixture.detectChanges();
+
+    const alert = fixture.nativeElement.querySelector('[role="alert"]');
+    expect(alert.textContent.trim()).toBe('Incorrect username or password.');
+    expect(alert.querySelector('details')).toBeNull();
+  });
+
   it('starts with diagnostics collapsed and copies the explanation and details', async () => {
     await TestBed.configureTestingModule({ imports: [ErrorNotice] }).compileComponents();
     const fixture = TestBed.createComponent(ErrorNotice);

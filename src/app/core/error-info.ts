@@ -1,4 +1,5 @@
 export const DETAILS_SEPARATOR = '\n\nTechnical details:\n';
+const INCORRECT_SIGN_IN_CREDENTIALS = 'Incorrect username or password.';
 
 export function safeErrorText(value: string): string {
   return value
@@ -16,6 +17,9 @@ export function errorText(error: unknown): string {
 
 export function requestFailure(path: string, method: string, status: number, reason: string): string {
   const cleanPath = path.split(/[?#]/)[0];
+  if (cleanPath === '/auth/login' && method === 'POST' && status === 401 && reason === INCORRECT_SIGN_IN_CREDENTIALS) {
+    return INCORRECT_SIGN_IN_CREDENTIALS;
+  }
   const action = /\/codex\/permissions$/.test(cleanPath) ? 'tool-permission settings'
     : /\/codex\/reply$/.test(cleanPath) ? 'your reply to Codex'
     : /\/codex/.test(cleanPath) ? 'Codex work'
@@ -81,6 +85,7 @@ function conflictRecovery(reason: string): string {
 }
 
 export function errorInfo(value: string, context = ''): { summary: string; recovery: string; details: string } {
+  if (value === INCORRECT_SIGN_IN_CREDENTIALS) return { summary: value, recovery: '', details: '' };
   const [summary, ...details] = safeErrorText(value).split(DETAILS_SEPARATOR);
   if (details.length) return { summary, recovery: '', details: details.join(DETAILS_SEPARATOR) };
   let recovery = 'The exact cause is unknown. Try again; if this keeps happening, copy the technical details and report what you were doing.';
