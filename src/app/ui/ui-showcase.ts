@@ -8,6 +8,7 @@ import { DETAILS_SEPARATOR } from '../core/error-info';
 import { TimelinePreferences } from '../core/timeline-preferences';
 import { ActivityTooltip } from './activity-tooltip';
 import { BoardCardContent } from './board-card-content';
+import { CardTimestamp } from './card-timestamp';
 import { ProjectSummary, ReopenLastStoryButton, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './board-controls';
 import { BrandLoader } from './brand-loader';
 import { CodexStatusPill } from './codex-status-pill';
@@ -49,7 +50,7 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, BrandLoader, CodexModelPicker, CodexStats, CodexStatusPill,
+    ActivityTooltip, BoardCardContent, BrandLoader, CardTimestamp, CodexModelPicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
     GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
@@ -80,6 +81,7 @@ export class UiShowcase {
   private readonly sectionNav = viewChild.required<ElementRef<HTMLElement>>('sectionNav');
   readonly sectionLinkBase: string;
   readonly lastAction = signal('');
+  readonly sampleNoteTimestamp = new Date(new Date().getFullYear(), 0, 15, 12).toISOString();
   readonly sampleWorkEntries: StoryWorkEntry[] = [
     { stage: 'brainstorm', status: 'Nothing needed from you right now.', showStageShortcuts: true },
     { stage: 'brainstorm', status: 'Codex has a proposal for you.', label: 'Review proposal', attention: true },
