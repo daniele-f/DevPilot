@@ -1,7 +1,7 @@
 import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
-import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, TemplateRef, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, TemplateRef, afterNextRender, afterRenderEffect, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { CODEX_RUNS, CardRewrite, CardToolPermissions, CardWorkspaceAction, CardWorktree, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { LocalApiError } from '../core/local';
@@ -240,7 +240,7 @@ import type { Note } from '../core/models';
             <header><h3>{{workspaceStage() ? 'Conversation' : 'Brainstorm thread'}}</h3><span>{{discussion.closed_at ? 'Closed · Read only' : 'Open'}}</span>
               @if (!workspaceStage()) { <button type="button" class="text-button" (click)="closeThread()">Hide thread</button> }
             </header>
-            <div class="brainstorm-messages" tabindex="0" aria-label="Chat log">
+            <div #brainstormMessages class="brainstorm-messages" tabindex="0" aria-label="Chat log">
               @for (entry of discussion.messages || []; track entry.sequence) {
                 <article class="note">
                   <div class="note-meta"><strong>{{entry.author === 'codex' ? 'Codex' : 'Me'}}</strong><dp-card-timestamp [timestamp]="entry.created_at" /></div>
@@ -541,6 +541,13 @@ export class CodexRunPanel implements OnChanges {
   readonly threads = signal<BrainstormThread[]>([]);
   readonly thread = signal<BrainstormThread | null>(null);
   private readonly chat = viewChild<ElementRef<HTMLElement>>('brainstormChat');
+  private readonly chatLog = viewChild<ElementRef<HTMLElement>>('brainstormMessages');
+  // Polling replaces the thread object even when no messages have arrived.
+  private readonly latestChatMessage = computed(() => {
+    const thread = this.thread();
+    const latest = thread?.messages?.at(-1);
+    return thread && latest ? `${thread.id}:${latest.sequence}` : null;
+  });
   private readonly workHeading = viewChild<ElementRef<HTMLElement>>('workHeading');
   private readonly injector = inject(Injector);
   private selectedThread: string | null = null;
@@ -728,7 +735,13 @@ export class CodexRunPanel implements OnChanges {
   private generation = 0;
   private mutation = 0;
   private destroyed = false;
-  constructor() { inject(DestroyRef).onDestroy(() => { this.destroyed = true; this.generation++; clearTimeout(this.timer); }); }
+  constructor() {
+    inject(DestroyRef).onDestroy(() => { this.destroyed = true; this.generation++; clearTimeout(this.timer); });
+    afterRenderEffect(() => {
+      const log = this.chatLog()?.nativeElement;
+      if (log && this.latestChatMessage() !== null) log.scrollTop = log.scrollHeight;
+    });
+  }
   ngOnChanges(changes: SimpleChanges): void {
     if (!this.client || !changes['item'] || changes['item'].previousValue?.id === this.item().id) return;
     clearTimeout(this.timer);
