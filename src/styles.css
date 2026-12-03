@@ -483,11 +483,11 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   .acceptance-section > header { display:flex; justify-content:space-between; align-items:baseline; }
   .acceptance-section > header > span { font-size: 14px; }
   .acceptance-help { font-size: 14px; line-height:1.7; margin-bottom:15px; }
-  .acceptance-row { display:flex; flex-direction:row; align-items:flex-start; gap:8px; margin-bottom:10px;
+  .acceptance-row { --acceptance-checkbox-size:17px; display:flex; flex-direction:row; align-items:flex-start; gap:8px; margin-bottom:10px;
     padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--panel); }
-  label.acceptance-row { font-size: inherit; font-weight: inherit; }
+  label.acceptance-row { font-size: inherit; font-weight: inherit; line-height:1.55; }
   label.acceptance-row:has(> input:enabled) { cursor:pointer; }
-  .acceptance-row > input[type="checkbox"] { width:17px; height:17px; align-self:center; margin:0; padding:0; flex-shrink:0; accent-color:var(--accent); }
+  .acceptance-row > input[type="checkbox"] { width:var(--acceptance-checkbox-size); height:var(--acceptance-checkbox-size); align-self:center; margin:0; padding:0; flex-shrink:0; accent-color:var(--accent); }
   .acceptance-row > input[type="checkbox"].checked-by-codex { accent-color:var(--ai-author); }
   .criterion-editor { flex:1; min-width:0; }
   .criterion-editor textarea { display:block; width:100%; font-size: 15px; line-height:1.6; }
@@ -3052,7 +3052,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   .codex-stage .codex-actions > :is(button, a) { max-width: 100%; white-space: normal; }
 }
 .tool-permissions .muted { margin-top: .5rem; }
-.codex-run-panel label:not(.switch-control), .codex-run-panel details[open], .codex-request { display: grid; gap: .65rem; }
+.codex-run-panel label:not(.switch-control, .acceptance-row), .codex-run-panel details[open], .codex-request { display: grid; gap: .65rem; }
 .codex-run-panel summary { cursor: pointer; overflow-wrap: anywhere; }
 .codex-run-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow: auto; font-size: .8rem; }
 .codex-request { padding-top: .85rem; border-top: 1px solid var(--border, #35383f); }
