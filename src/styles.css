@@ -1160,7 +1160,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     border-radius: 8px;
     padding: 1px;
   }
-  .board-column.cdk-drop-list-receiving {
+  .board-column:has(> .column-items > .lane-cards.cdk-drop-list-receiving) {
     background: color-mix(in srgb, var(--column-color) 7%, transparent);
     outline: 1px dashed var(--column-color);
   }
@@ -1171,6 +1171,9 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     display: flex;
     flex-direction: column;
     gap: inherit;
+  }
+  .lane-cards.cdk-drop-list {
+    flex: 1;
   }
   .lane-collapsed > .column-items[inert] {
     position: absolute;

@@ -1180,8 +1180,7 @@ export class App {
     if (event.item.dropContainer === event.container) return;
     // Sorting is disabled, so this position stays fixed until the card leaves.
     event.container.element.nativeElement
-      .querySelector('.column-items')
-      ?.appendChild(event.item.getPlaceholderElement());
+      .appendChild(event.item.getPlaceholderElement());
   }
   drop(event: CdkDragDrop<Status, Status, Item>): void {
     if (event.previousContainer !== event.container)
