@@ -488,8 +488,6 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   label.acceptance-row { font-size: inherit; font-weight: inherit; line-height:1.55; }
   label.acceptance-row:has(> input:enabled) { cursor:pointer; }
   .acceptance-row > input[type="checkbox"] { width:var(--acceptance-checkbox-size); height:var(--acceptance-checkbox-size); align-self:center; margin:0; padding:0; flex-shrink:0; accent-color:var(--accent); }
-  /* Center against the first line, not the height of the wrapped label. */
-  label.acceptance-row > input[type="checkbox"] { align-self:flex-start; margin-block-start:max(0px, calc((1lh - var(--acceptance-checkbox-size)) / 2)); }
   .acceptance-row > input[type="checkbox"].checked-by-codex { accent-color:var(--ai-author); }
   .criterion-editor { flex:1; min-width:0; }
   .criterion-editor textarea { display:block; width:100%; font-size: 15px; line-height:1.6; }
