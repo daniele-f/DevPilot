@@ -10,6 +10,7 @@ import { ConfirmationOptions } from './confirmation-options';
 import { NoteDrafts } from '../core/note-drafts';
 import { TimelinePreferences } from '../core/timeline-preferences';
 import { TimelineFilter } from './timeline-filter';
+import { TimelineEmptyState } from './timeline-empty-state';
 import { ActivityTooltip } from './activity-tooltip';
 import {
   Component,
@@ -35,6 +36,7 @@ import {
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe, NgTemplateOutlet } from "@angular/common";
 import { SettingsPreferences } from '../core/settings-preferences';
+import { CardTimestamp } from './card-timestamp';
 import { copyTextToClipboard } from '../core/clipboard';
 import { A11yModule } from "@angular/cdk/a11y";
 import { CdkScrollable } from '@angular/cdk/scrolling';
@@ -86,7 +88,7 @@ export interface ItemPanelPosition {
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [ContextStories, ForkStoryDialog, CardText, CdkScrollable, RewriteText, CodexModelPicker, CodexStatusPill, ActivityTooltip, TimelineFilter, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure],
+  imports: [ContextStories, ForkStoryDialog, CardText, CardTimestamp, CdkScrollable, RewriteText, CodexModelPicker, CodexStatusPill, ActivityTooltip, TimelineFilter, TimelineEmptyState, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure],
   template: `
     @if (forkOpen() && item(); as source) {
       <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
@@ -407,7 +409,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                   <div class="story-activity-content">
                     <span><span [class.note-author-me]="entry.activity.actor === 'user'" [class.note-author-codex]="entry.activity.actor === 'codex'">{{ activityAuthor(entry.activity) }}</span> {{ activityAction(entry.activity) }}<dp-activity-tooltip [activity]="entry.activity"
                       [tooltipId]="'activity-tooltip-' + entry.activity.id" /></span>
-                    <time [attr.datetime]="entry.created_at" [attr.title]="entry.created_at | date:timestampFormats(entry.created_at).dateTimeZone">{{ entry.created_at | date:timestampFormats(entry.created_at).compactDateTime }}</time>
+                    <dp-card-timestamp [timestamp]="entry.created_at" />
                     @if (entry.activity.kind === 'note_deleted') {
                       <span class="story-activity-private">Only visible to me</span>
                     }
@@ -429,7 +431,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               <article class="note" [id]="noteAnchorId(note.id)" tabindex="-1">
                 <div class="note-meta">
                   <span class="note-author" [class.note-author-me]="note.author === 'user'" [class.note-author-codex]="note.author === 'codex'">{{ noteAuthor(note) }}</span>
-                  <time [attr.datetime]="note.created_at" [attr.title]="note.created_at | date:timestampFormats(note.created_at).dateTimeZone">{{ note.created_at | date:timestampFormats(note.created_at).compactDateTime }}</time>
+                  <dp-card-timestamp [timestamp]="note.created_at" />
                   @if (note.edited_at) { <span [attr.title]="'Edited on ' + (note.edited_at | date:timestampFormats(note.edited_at).dateTimeZone)">Edited</span> }
                   <dp-note-menu [showEditActions]="note.author === 'user' && editingNote() !== note.id"
                     [editDisabled]="noteBusy() || busy() || editingNote() !== null"
@@ -483,16 +485,12 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               </article>
               }
             }
+            <p [dpTimelineEmptyState]="!notesLoading() && !notesError() && timeline().length === 0"></p>
             @if (!newestFirst()) {
               <ng-container [ngTemplateOutlet]="noteComposer" />
             }
             <ng-template #noteComposer>
-            @if (!notesLoading() && !notesError() && timeline().length === 0) {
-              <p class="muted timeline-empty" role="status">
-                No entries match the current filters. Use Filter to show notes or activities.
-              </p>
-            }
-            <form [class.note-composer-top]="newestFirst() && timeline().length > 0" dpQuickAccept (ngSubmit)="addNote()" (paste)="noteImages()?.paste($event)">
+            <form [class.note-composer-top]="newestFirst()" dpQuickAccept (ngSubmit)="addNote()" (paste)="noteImages()?.paste($event)">
               @if (noteDrafts.storageFailed()) {
                 <p class="error" role="status">Your note draft is kept for this session, but browser storage is unavailable. Copy it before refreshing or leaving this page.</p>
               }
