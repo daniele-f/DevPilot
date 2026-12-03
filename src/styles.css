@@ -1160,7 +1160,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     border-radius: 8px;
     padding: 1px;
   }
-  .board-column:has(> .column-items > .lane-cards.cdk-drop-list-receiving) {
+  .board-column:has(> .column-items > .lane-cards.cdk-drop-list-receiving, > .collapsed-lane-drop-target.cdk-drop-list-dragging) {
     background: color-mix(in srgb, var(--column-color) 7%, transparent);
     outline: 1px dashed var(--column-color);
   }
@@ -1186,8 +1186,24 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     position: absolute;
     visibility: hidden;
   }
-  .lane-collapsed .cdk-drag-placeholder {
+  .lane-collapsed > .column-items .cdk-drag-placeholder {
     display: none;
+  }
+  .collapsed-lane-drop-target {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+  }
+  .collapsed-lane-drop-target:is(.cdk-drop-list-receiving, .cdk-drop-list-dragging) {
+    pointer-events: auto;
+  }
+  .collapsed-lane-drop-target .card-placeholder {
+    /* CDK still needs a landing point even though the lane hides its cards. */
+    position: absolute;
+    inset: 50% 2px auto;
+    height: 0;
+    visibility: hidden;
   }
   .board-column.lane-collapsed,
   .board-column:not(.lane-collapsed) > header:hover::before {
@@ -1417,6 +1433,18 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     box-shadow: var(--shadow);
     opacity: 0.95;
     transform: rotate(2deg);
+  }
+  .item-card.cdk-drag-preview.cdk-drag-animating {
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 190ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  }
+  html:has(.collapsed-lane-drop-target.cdk-drop-list-dragging) .item-card.cdk-drag-preview.cdk-drag-animating {
+    @media (prefers-reduced-motion: no-preference) {
+      transform-origin: top left;
+      scale: 0.12;
+      transition-property: transform, scale;
+    }
   }
   html:has(> body > .item-card.cdk-drag-preview:not(.cdk-drag-animating)) {
     /* The preview ignores pointer events, so the elements underneath set the cursor. */
