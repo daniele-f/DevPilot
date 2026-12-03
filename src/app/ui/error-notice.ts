@@ -9,13 +9,15 @@ import { CardText } from './card-references';
     <div class="error-notice" role="alert">
       <p class="error-explanation"><dp-card-text [compact]="true" [text]="info().summary" /></p>
       @if (info().recovery) { <p><strong>What to do:</strong> <dp-card-text [compact]="true" [text]="info().recovery || ''" /></p> }
-      <details (toggle)="copied.set(false); copyFailed.set(false)">
-        <summary>Technical details</summary>
-        <pre tabindex="0">{{info().details}}</pre>
-        <button type="button" class="secondary" (click)="copy()">Copy error details</button>
-        @if (copied()) { <span role="status">Copied.</span> }
-        @if (copyFailed()) { <span role="status">Couldn’t copy automatically. Select the details above and copy them manually.</span> }
-      </details>
+      @if (info().details) {
+        <details (toggle)="copied.set(false); copyFailed.set(false)">
+          <summary>Technical details</summary>
+          <pre tabindex="0">{{info().details}}</pre>
+          <button type="button" class="secondary" (click)="copy()">Copy error details</button>
+          @if (copied()) { <span role="status">Copied.</span> }
+          @if (copyFailed()) { <span role="status">Couldn’t copy automatically. Select the details above and copy them manually.</span> }
+        </details>
+      }
     </div>
   `,
   styles: [`
