@@ -890,7 +890,7 @@ describe("workspace session lifecycle", () => {
     expect(panel.autoScroll()).toBeNull();
     expect(root.scrollTop).toBe(manualScroll ? 500 : 740);
   });
-  it("activates the selected scroll arrow and hides controls without overflow", async () => {
+  it("toggles the selected scroll arrow and hides controls without overflow", async () => {
     const { fixture, app } = await setup();
     app.openItem(item);
     await fixture.whenStable();
@@ -914,6 +914,17 @@ describe("workspace session lifecycle", () => {
     fixture.detectChanges();
     expect(control('top')?.getAttribute('aria-pressed')).toBe('true');
     expect(control('bottom')?.getAttribute('aria-pressed')).toBe('false');
+    for (const direction of ['top', 'bottom'] as const) {
+      expect(panel.autoScroll()).toBe(direction);
+      root.scrollTop = 300;
+      control(direction)!.click();
+      fixture.detectChanges();
+      expect(panel.autoScroll()).toBeNull();
+      expect(control(direction)?.getAttribute('aria-pressed')).toBe('false');
+      expect(root.scrollTop).toBe(300);
+      control(direction === 'top' ? 'bottom' : 'top')!.click();
+      fixture.detectChanges();
+    }
     root.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 1 }));
     fixture.detectChanges();
     expect(control('top')?.classList.contains('active')).toBe(false);

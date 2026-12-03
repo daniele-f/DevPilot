@@ -42,6 +42,7 @@ import { A11yModule } from "@angular/cdk/a11y";
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TextareaFit } from "./textarea-fit";
 import { CardScrollState } from './card-scroll-state';
+import { CardScrollControls } from './card-scroll-controls';
 import { NoteContent, jumpToNote } from "./note-content";
 import { NoteMenu } from './note-menu';
 import { brainstormStartedLabel, createNoteQuote, noteAnchorId, noteAuthorName, noteQuoteFragment } from './note-markdown';
@@ -88,7 +89,7 @@ export interface ItemPanelPosition {
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [ContextStories, ForkStoryDialog, CardText, CardTimestamp, CdkScrollable, RewriteText, CodexModelPicker, CodexStatusPill, ActivityTooltip, TimelineFilter, TimelineEmptyState, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure],
+  imports: [ContextStories, ForkStoryDialog, CardText, CardTimestamp, CdkScrollable, RewriteText, CodexModelPicker, CodexStatusPill, ActivityTooltip, TimelineFilter, TimelineEmptyState, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure, CardScrollControls],
   template: `
     @if (forkOpen() && item(); as source) {
       <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
@@ -571,41 +572,44 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         <dp-error-notice context="Story action failed." [error]="footerError" />
       }
       <footer class="sheet-footer">
-        @if (canScroll() || canGoBack()) {
-          <div class="card-side-controls">
-            @if (canScroll()) {
-            <div class="card-scroll-controls" role="group" aria-label="Scroll controls">
-            <button type="button" class="icon-button card-scroll-arrow" aria-label="Scroll to top"
-              title="Scroll to top and keep following" [class.active]="autoScroll() === 'top'"
-              [attr.aria-pressed]="autoScroll() === 'top'" (click)="startAutoScroll('top')">
-              <dp-icon name="arrow-up" />
-            </button>
-            <button type="button" class="icon-button card-scroll-arrow" aria-label="Scroll to bottom"
-              title="Scroll to bottom and keep following" [class.active]="autoScroll() === 'bottom'"
-              [attr.aria-pressed]="autoScroll() === 'bottom'" (click)="startAutoScroll('bottom')">
-              <dp-icon name="arrow-down" />
-            </button>
-            </div>
-            }
-            @if (canGoBack()) {
+        <div class="story-footer-start">
+          @if (canGoBack()) {
+            <div class="card-side-controls">
               <button type="button" class="icon-button card-reference-back" aria-label="Back to previous story"
                 title="Back to previous story" [disabled]="panelDismissBlocked()" (click)="requestPanelDismiss()">
                 <dp-icon name="arrow-left" />
               </button>
+            </div>
+          }
+          @if (item(); as current) {
+            @if (codexClient?.fork && codexPanel()?.run()?.worktree && !removed()) {
+              <button type="button" class="secondary" (click)="forkOpen.set(true)"
+                [disabled]="codexBlocked() || codexPanel()?.active() || codexPanel()?.working()">Fork story</button>
             }
+            @if (current.archived_at && !removed()) {
+              <button type="button" class="text-button danger" style="padding: 0 15px;" (click)="requestDelete()"
+                [disabled]="confirmationBusy()">
+                Permanently delete story
+              </button>
+            }
+          } @else {
+            <button
+              type="button"
+              class="secondary"
+              (click)="requestClose()"
+              [disabled]="busy() || saving() || !!codexPanel()?.working()"
+            >
+              Cancel
+            </button>
+          }
+        </div>
+        @if (canScroll()) {
+          <div class="card-scroll-footer">
+            <dp-card-scroll-controls [following]="autoScroll()"
+              (followingChange)="$event === null ? stopAutoScroll() : startAutoScroll($event)" />
           </div>
         }
         @if (item(); as current) {
-          @if (codexClient?.fork && codexPanel()?.run()?.worktree && !removed()) {
-            <button type="button" class="secondary" (click)="forkOpen.set(true)"
-              [disabled]="codexBlocked() || codexPanel()?.active() || codexPanel()?.working()">Fork story</button>
-          }
-          @if (current.archived_at && !removed()) {
-            <button type="button" class="text-button danger" style="padding: 0 15px;" (click)="requestDelete()"
-              [disabled]="confirmationBusy()">
-              Permanently delete story
-            </button>
-          }
           <button
             type="button"
             class="text-button muted story-archive-action"
@@ -618,22 +622,14 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           </button>
         } @else {
           <button
-            type="button"
-            class="secondary"
-            (click)="requestClose()"
-            [disabled]="busy() || saving() || !!codexPanel()?.working()"
+            class="primary"
+            type="submit"
+            form="item-form"
+            [disabled]="busy() || noteBusy()"
           >
-            Cancel
+            @if (busy()) { <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Create story }
           </button>
         }
-        @if (!item()) { <button
-          class="primary"
-          type="submit"
-          form="item-form"
-          [disabled]="busy() || noteBusy()"
-        >
-          @if (busy()) { <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Create story }
-        </button> }
       </footer>
       <!-- Floating preview tools belong to the story's modal and focus boundary. -->
       <ng-content select="dp-preview-checklist" />
