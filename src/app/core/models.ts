@@ -65,7 +65,7 @@ export interface Activity {
   actor_id?: string | null;
   note_id?: string | null;
   note_created_at?: string | null;
-  kind: "created" | "changed" | "note_edited" | "note_deleted" | "preview";
+  kind: "created" | "changed" | "note_edited" | "note_deleted" | "preview" | "brainstorm_started";
   field: string | null;
   old_value: unknown;
   new_value: unknown;

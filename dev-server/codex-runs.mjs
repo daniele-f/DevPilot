@@ -627,10 +627,8 @@ export class CodexRuns {
   }
   createBrainstorm(userId, itemId) {
     const id = randomUUID();
-    // Create the link before opening the thread so it remains a card note.
     return this.workspace.asActor('codex', () => {
-      const note = this.workspace.addNote(userId, itemId, 'Brainstorm thread started', 'codex');
-      this.db.prepare('insert into brainstorm_threads(id,item_id,note_id,created_at) values(?,?,?,?)').run(id, itemId, note.id, new Date().toISOString());
+      this.db.prepare('insert into brainstorm_threads(id,item_id,created_at) values(?,?,?)').run(id, itemId, new Date().toISOString());
       return { id };
     }, userId);
   }

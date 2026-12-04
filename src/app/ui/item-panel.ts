@@ -418,6 +418,9 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
                     @if (previewActivityUrl(entry.activity); as url) {
                       <a [href]="url" target="_blank" rel="noopener noreferrer">Open preview</a>
                     }
+                    @if (entry.activity.kind === 'brainstorm_started' && typeof entry.activity.new_value === 'string') {
+                      <button type="button" class="text-button" (click)="openWorkspace('brainstorm', entry.activity.new_value)">Open brainstorm thread</button>
+                    }
                   </div>
                   @if (entry.activity.kind === 'note_deleted' && entry.activity.actor === 'user') {
                     <button class="icon-button story-activity-remove" type="button"
