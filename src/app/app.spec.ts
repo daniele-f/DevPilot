@@ -10,7 +10,7 @@ import { Item, ItemDraft } from "./core/models";
 import { ItemPanel } from "./ui/item-panel";
 import { By } from "@angular/platform-browser";
 import { InteractivityChecker } from "@angular/cdk/a11y";
-import { CdkDropList } from "@angular/cdk/drag-drop";
+import { CdkDrag, CdkDropList } from "@angular/cdk/drag-drop";
 import { PanelState, readPanelState, writePanelState } from './core/panel-state';
 import { CardReferences } from './ui/card-references';
 import { installNativeDialogStub } from '../testing/native-dialog';
@@ -739,6 +739,26 @@ describe('preview attention notifications', () => {
   });
 });
 
+describe("board card activation", () => {
+  it("ignores the click after a drag but opens on the next deliberate press", async () => {
+    const { fixture, app } = await setup();
+    const card = fixture.debugElement.query(By.directive(CdkDrag));
+    const opener = card.nativeElement.querySelector('.card-open');
+    const click = () => opener.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+
+    card.triggerEventHandler('cdkDragStarted');
+    click();
+    expect(app.panel()).toBeNull();
+
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true });
+    opener.dispatchEvent(press);
+    // Canceling pointerdown suppresses the mouse events that CDK uses for pickup.
+    expect(press.defaultPrevented).toBe(false);
+    click();
+    expect(app.panel()?.item?.id).toBe(item.id);
+  });
+});
+
 describe("collapsible lanes", () => {
   it("hides cards and add controls while keeping the lane name, count and accessible toggle", async () => {
     const { fixture } = await setup();
@@ -890,7 +910,7 @@ describe("workspace session lifecycle", () => {
     expect(panel.autoScroll()).toBeNull();
     expect(root.scrollTop).toBe(manualScroll ? 500 : 740);
   });
-  it("activates the selected scroll arrow and hides controls without overflow", async () => {
+  it("toggles the selected scroll arrow and hides controls without overflow", async () => {
     const { fixture, app } = await setup();
     app.openItem(item);
     await fixture.whenStable();
@@ -914,6 +934,17 @@ describe("workspace session lifecycle", () => {
     fixture.detectChanges();
     expect(control('top')?.getAttribute('aria-pressed')).toBe('true');
     expect(control('bottom')?.getAttribute('aria-pressed')).toBe('false');
+    for (const direction of ['top', 'bottom'] as const) {
+      expect(panel.autoScroll()).toBe(direction);
+      root.scrollTop = 300;
+      control(direction)!.click();
+      fixture.detectChanges();
+      expect(panel.autoScroll()).toBeNull();
+      expect(control(direction)?.getAttribute('aria-pressed')).toBe('false');
+      expect(root.scrollTop).toBe(300);
+      control(direction === 'top' ? 'bottom' : 'top')!.click();
+      fixture.detectChanges();
+    }
     root.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 1 }));
     fixture.detectChanges();
     expect(control('top')?.classList.contains('active')).toBe(false);
