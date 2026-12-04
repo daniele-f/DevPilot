@@ -34,6 +34,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     /* Keep both track sizes in minmax() so they can interpolate. */
     --collapsed-lane-track: minmax(var(--collapsed-lane-width), var(--collapsed-lane-width));
     --lane-width-motion: 190ms ease-out;
+    --board-card-landing-motion: 230ms cubic-bezier(.2, .8, .25, 1);
     --bg: #111215;
     --sidebar: #151619;
     --panel: #191b1f;
@@ -1421,12 +1422,22 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     transform: rotate(2deg);
   }
   @media (prefers-reduced-motion: no-preference) {
+    .board-card-drag-preview.board-card-landing.cdk-drag-animating {
+      transition: transform var(--board-card-landing-motion);
+    }
     .board-card-drag-preview.collapsed-lane-landing.cdk-drag-animating {
       transform-origin: top left;
       /* CDK writes the hidden placeholder's position inline. Land on the header instead. */
       transform: var(--collapsed-lane-landing-transform) !important;
-      transition: transform 230ms cubic-bezier(.2, .8, .25, 1);
     }
+  }
+  .item-card.board-status-motion-preview {
+    position: fixed;
+    inset: 0 auto auto 0;
+    z-index: 19; /* Above the board, below the open story and its backdrop. */
+    pointer-events: none;
+    transform-origin: top left;
+    box-shadow: var(--shadow);
   }
   html:has(> body > .item-card.cdk-drag-preview:not(.cdk-drag-animating)) {
     /* The preview ignores pointer events, so the elements underneath set the cursor. */

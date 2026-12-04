@@ -11,7 +11,8 @@ import {
   type GlobalSettingsSection, type ProjectSettingsSection, type SettingsSection,
 } from './core/panel-state';
 import { BoardKeyboard } from './ui/board-keyboard';
-import { prepareCollapsedLaneLanding } from './ui/collapsed-lane-landing';
+import { BoardStatusMotion } from './ui/board-status-motion';
+import { prepareBoardCardLanding } from './ui/board-card-landing';
 import { Component, HostListener, Injector, afterEveryRender, afterNextRender, computed, effect, inject, linkedSignal, signal, viewChild } from "@angular/core";
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
 import { AI_CONNECTIONS } from './core/connections';
@@ -64,7 +65,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
 @Component({
   selector: "app-root",
-  imports: [ModalDialog, CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [ModalDialog, CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard, BoardStatusMotion,
     FormsModule,
     DatePipe,
     TitleCasePipe,
@@ -523,7 +524,7 @@ export class App {
   // Keep this through CDK's release and cleanup. Only a new press starts a new pointer gesture.
   protected boardDragStarted = false;
   protected readonly hoveredCollapsedDropLane = signal<HTMLElement | null>(null);
-  protected readonly prepareCollapsedLaneLanding = prepareCollapsedLaneLanding;
+  protected readonly prepareBoardCardLanding = prepareBoardCardLanding;
   readonly filtered = computed(() =>
     visibleItems(this.store.items(), this.archived(), this.search()),
   );
@@ -1201,7 +1202,7 @@ export class App {
     const placeholder = event.item.getPlaceholderElement();
     // Keep the original position when returning to the source lane, if CDK found it.
     if (event.item.dropContainer !== event.container || placeholder.parentElement !== cards) {
-      cards?.appendChild(placeholder);
+      cards?.insertBefore(placeholder, cards.querySelector(':scope > .add-idea-box'));
     }
   }
   protected updateCollapsedDropLane(event: CdkDragMove<Item>): void {

@@ -327,12 +327,13 @@
       </div>
       } @else if(view()==='board' && !archived()){
       <div class="board board-lane-motion workspace-board" dpBoardKeyboard cdkDropListGroup
+        [dpBoardStatusMotion]="openPanelRemoved() || referenceNavigating() ? null : openPanelItem()"
         (pointerdown)="resetBoardDragClickGuard()"
         [style.grid-template-columns]="boardColumns()" [style.--lane-count]="statuses.length"
         [style.--expanded-lane-count]="expandedLaneCount()">
         @for(status of statuses;track status.id){
         @let count = column(status.id).length;
-        <section #lane class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)"
+        <section #lane class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)" [attr.data-lane-status]="status.id"
           [class.lane-drop-active]="hoveredCollapsedDropLane() === lane" [style.--column-color]="status.color"
           cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true"
           (cdkDropListEntered)="appendLanePlaceholder($event)" (cdkDropListDropped)="drop($event)">
@@ -359,6 +360,7 @@
             @for(item of column(status.id);track item.id){
             <article
               class="item-card"
+              [attr.data-board-card-id]="item.id"
               [class.codex-card-working]="codexWorking(item.id)"
               [class.codex-card-waiting]="codexWaiting(item.id)"
               cdkDrag
@@ -368,7 +370,7 @@
               [cdkDragStartDelay]="{touch:250,mouse:0}"
               (cdkDragStarted)="boardDragStarted = true"
               (cdkDragMoved)="updateCollapsedDropLane($event)"
-              (cdkDragReleased)="prepareCollapsedLaneLanding($event.source.getPlaceholderElement(), $event.event)"
+              (cdkDragReleased)="prepareBoardCardLanding($event.source.getPlaceholderElement(), $event.source.dropContainer.element.nativeElement, $event.event)"
               (cdkDragEnded)="hoveredCollapsedDropLane.set(null)"
             >
               <div role="button" tabindex="0"
@@ -418,6 +420,11 @@
             }
           </div>
         </section>
+        }
+        @if (openPanelItem(); as movingStory) {
+          <article class="item-card board-status-motion-template" hidden inert aria-hidden="true">
+            <div class="card-open"><dp-board-card-content [item]="movingStory" [preview]="true" /></div>
+          </article>
         }
       </div>
       }@else{
