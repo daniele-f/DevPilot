@@ -74,6 +74,7 @@ import { storyTimeline, activityAuthor, activityAction, previewActivityUrl } fro
 import { CodexRunPanel } from './codex-run-panel';
 import { STORY_WORK_STAGES, StoryWorkEntryCard, storyWorkEntry, type StoryWorkStage } from './story-workspace';
 import { StoryDisclosure } from './story-disclosure';
+import { StoryChangedFiles } from './story-changed-files';
 import { CODEX_RUNS } from '../core/codex-runs';
 import { ForkStoryDialog } from './fork-story-dialog';
 import { ContextStories, type ContextStoriesView } from './context-stories';
@@ -90,7 +91,7 @@ export interface ItemPanelPosition {
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
-  imports: [ContextStories, ForkStoryDialog, CardText, CardTimestamp, CdkScrollable, RewriteText, CodexModelPicker, CodexStatusPill, ActivityTooltip, TimelineFilter, TimelineEmptyState, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure, CardScrollControls],
+  imports: [ContextStories, ForkStoryDialog, CardText, CardTimestamp, CdkScrollable, RewriteText, CodexModelPicker, CodexStatusPill, ActivityTooltip, TimelineFilter, TimelineEmptyState, ErrorNotice, ConfirmationOptions, ConfirmationDialog, MissingTitleDialog, QuickAccept, FormsModule, DatePipe, TitleCasePipe, NgTemplateOutlet, A11yModule, TextareaFit, Icon, NoteContent, NoteMenu, NoteAttachments, CardImageField, MarkdownField, RichMarkdownEditor, CodexRunPanel, StoryWorkEntryCard, StoryDisclosure, StoryChangedFiles, CardScrollControls],
   template: `
     @if (forkOpen() && item(); as source) {
       <dp-fork-story-dialog [source]="source" (cancelled)="forkOpen.set(false)" (created)="forkCreated($event)" />
@@ -385,6 +386,10 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               [initialView]="initialContextStoriesView" [busy]="busy()" [update]="updateContextStory" />
         }
         @if (item(); as current) {
+          @if (!removed()) {
+            <dp-story-changed-files [itemId]="current.id"
+              [version]="current.status + ':' + (codexPanel()?.run()?.worktree?.review_head ?? '') + ':' + (codexPanel()?.run()?.status ?? '')" />
+          }
           <details class="story-notes-disclosure" dpStoryDisclosure="notes-and-activity">
           <summary>Notes and activities <span class="muted">{{notes().length}}</span></summary>
           <section class="notes" #notesSection>

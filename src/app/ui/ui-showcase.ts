@@ -39,6 +39,7 @@ import { TimelineFilter } from './timeline-filter';
 import { TimelineEmptyState } from './timeline-empty-state';
 import { WorkflowSummary } from './workflow-summary';
 import { StoryWorkEntryCard, type StoryWorkEntry } from './story-workspace';
+import { StoryChangedFiles } from './story-changed-files';
 
 function createDemoTimelinePreferences() {
   const notes = signal(true);
@@ -60,7 +61,7 @@ function createDemoTimelinePreferences() {
     ContextStorySearch, ErrorNotice,
     GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
     ReopenLastStoryButton, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
-    StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard,
+    StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard, StoryChangedFiles,
   ],
   providers: [
     { provide: AUTH, useValue: { user: signal(null) } },

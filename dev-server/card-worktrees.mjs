@@ -21,15 +21,45 @@ export function git(cwd, ...args) {
 }
 
 export const acceptedRef = itemId => 'refs/devpilot/accepted/' + itemId;
+const paths = output => output.split('\0').filter(Boolean);
+const changedPaths = (cwd, ...range) => paths(git(cwd, '--no-optional-locks', 'diff', '--name-only',
+  '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty', '-z', ...range, '--'));
+
+function creationHead(card) {
+  return card.creation_head || git(card.path, 'reflog', 'show', '--format=%H',
+    '--grep-reflog=^branch: Created from ', `refs/heads/${card.branch}`).split('\n').filter(Boolean).at(-1) || null;
+}
 
 export class CardWorktrees {
+  changedFiles(card, item) {
+    if (item.status === 'done' && item.accepted_head && item.accepted_review_base && item.accepted_root)
+      return changedPaths(item.accepted_root, item.accepted_review_base, item.accepted_head);
+    if (!card) return null;
+    if (card.review_base && card.review_head) return changedPaths(card.root, card.review_base, card.review_head);
+    if (card.fork_snapshot_unknown) return null;
+    this.validate(card);
+    let base = card.fork_snapshot_tree;
+    if (!base) {
+      const creation = creationHead(card);
+      if (!creation) return null;
+      const shared = git(card.path, 'merge-base', 'HEAD', this.target(card, false));
+      // A fork can start ahead of its target. Never attribute work that was
+      // already present at branch creation to the new story.
+      base = git(card.path, 'merge-base', creation, shared) === creation ? shared : creation;
+    }
+    return [...new Set([
+      ...changedPaths(card.path, '--cached', base),
+      ...changedPaths(card.path, base),
+      ...changedPaths(card.path),
+      ...paths(git(card.path, '--no-optional-locks', 'ls-files', '--others', '--exclude-standard', '-z')),
+    ])].sort();
+  }
   forkOptions(source) {
     this.validate(source);
     const source_head = git(source.path, 'rev-parse', 'HEAD');
     // Older worktrees predate creation_head. Use the branch's creation record,
     // never a merge-base that can move when its parent branch advances.
-    const creation_head = source.creation_head || git(source.path, 'reflog', 'show', '--format=%H',
-      '--grep-reflog=^branch: Created from ', `refs/heads/${source.branch}`).split('\n').filter(Boolean).at(-1) || null;
+    const creation_head = creationHead(source);
     const has_commits = !creation_head || Number(git(source.path, 'rev-list', '--count', `${creation_head}..${source_head}`)) > 0;
     const has_uncommitted = !!git(source.path, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal');
     return { creation_head, source_head, has_commits, has_uncommitted,

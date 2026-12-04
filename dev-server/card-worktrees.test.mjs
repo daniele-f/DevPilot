@@ -8,6 +8,46 @@ import { CardWorktrees } from './card-worktrees.mjs';
 
 const story = { title: 'Update feature', card_number: 10000002 };
 
+test('changed paths cover live work without including project or ignored files', t => {
+  const { root, git, service, create } = fixture(t), card = create('changes');
+  const run = (...args) => execFileSync('git', args, { cwd: card.path, encoding: 'utf8' }).trim();
+  assert.deepEqual(service.changedFiles(card, {}), []);
+  writeFileSync(join(card.path, '.gitignore'), 'ignored.txt\n');
+  writeFileSync(join(card.path, 'committed.txt'), 'committed');
+  run('add', '.'); run('commit', '-m', 'story work');
+  writeFileSync(join(root, 'project.txt'), 'unrelated');
+  git('add', '.'); git('commit', '-m', 'project advanced');
+  run('merge', '--no-edit', 'main');
+  writeFileSync(join(card.path, 'staged.txt'), 'staged'); run('add', 'staged.txt');
+  rmSync(join(card.path, 'app.txt'));
+  writeFileSync(join(card.path, 'untracked space.txt'), 'untracked');
+  writeFileSync(join(card.path, 'ignored.txt'), 'ignored');
+  const index = run('diff', '--cached');
+  assert.deepEqual(service.changedFiles(card, {}), ['.gitignore', 'app.txt', 'committed.txt', 'staged.txt', 'untracked space.txt']);
+  assert.equal(run('diff', '--cached'), index);
+});
+
+test('changed paths use saved review and acceptance even after later edits', t => {
+  const { service, create } = fixture(t), card = create('review');
+  writeFileSync(join(card.path, 'reviewed.txt'), 'reviewed');
+  const prepared = service.prepare(card, story);
+  writeFileSync(join(card.path, 'later.txt'), 'not reviewed');
+  assert.deepEqual(service.changedFiles(prepared, {}), ['reviewed.txt']);
+  assert.deepEqual(service.changedFiles(null, {
+    status: 'done', accepted_root: card.root, accepted_head: prepared.review_head, accepted_review_base: prepared.review_base,
+  }), ['reviewed.txt']);
+  assert.equal(service.changedFiles(null, {}), null);
+});
+
+test('changed paths in a fork exclude the inherited dirty snapshot', t => {
+  const { service, create } = fixture(t), source = create('source-changes');
+  writeFileSync(join(source.path, 'inherited.txt'), 'source change');
+  const fork = service.fork(source, 'fork-changes', 'project', true);
+  assert.deepEqual(service.changedFiles(fork, {}), []);
+  writeFileSync(join(fork.path, 'inherited.txt'), 'edited by fork');
+  assert.deepEqual(service.changedFiles(fork, {}), ['inherited.txt']);
+});
+
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'dp-worktrees-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
