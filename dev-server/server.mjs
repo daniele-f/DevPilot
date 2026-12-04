@@ -386,7 +386,7 @@ export async function startLocalServer({
           else if (method === 'POST' && ['prepare', 'merge', 'manual', 'managed', 'destination'].includes(match[2])) result = await codex.integrate(userId, match[1], match[2], await body(request));
           else fail(404, 'Route not found.');
         }
-        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/planning(?:\/(milestones|preview|publish|commits|resolve|ci-fix|ci-recheck)(?:\/([^/]+))?)?$/))) {
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/planning(?:\/(milestones|preview|publish|commits|resolve|ci-fix|ci-recheck|candidate-ci)(?:\/([^/]+))?)?$/))) {
           const [, projectId, action, id] = match;
           if (method === 'GET' && !action) result = planning.read(userId, projectId, !previewContext && !sessionDatabasePath);
           else if (method === 'GET' && action === 'commits' && id) result = planning.commit(userId, projectId, id);
@@ -411,6 +411,7 @@ export async function startLocalServer({
           else if (method === 'POST' && action === 'publish' && !id) result = planning.publish(userId, projectId, await body(request));
           else if (method === 'POST' && action === 'ci-fix' && id && releaseCi) result = await releaseCi.fix(userId, projectId, id);
           else if (method === 'POST' && action === 'ci-recheck' && id && releaseCi) result = releaseCi.recheck(userId, projectId, id);
+          else if (method === 'POST' && action === 'candidate-ci' && id && releaseCi) result = planning.runCandidateCi(userId, projectId, id);
           else fail(404, 'Route not found.');
         }
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/git-graph$/)) && method === 'GET') {

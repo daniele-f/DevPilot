@@ -128,6 +128,7 @@ export class LocalRepository implements Repository {
       this.api.call(this.planningPath(projectId) + '/resolve/' + encodeURIComponent(token), 'POST', undefined, signal),
     cancelRecovery: (projectId, token) => this.api.call(this.planningPath(projectId) + '/resolve/' + encodeURIComponent(token), 'DELETE'),
     publish: (projectId, token, notes) => this.api.call(this.planningPath(projectId) + '/publish', 'POST', { token, notes }),
+    runCandidateCi: (projectId, token) => this.api.call(this.planningPath(projectId) + '/candidate-ci/' + encodeURIComponent(token), 'POST'),
     commit: (projectId, releaseId) => this.api.call(this.planningPath(projectId) + '/commits/' + encodeURIComponent(releaseId)),
     fixReleaseCi: (projectId, releaseId) => this.api.call(this.planningPath(projectId) + '/ci-fix/' + encodeURIComponent(releaseId), 'POST'),
     recheckReleaseCi: (projectId, releaseId) => this.api.call(this.planningPath(projectId) + '/ci-recheck/' + encodeURIComponent(releaseId), 'POST'),

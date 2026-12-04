@@ -56,6 +56,8 @@ export interface ReleasePreview {
   notes: string;
   commit?: string | null;
   candidate_ref?: string | null;
+  ci_required?: boolean;
+  ci?: Pick<ReleaseCi, 'status' | 'url' | 'detail' | 'jobs'> | null;
   reconciliation_path?: string | null;
   conflict: {
     story_id: string;
@@ -82,6 +84,7 @@ export interface ProjectPlanning {
   resolve(projectId: string, token: string, signal: AbortSignal): Promise<ReleasePreview>;
   cancelRecovery(projectId: string, token: string): Promise<void>;
   publish(projectId: string, token: string, notes: string): Promise<ProjectRelease>;
+  runCandidateCi(projectId: string, token: string): Promise<ReleasePreview>;
   commit(projectId: string, releaseId: string): Promise<{ subject: string; summary: string }>;
   fixReleaseCi(projectId: string, releaseId: string): Promise<{ item_id: string }>;
   recheckReleaseCi(projectId: string, releaseId: string): Promise<{ ok: boolean }>;

@@ -6,7 +6,9 @@ import { acceptedRef, git } from './card-worktrees.mjs';
 import { acceptedIn, advanceIntegration, ancestor, checkCheckout, checkoutAlreadyAt, checkoutOf, integrationHead, integrationRef,
   mainRef, refHead, repositoryKey, restorePartialCheckout, syncIntegrated, updateCheckouts } from './project-integration.mjs';
 import { resolveReleaseConflict } from './release-conflict-run.mjs';
-import { pushRelease, readReleaseRemote, remoteReleaseApplied, verifyReleaseAncestry, verifyReleaseRemote } from './release-remote.mjs';
+import { candidateWorkflow } from './release-ci.mjs';
+import { pushRelease, pushReleaseCandidate, readReleaseRemote, removeReleaseCandidate, remoteReleaseApplied,
+  verifyReleaseAncestry, verifyReleaseRemote } from './release-remote.mjs';
 import { matchesReviewedWorktree } from './story-acceptance.mjs';
 import { fail, text } from './workspace.mjs';
 
@@ -153,7 +155,7 @@ export class ProjectPlanning {
       ...storySnapshot(story), status: story.status, archived_at: story.archived_at, release_id: story.release_id,
     }));
     const row = recover ? this.draft(projectId) : null;
-    const draft = row ? { version: null, ...JSON.parse(row.snapshot).draft } : null;
+    const draft = row ? this.presentDraft(row) : null;
     const problem = recoveryProblem || (draft?.ready && !draft.version ? 'Refresh the batch to assign a release version.' : null);
     return { milestones, stories, releases, draft: problem && draft ? { ...draft, ready: false, problem } : draft };
   }
@@ -342,7 +344,7 @@ export class ProjectPlanning {
       versionParts(requestedVersion, 400, 'Enter a release version in major.minor.patch format.');
     const { draft, previous } = this.workspace.asActor('user', () => this.prepareDraft(userId, projectId, requestedVersion), userId);
     this.cleanupDraft(previous, draft.reconciliation_path);
-    return draft;
+    return this.presentDraft(this.draft(projectId));
   }
 
   prepareDraft(userId, projectId, requestedVersion) {
@@ -415,7 +417,57 @@ export class ProjectPlanning {
   }
 
   draft(projectId) {
-    return this.db.prepare('select * from release_drafts where project_id=?').get(projectId);
+    return this.db.prepare(`select d.*,c.branch as ci_branch,c.status as ci_status,c.result as ci_result,c.repository as ci_repository
+      from release_drafts d left join release_candidate_ci c
+      on c.project_id=d.project_id and c.token=d.token and c.commit_hash=d.head where d.project_id=?`).get(projectId);
+  }
+
+  presentDraft(row) {
+    const { draft, remote } = JSON.parse(row.snapshot);
+    const ci = row.ci_status ? JSON.parse(row.ci_result) : {};
+    return { version: null, ...draft, ci_required: !!remote?.github,
+      ci: row.ci_status ? { status: row.ci_status, url: ci.url, detail: ci.detail, jobs: ci.jobs } : null };
+  }
+
+  requireCandidateCi(row, remote) {
+    if (remote?.github && (row.ci_status !== 'passed' || row.ci_repository !== remote.github))
+      fail(409, 'Run CI and wait for it to pass on this exact release candidate before publishing.');
+  }
+
+  runCandidateCi(userId, projectId, token) {
+    this.workspace.project(projectId, userId);
+    this.requireIdle(projectId);
+    this.recover(projectId);
+    const row = this.draft(projectId);
+    if (!row?.head || row.token !== token || row.confirmed_notes != null ||
+        refHead(row.root, draftRef(token)) !== row.head)
+      fail(409, 'Refresh and review the current candidate before running CI.');
+    const { remote } = JSON.parse(row.snapshot);
+    if (!remote?.github) fail(409, 'This candidate does not publish to GitHub.');
+    if (['waiting', 'running', 'passed'].includes(row.ci_status)) return this.presentDraft(row);
+    try { git(row.root, 'cat-file', '-e', `${row.head}:${candidateWorkflow}`); }
+    catch { fail(409, `The candidate needs a ${candidateWorkflow} workflow that runs on devpilot-ci branches.`); }
+    const branch = 'devpilot-ci/' + randomUUID();
+    this.db.prepare(`insert into release_candidate_ci(project_id,token,commit_hash,repository,branch,started_at)
+      values (?,?,?,?,?,?) on conflict(project_id) do update set token=excluded.token,commit_hash=excluded.commit_hash,
+      repository=excluded.repository,branch=excluded.branch,started_at=excluded.started_at,status='waiting',result='{}'`)
+      .run(projectId, token, row.head, remote.github, branch, Date.now());
+    // Keep the attempt identity durable even if Git finishes after an interruption.
+    try { this.sendCandidateToCi(row, remote, branch); }
+    catch (error) {
+      this.db.prepare("update release_candidate_ci set status='unavailable',result=? where project_id=? and branch=?")
+        .run(JSON.stringify({ detail: error.message }), projectId, branch);
+      this.cleanupCandidateBranch(row, remote);
+      throw error;
+    }
+    this.releaseCi?.schedule();
+    this.cleanupCandidateBranch(row, remote);
+    return this.presentDraft(this.draft(projectId));
+  }
+
+  sendCandidateToCi(row, remote, branch) {
+    verifyReleaseRemote(row.root, remote, row.head);
+    pushReleaseCandidate(row.root, remote, row.head, branch);
   }
 
   eligibleSource(source, root, head) {
@@ -521,7 +573,7 @@ export class ProjectPlanning {
       this.db.prepare('update release_drafts set head=?,snapshot=? where project_id=? and token=?')
         .run(head, JSON.stringify(snapshot), projectId, token);
       if (!nextRef) git(row.root, 'update-ref', '-d', draftRef(token), checkpoint);
-      return updated;
+      return this.presentDraft(this.draft(projectId));
     })();
     try { return await active.done; }
     catch (error) {
@@ -554,7 +606,8 @@ export class ProjectPlanning {
 
   cleanupDraft(row, keepPath = null) {
     if (!row?.root) return;
-    const { draft, integration } = JSON.parse(row.snapshot);
+    const { draft, integration, remote } = JSON.parse(row.snapshot);
+    this.cleanupCandidateBranch(row, remote);
     if (row.head || draft.conflict?.review_ref) {
       try { git(row.root, 'update-ref', '-d', draftRef(row.token)); } catch { /* The checkout can be moved or removed. */ }
     }
@@ -569,6 +622,12 @@ export class ProjectPlanning {
       }
       catch { /* Preserve any unresolved merge or local edits in the worktree. */ }
     }
+  }
+
+  cleanupCandidateBranch(row, remote) {
+    if (!row.ci_branch || !remote?.github) return;
+    try { removeReleaseCandidate(row.root, remote, row.head, row.ci_branch); }
+    catch { /* The branch is disposable. Never overwrite a branch that changed. */ }
   }
 
   recoverRepository(repository) {
@@ -660,6 +719,7 @@ export class ProjectPlanning {
     const { source, integration, draft, remote } = JSON.parse(row.snapshot);
     if (remote === undefined) fail(409, 'Refresh the batch to review the current release destination.');
     if (!draft.version) fail(409, 'Refresh the batch to assign a release version.');
+    this.requireCandidateCi(row, remote);
     const validate = () => {
       const folder = this.codex.config(userId, projectId).cwd;
       if (!folder || realpathSync(git(folder, 'rev-parse', '--show-toplevel')) !== row.root)
@@ -703,6 +763,7 @@ export class ProjectPlanning {
       const confirmed = this.draft(projectId);
       if (confirmed?.token !== row.token || confirmed.confirmed_notes !== notes)
         fail(409, 'The release batch changed. Refresh and review it before publishing.');
+      this.requireCandidateCi(confirmed, remote);
       this.codex.recoverAcceptance(row.root);
       const localApplied = validate();
       if (!localApplied) {

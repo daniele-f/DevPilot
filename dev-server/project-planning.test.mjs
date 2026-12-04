@@ -131,6 +131,56 @@ function updateDatabase(path, run) {
   try { return run(db); } finally { db.close(); }
 }
 
+test('GitHub publication requires the current candidate CI result and a refreshed candidate loses old approval', async t => {
+  let polls = 0;
+  const { request, projectPath, project, repo, databasePath, restart } = await setup(t, true, { interval: 25, api: {
+    runs: async row => {
+      polls++;
+      return [{ id: 502, workflow_id: 1, run_attempt: 1, head_sha: row.commit_hash, head_branch: row.branch,
+        path: '.github/workflows/ci.yml', event: 'push', status: 'completed', conclusion: 'success' }];
+    },
+    jobs: async () => [{ id: 503, name: 'verify', conclusion: 'success' }],
+  } });
+  const planning = projectPath + '/planning';
+  const token = 'first-candidate';
+  await mkdir(join(repo, '.github', 'workflows'), { recursive: true });
+  await writeFile(join(repo, '.github', 'workflows', 'ci.yml'), 'name: Verify\non: push\n');
+  git(repo, 'add', '.github/workflows/ci.yml');
+  git(repo, 'commit', '-m', 'Set up the workflow');
+  const sha = git(repo, 'rev-parse', 'main');
+  git(repo, 'update-ref', 'refs/devpilot/releases/' + token, sha);
+  const remote = { github: 'example/repo' };
+  const snapshot = JSON.stringify({ draft: { token, version: '1.0.0', ready: true, commit: sha }, remote });
+  updateDatabase(databasePath, db => db.prepare(`insert into release_drafts(project_id,token,root,base,head,snapshot)
+    values(?,?,?,?,?,?)`).run(project.id, token, repo, sha, sha, snapshot));
+  assert.equal((await request(planning)).draft.ci_required, true);
+  const blocked = await request(planning + '/publish', 'POST', { token, notes: '' }, 409);
+  assert.match(blocked.message, /exact release candidate/);
+  assert.equal(git(repo, 'rev-parse', 'main'), sha);
+  updateDatabase(databasePath, db => {
+    const planning = new ProjectPlanning(db, new Workspace(db), {});
+    planning.sendCandidateToCi = (row, destination, branch) => {
+      assert.equal(row.head, sha);
+      assert.equal(destination.github, remote.github);
+      assert.match(branch, /^devpilot-ci\/[a-f0-9-]{36}$/);
+      assert.equal(planning.draft(project.id).ci_branch, branch);
+    };
+    assert.equal(planning.runCandidateCi(project.owner_id ?? 'local-dev', project.id, token).ci.status, 'waiting');
+  });
+  await restart();
+  for (let attempt = 0; attempt < 120 && (await request(planning)).draft.ci?.status !== 'passed'; attempt++) await delay(25);
+  assert.ok(polls > 0);
+  assert.equal((await request(planning)).draft.ci?.status, 'passed');
+  updateDatabase(databasePath, db => {
+    const planning = new ProjectPlanning(db, new Workspace(db), {});
+    assert.doesNotThrow(() => planning.requireCandidateCi(planning.draft(project.id), remote));
+    db.prepare(`update release_drafts set token='second-candidate' where project_id=?`).run(project.id);
+  });
+  assert.equal((await request(planning)).draft.ci, null);
+  assert.match((await request(planning + '/publish', 'POST', { token: 'second-candidate', notes: '' }, 409)).message,
+    /exact release candidate/);
+});
+
 async function managedStory(fixture, title, status = 'testing') {
   const { item, repo, databasePath } = fixture;
   const story = await item(title, status);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diagnosticExcerpt, inspectReleaseCi } from './release-ci.mjs';
+import { candidateWorkflow, diagnosticExcerpt, inspectReleaseCi } from './release-ci.mjs';
 import { githubRepository } from './release-remote.mjs';
 import { previewWorkspaceMutation } from './preview-guard.mjs';
 
@@ -50,6 +50,19 @@ test('CI logs redact common credentials and preview routes cannot start or reche
   assert.equal(diagnosticExcerpt('TOKEN=hidden\n\x1b[31mError: ghp_example\x1b[0m\nStep failed'),
     'Error: [redacted token]\nStep failed');
   assert.ok(diagnosticExcerpt('failed\n'.repeat(5000)).length <= 2600);
-  for (const action of ['ci-fix', 'ci-recheck'])
+  for (const action of ['ci-fix', 'ci-recheck', 'candidate-ci'])
     assert.equal(previewWorkspaceMutation('POST', '/api/projects/a/planning/' + action + '/b'), true);
+});
+
+test('candidate CI ignores a green unrelated workflow, commit or branch and requires all jobs to pass', async () => {
+  const candidate = { ...row, branch: 'devpilot-ci/attempt', workflow: candidateWorkflow };
+  const wanted = run({ head_branch: candidate.branch, path: candidateWorkflow });
+  const inspectCandidate = (runs, jobs) => inspectReleaseCi(candidate, {
+    runs: async () => runs, jobs: async () => jobs,
+  }, signal, 30_000);
+  const other = [{ ...wanted, path: '.github/workflows/lint.yml' }, { ...wanted, head_branch: 'main' }, { ...wanted, head_sha: 'old' }];
+  assert.deepEqual(await inspectCandidate(other, [{ conclusion: 'success' }]), { status: 'waiting' });
+  for (const jobs of [[], [{ conclusion: 'skipped' }], [{ conclusion: 'success' }, { conclusion: 'skipped' }]])
+    assert.equal((await inspectCandidate([wanted], jobs)).status, 'unavailable');
+  assert.equal((await inspectCandidate([wanted, ...other], [{ conclusion: 'success' }])).status, 'passed');
 });
