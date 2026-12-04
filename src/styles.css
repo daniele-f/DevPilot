@@ -1810,6 +1810,13 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   .story-workspace-nav { gap: 6px; padding-block: 4px; flex-shrink: 0; overflow-x: auto; }
   .story-workspace-nav .text-button { display: inline-flex; align-items: center; flex-shrink: 0; gap: 6px; padding-inline: 12px; min-height: 40px; }
   .story-workspace-nav [aria-current="page"] { color: var(--accent); background: var(--raised); }
+  .story-workspace-nav .story-changes-tab { margin-inline-start: auto; position: relative; }
+  .story-workspace-nav .story-changes-tab[aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    border-block-end: 2px solid currentColor;
+  }
   .story-workspace-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
   .story-workspace-scroll > dp-codex-run-panel { display: block; }
   .item-sheet-workspace .sheet-scroll > div { max-width: 1240px; margin-inline: auto; }
@@ -3160,8 +3167,8 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
 .shortcut-list dd { margin: 0; line-height: 1.5; }
 kbd { font: inherit; padding: .1em .35em; border: 1px solid currentColor; border-radius: 4px; }
 
-.acceptance-section > summary { cursor: pointer; font-weight: 600; padding-block: 8px; }
-.acceptance-section > summary .muted { margin-left: 8px; font-weight: 400; }
+:is(.acceptance-section, .context-stories-disclosure) > summary { cursor: pointer; font-weight: 600; padding-block: 8px; }
+:is(.acceptance-section, .context-stories-disclosure) > summary .muted { margin-inline-start: 8px; font-weight: 400; }
 
 .note-draft-badge { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 12px; margin-block: 4px; }
 

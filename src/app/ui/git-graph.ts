@@ -2,7 +2,7 @@ import { DatePipe, formatDate, NgTemplateOutlet } from '@angular/common';
 import { afterRenderEffect, Component, computed, effect, DestroyRef, ElementRef, inject, input, linkedSignal, LOCALE_ID, model, output, signal, viewChild } from '@angular/core';
 import { copyTextToClipboard } from '../core/clipboard';
 import {
-  gitChangeTree, gitCommitClipboardText, gitHistorySearchIndex, gitHistorySearchTerm, gitHistorySearchWords, matchingGitCommitHashes, minimumGitHistorySearchLength,
+  gitCommitClipboardText, gitHistorySearchIndex, gitHistorySearchTerm, gitHistorySearchWords, matchingGitCommitHashes, minimumGitHistorySearchLength,
   type GitReference, type GitLogFilters, type GitFileChange, type GitGraphCommit, type GitGraphHistory,
 } from '../core/git-graph';
 import { SettingsPreferences } from '../core/settings-preferences';
@@ -10,8 +10,7 @@ import { BrandLoadingStatus } from './brand-loading-status';
 import { ErrorNotice } from './error-notice';
 import { StorySearch } from './board-controls';
 import { HistoryMatchText } from './history-match-text';
-import { DiffMinimap } from './diff-minimap';
-import { alignDiffLines, diffFoldKey, inlineEditsByLine, parseFileDiff, readDiffFolds, readFullFilePreference, readSideBySidePreference, saveDiffFolds, saveFullFilePreference, saveSideBySidePreference } from '../core/git-file-diff';
+import { GitChangeBrowser } from './git-change-browser';
 import { Icon } from './icon';
 
 const rowHeight = 40;
@@ -151,7 +150,7 @@ export type GitGraphPanelState = GitGraphHistory | { state: 'loading' } | { stat
 
 @Component({
   selector: 'dp-git-graph',
-  imports: [BrandLoadingStatus, DatePipe, NgTemplateOutlet, ErrorNotice, Icon, StorySearch, HistoryMatchText, DiffMinimap],
+  imports: [BrandLoadingStatus, DatePipe, NgTemplateOutlet, ErrorNotice, Icon, StorySearch, HistoryMatchText, GitChangeBrowser],
   template: `
     <section aria-label="Local Git history">
       @let result = history();
@@ -330,36 +329,10 @@ export type GitGraphPanelState = GitGraphHistory | { state: 'loading' } | { stat
 
                 @if (fileMessage() === null) { <p role="status">Loading files<span class="loading-dots" aria-hidden="true">…</span></p> }
                 @else if (fileMessage()) { <p role="status">{{ fileMessage() }}</p> }
-                @if (files().length) {
-                  <ng-container *ngTemplateOutlet="changeFolder; context: { $implicit: changedTree(), root: true }" />
-                }
-                <ng-template #changeFolder let-folder let-root="root">
-                  <details class="change-folder" open>
-                    <summary><dp-icon name="folder" /> <dp-history-match-text [text]="folder.name" [words]="root ? [] : inspectorWords()" />
-                      <small>{{ folder.count }} {{ folder.count === 1 ? 'file' : 'files' }}</small>
-                    </summary>
-                    @for (child of folder.folders.values(); track child.name) {
-                      <ng-container *ngTemplateOutlet="changeFolder; context: { $implicit: child, root: false }" />
-                    }
-                    @for (file of folder.files; track file.path) {
-                      @let letter = file.status.charAt(0);
-                      @let meaning = fileStatusNames[letter] ?? 'Unknown status';
-                      <button type="button" class="file" [disabled]="loadingMore()" [title]="file.path"
-                        [attr.aria-label]="'View diff for ' + file.path" (click)="openFileDiff(file.path, diffPanel)">
-                        <code [attr.data-status]="letter" [title]="meaning"><span aria-hidden="true">{{ fileStatusSymbols[letter] ?? letter }}</span><span class="sr-only">{{ meaning }}</span></code>
-                        @let label = fileTreeLabel(file.name, file.path);
-                        @let dot = file.name.lastIndexOf('.');
-                        @let split = dot > 0 && dot < file.name.length - 1 ? label.length - file.name.length + dot : label.length;
-                        <span class="file-name" [title]="file.path">
-                          <dp-history-match-text class="file-stem" [text]="label" [words]="inspectorWords()" [end]="split" />
-                          @if (split < label.length) {
-                            <dp-history-match-text class="file-extension" [text]="label" [words]="inspectorWords()" [start]="split" />
-                          }
-                        </span>
-                      </button>
-                    }
-                  </details>
-                </ng-template>
+                <dp-git-change-browser [files]="files()" [projectName]="projectName()" [matchWords]="inspectorWords()"
+                  [disabled]="loadingMore()" [sourceKey]="selection()!.hash"
+                  [beforeLabel]="selection()?.parents?.[0]?.slice(0, 7) ?? ''" [afterLabel]="selection()?.shortHash ?? ''"
+                  [readDiff]="readDiff()" />
 
             </div>
             <div class="details">
@@ -414,94 +387,11 @@ export type GitGraphPanelState = GitGraphHistory | { state: 'loading' } | { stat
           </div>
         }
       }
-      <dialog #diffPanel class="file-diff" [class.split-diff]="sideBySide()" aria-labelledby="history-diff-title"
-        (keydown.arrowleft)="navigateDiffFile($event, -1, diffPanel)" (keydown.arrowright)="navigateDiffFile($event, 1, diffPanel)"
-        (keydown.arrowup)="jumpToChange(-1, $event)" (keydown.arrowdown)="jumpToChange(1, $event)"
-        (keydown.escape)="$event.stopPropagation()" (close)="clearFileDiff()">
-        <header>
-          <h2 id="history-diff-title">{{ diffFile() }}</h2>
-          <button type="button" class="secondary" autofocus (click)="diffPanel.close()">Close</button>
-        </header>
-        <div class="diff-toolbar">
-          <button type="button" class="icon-button" aria-label="Previous change" aria-keyshortcuts="ArrowUp" title="Previous change (↑)"
-            [disabled]="activeChange() <= 0" (click)="jumpToChange(-1)"><dp-icon name="arrow-up" /></button>
-          <span class="diff-counter" role="status" title="Current change / total changes"><span class="sr-only">Change </span>{{ activeChange() + 1 }}/{{ changeSections().length }}</span>
-          <button type="button" class="icon-button" aria-label="Next change" aria-keyshortcuts="ArrowDown" title="Next change (↓)"
-            [disabled]="activeChange() + 1 >= changeSections().length" (click)="jumpToChange(1)"><dp-icon name="arrow-down" /></button>
-          @let index = diffFileIndex();
-          <button type="button" class="icon-button" aria-label="Previous changed file" aria-keyshortcuts="ArrowLeft" title="Previous changed file (←)"
-            [disabled]="index <= 0" (click)="moveDiffFile(-1)"><dp-icon name="arrow-left" /></button>
-          <span class="diff-counter" role="status">{{ index + 1 }}/{{ diffPaths().length }}</span>
-          <button type="button" class="icon-button" aria-label="Next changed file" aria-keyshortcuts="ArrowRight" title="Next changed file (→)"
-            [disabled]="index < 0 || index + 1 >= diffPaths().length" (click)="moveDiffFile(1)"><dp-icon name="arrow" /></button>
-        @if (diffSections().length || fullFile()) {
-          @let foldLabel = fullFile() ? 'Show changed sections' : 'Show entire file';
-          <button type="button" class="icon-button" [attr.aria-label]="foldLabel" [title]="foldLabel" (click)="toggleFileContext()">
-            <dp-icon [name]="fullFile() ? 'collapse-all' : 'expand-all'" />
-          </button>
-        }
-          <div class="diff-layout" role="group" aria-label="Diff layout">
-            <button type="button" aria-label="Side by side" title="Side by side" [attr.aria-pressed]="sideBySide()" (click)="setSideBySide(true)"><dp-icon name="diff-split" /></button>
-            <button type="button" aria-label="Unified" title="Unified" [attr.aria-pressed]="!sideBySide()" (click)="setSideBySide(false)"><dp-icon name="diff-unified" /></button>
-          </div>
-        </div>
-        @if (diffLoading()) {
-          <p role="status">Loading diff<span class="loading-dots" aria-hidden="true">...</span></p>
-        } @else if (diffStatus()) { <p role="status">{{ diffStatus() }}</p> }
-        @else {
-          <div class="diff-body">
-          @if (sideBySide() && diffSections().length) { <dp-diff-minimap [pane]="diffScroll" side="left" /> }
-          <div #diffScroll class="diff-scroll" tabindex="0" role="region" aria-label="File diff">
-            @if (sideBySide() && diffSections().length) {
-              <div class="split-headings"><span>Before {{ selection()?.parents?.[0]?.slice(0, 7) }}</span><span>After {{ selection()?.shortHash }}</span></div>
-            }
-            @for (section of diffSections(); track $index; let index = $index) {
-              <button type="button" class="diff-section" [attr.aria-expanded]="!collapsedSections().has(index)" (click)="toggleSection(index)">
-                <dp-icon [name]="collapsedSections().has(index) ? 'lane-expand' : 'chevron-down'" />
-                {{ section.title }} <code>{{ section.range }}</code>
-              </button>
-              @if (!collapsedSections().has(index)) {
-                @if (sideBySide()) {
-                  @for (row of splitSections()[index]; track $index) {
-                    <div class="split-row" [attr.data-gap-start]="row.gapStart" [attr.data-change-start]="row.changeStart" [class.current-change]="row.changeStart === activeChange()">
-                      <div class="diff-line split-left" [attr.data-change]="row.left?.kind">
-                        <span class="line-number">{{ row.left?.before }}</span><code>@if (row.inline; as edits) {@for (run of edits.before; track $index) {<span [class.inline-edit]="run.changed">{{ run.text }}</span>}} @else {{{ row.left?.text }}}</code>
-                      </div>
-                      <div class="diff-line split-right" [attr.data-change]="row.right?.kind">
-                        <span class="line-number">{{ row.right?.after }}</span><code>@if (row.inline; as edits) {@for (run of edits.after; track $index) {<span [class.inline-edit]="run.changed">{{ run.text }}</span>}} @else {{{ row.right?.text }}}</code>
-                      </div>
-                    </div>
-                  }
-                } @else {
-                <div class="diff-lines">
-                  @for (line of section.lines; track $index) {
-                    <div class="diff-line" [attr.data-change]="line.kind" [attr.data-change-start]="line.changeStart"
-                      [class.current-change]="line.changeStart === activeChange()">
-                      <span class="line-number" title="Before">{{ line.before }}</span>
-                      <span class="line-number" title="After">{{ line.after }}</span>
-                      @if (line.kind) {<span class="sr-only">{{ line.kind }}: </span>}
-                      <code>@if (unifiedEdits()[index].get(line); as runs) {@for (run of runs; track $index) {<span [class.inline-edit]="run.changed">{{ run.text }}</span>}} @else {{{ line.text }}}</code>
-                    </div>
-                  }
-                </div>
-                }
-              }
-            } @empty { <pre>{{ diffPatch() }}</pre> }
-          </div>
-          @if (diffSections().length) { <dp-diff-minimap [pane]="diffScroll" [side]="sideBySide() ? 'right' : 'unified'" /> }
-          </div>
-        }
-      </dialog>
     </section>
   `,
   styleUrl: './git-log.css',
 })
 export class GitGraph {
-  protected readonly fileStatusSymbols: Readonly<Partial<Record<string, string>>> = { A: '+', D: '-', M: '~' };
-  protected readonly fileStatusNames: Readonly<Partial<Record<string, string>>> = {
-    A: 'Added', C: 'Copied', D: 'Deleted', M: 'Modified', R: 'Renamed',
-    T: 'File type changed', U: 'Unmerged', X: 'Unknown status', B: 'Broken pairing',
-  };
   protected readonly timestampFormats = inject(SettingsPreferences).timestampFormats;
   readonly history = input.required<GitGraphPanelState>();
   readonly cardNumbers = input<ReadonlySet<number>>(new Set());
@@ -525,135 +415,8 @@ export class GitGraph {
   readonly filtersChange = output<GitLogFilters>();
   readonly readChanges = input<(hash: string, signal: AbortSignal) => Promise<{ files: GitFileChange[] }>>();
   readonly readDiff = input.required<(hash: string, path: string, signal: AbortSignal, full: boolean) => Promise<{ patch: string }>>();
-  protected readonly diffFile = signal('');
-  protected readonly fullFile = signal(readFullFilePreference());
-  private readonly compactPatch = signal<string | null>(null);
-  private readonly fullPatch = signal<string | null>(null);
-  protected readonly diffPatch = computed(() => (this.fullFile() ? this.fullPatch() : this.compactPatch()) ?? '');
-  protected readonly diffSections = computed(() => parseFileDiff(this.diffPatch()));
-  protected readonly sideBySide = signal(readSideBySidePreference());
-  protected setSideBySide(split: boolean): void {
-    this.sideBySide.set(split);
-    saveSideBySidePreference(split);
-  }
-  protected readonly splitSections = computed(() => this.diffSections().map(section => alignDiffLines(section.lines)));
-  protected readonly unifiedEdits = computed(() => this.splitSections().map(inlineEditsByLine));
-  protected readonly changeSections = computed(() => this.diffSections().flatMap((section, index) =>
-    section.lines.filter(line => line.changeStart !== undefined).map(() => index)));
-  protected readonly activeChange = signal(-1);
-  private readonly diffScroll = viewChild<ElementRef<HTMLElement>>('diffScroll');
-
-  protected jumpToChange(step: -1 | 1, event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    const next = this.activeChange() + step;
-    const section = this.changeSections()[next];
-    if (section === undefined) return;
-    if (this.collapsedSections().has(section)) this.toggleSection(section);
-    this.activeChange.set(next);
-  }
-  protected readonly collapsedSections = signal(new Set<number>());
-  private readonly foldKey = computed(() => diffFoldKey(this.selectedCommit() ?? '', this.diffFile(), this.fullFile()));
-
-  protected toggleSection(index: number): void {
-    const collapsed = new Set(this.collapsedSections());
-    if (collapsed.has(index)) collapsed.delete(index);
-    else collapsed.add(index);
-    this.collapsedSections.set(collapsed);
-    saveDiffFolds(this.foldKey(), collapsed);
-  }
-
-  protected toggleFileContext(): void {
-    this.activeChange.set(-1);
-    this.diffRequest?.abort();
-    this.diffLoading.set(false);
-    this.fullFile.update(full => !full);
-    saveFullFilePreference(this.fullFile());
-    this.collapsedSections.set(readDiffFolds(this.foldKey()));
-    this.diffStatus.set('');
-    if ((this.fullFile() ? this.fullPatch() : this.compactPatch()) === null) void this.loadFileDiff();
-    else if (this.changeSections().length) this.activeChange.set(0);
-  }
-  protected readonly diffStatus = signal('');
-  protected readonly diffLoading = signal(false);
-  private diffRequest?: AbortController;
-
-  protected async openFileDiff(path: string, dialog: HTMLDialogElement): Promise<void> {
-    const commit = this.selection();
-    if (!commit || this.loadingMore()) return;
-    this.clearFileDiff();
-    this.diffFile.set(path);
-    this.collapsedSections.set(readDiffFolds(this.foldKey()));
-    dialog.showModal();
-    await this.loadFileDiff();
-  }
-
-  private async loadFileDiff(): Promise<void> {
-    const commit = this.selection();
-    if (!commit) return;
-    const full = this.fullFile();
-    const request = this.diffRequest = new AbortController();
-    this.diffStatus.set('');
-    this.diffLoading.set(true);
-    try {
-      const { patch } = await this.readDiff()(commit.hash, this.diffFile(), request.signal, full);
-      if (request.signal.aborted) return;
-      if (typeof patch !== 'string') throw new Error('File diff unavailable.');
-      (full ? this.fullPatch : this.compactPatch).set(patch);
-      if (this.changeSections().length) this.activeChange.set(0);
-      this.diffStatus.set(patch ? '' : 'No changes for this file.');
-    } catch {
-      if (!request.signal.aborted) this.diffStatus.set('Could not load the file diff.');
-    } finally {
-      if (!request.signal.aborted) this.diffLoading.set(false);
-    }
-  }
-
-  protected clearFileDiff(): void {
-    this.diffLoading.set(false);
-    this.activeChange.set(-1);
-    this.diffRequest?.abort();
-    this.diffRequest = undefined;
-    this.compactPatch.set(null);
-    this.fullPatch.set(null);
-    this.collapsedSections.set(new Set());
-  }
   protected readonly files = signal<GitFileChange[]>([]);
   readonly projectName = input('Repository');
-  protected readonly changedTree = computed(() => gitChangeTree(this.files(), this.projectName()));
-  protected readonly diffPaths = computed(() => {
-    const paths: string[] = [];
-    const visit = (folder: ReturnType<typeof gitChangeTree>) => {
-      for (const child of folder.folders.values()) visit(child);
-      for (const file of folder.files) paths.push(file.path);
-    };
-    visit(this.changedTree());
-    return paths;
-  });
-  protected readonly diffFileIndex = computed(() => this.diffPaths().indexOf(this.diffFile()));
-
-  protected navigateDiffFile(event: Event, step: -1 | 1, dialog: HTMLDialogElement): void {
-    if (event.defaultPrevented || !dialog.open) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!this.diffPaths()[this.diffFileIndex() + step]) return;
-    // Keep keyboard focus in the dialog while the old file's content is replaced.
-    dialog.focus({ preventScroll: true });
-    this.moveDiffFile(step);
-  }
-
-  protected moveDiffFile(step: -1 | 1): void {
-    const index = this.diffFileIndex();
-    const path = this.diffPaths()[index + step];
-    if (index < 0 || !path) return;
-    this.clearFileDiff();
-    this.diffFile.set(path);
-    this.collapsedSections.set(readDiffFolds(this.foldKey()));
-    void this.loadFileDiff();
-  }
-  protected fileTreeLabel(name: string, path: string): string {
-    return this.inspectorWords().some(word => word.includes('/') && path.toLowerCase().includes(word)) ? path : name;
-  }
   protected readonly fileMessage = signal<string | null>('');
   readonly branchesOpen = model(false);
   protected readonly branchQuery = signal('');
@@ -737,15 +500,6 @@ export class GitGraph {
   });
 
   constructor() {
-    afterRenderEffect(() => {
-      const pane = this.diffScroll()?.nativeElement;
-      this.sideBySide();
-      const index = this.activeChange();
-      if (!pane || index < 0) return;
-      const row = pane.querySelector<HTMLElement>(`[data-change-start="${index}"]`);
-      if (row) pane.scrollTop += row.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 3;
-    });
-    this.destroyRef.onDestroy(() => this.diffRequest?.abort());
     effect(onCleanup => {
       const hash = this.selectedHash();
       const read = this.readChanges();

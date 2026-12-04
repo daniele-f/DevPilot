@@ -67,7 +67,7 @@ export class DiffMinimap {
       const resize = new ResizeObserver(redraw);
       const changes = new MutationObserver(redraw);
       resize.observe(pane);
-      changes.observe(pane, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-change'] });
+      changes.observe(pane, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-change', 'data-wrap'] });
       pane.addEventListener('scroll', syncViewport, { passive: true });
       redraw();
       cleanup(() => {

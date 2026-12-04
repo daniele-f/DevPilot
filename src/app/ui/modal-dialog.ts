@@ -1,8 +1,10 @@
-import { DestroyRef, Directive, ElementRef, afterNextRender, inject } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, afterNextRender, inject, input } from '@angular/core';
 
 /** Angular controls lifetime; the browser controls modal focus and background isolation. */
 @Directive({ selector: 'dialog[dpModalDialog]' })
 export class ModalDialog {
+  readonly openOnRender = input(true);
+
   constructor() {
     const dialog = inject<ElementRef<HTMLDialogElement>>(ElementRef).nativeElement;
     const destroyRef = inject(DestroyRef);
@@ -26,7 +28,7 @@ export class ModalDialog {
         dialog.removeEventListener('pointerup', up);
       });
     }
-    afterNextRender(() => { if (dialog.isConnected && !dialog.open) dialog.showModal(); });
+    afterNextRender(() => { if (this.openOnRender() && dialog.isConnected && !dialog.open) dialog.showModal(); });
     destroyRef.onDestroy(() => { if (dialog.open) dialog.close(); });
   }
 }

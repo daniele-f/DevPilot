@@ -1457,28 +1457,34 @@ test('brainstorm threads keep chat separate, finish with a summary and start a n
   assert.equal(log.closed_at, null);
   assert.ok(log.messages.some(m => m.author === 'user' && m.body === 'Discuss the design'));
   assert.ok(log.messages.some(m => m.author === 'codex'));
+  const starts = async () => (await request(`${base}/activity`)).body.filter(a => a.kind === 'brainstorm_started');
+  const [event] = await starts();
+  assert.equal(event?.new_value, first.id);
+  assert.equal(event.actor, 'codex');
+  assert.equal(event.created_at, first.created_at);
   let notes = (await request(`${base}/notes`)).body;
-  assert.equal(notes.length, 1);
-  assert.equal(notes[0].brainstorm_thread_id, first.id);
-  assert.equal(notes[0].body, 'Brainstorm thread started');
+  assert.deepEqual(notes, []);
   await request(`${base}/codex`, 'POST', { message: 'Continue the same discussion' });
   await wait(story.id, r => r?.status === 'needs_input');
   assert.equal((await request(`${base}/brainstorms`)).body.length, 1);
-  assert.equal((await request(`${base}/notes`)).body.length, 1);
+  assert.deepEqual(await starts(), [event]);
+  assert.deepEqual((await request(`${base}/notes`)).body, []);
   assert.equal((await request(`${base}/codex`, 'POST', { action: 'finish_brainstorm' })).status, 200);
   assert.equal((await request(`${base}/codex`, 'POST', { action: 'finish_brainstorm' })).status, 409);
   await wait(story.id, r => r?.status === 'needs_input' && r?.brainstorm_finished);
   log = (await request(`${base}/brainstorms/${first.id}`)).body;
   assert.ok(log.closed_at);
   notes = (await request(`${base}/notes`)).body;
-  assert.equal(notes.length, 2);
-  assert.match(notes[1].body, /Brainstorm summary/);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].body, /Brainstorm summary/);
   assert.equal((await request(`${base}/codex`, 'POST', { action: 'finish_brainstorm' })).status, 409);
   const saved = (await request(`/projects/${project.id}/items`)).body.find(i => i.id === story.id);
   assert.equal(saved.status, 'brainstorm');
   await request(`${base}/codex`, 'POST', { message: 'A new discussion' });
   await wait(story.id, r => r?.status === 'needs_input');
-  assert.equal((await request(`${base}/brainstorms`)).body.length, 2);
+  const newThreads = (await request(`${base}/brainstorms`)).body;
+  assert.equal(newThreads.length, 2);
+  assert.deepEqual((await starts()).map(a => a.new_value), newThreads.map(thread => thread.id));
   assert.deepEqual((await request(`${base}/brainstorms/${first.id}`)).body, log);
 });
 
@@ -1551,7 +1557,7 @@ test('failed or malformed finish keeps the brainstorm open without a summary not
     const result = await wait(story.id, r => ['needs_input', 'failed'].includes(r?.status));
     assert.equal(result.brainstorm_finished, 0);
     assert.equal((await request(`${base}/brainstorms`)).body[0].closed_at, null);
-    assert.equal((await request(`${base}/notes`)).body.length, 1);
+    assert.deepEqual((await request(`${base}/notes`)).body, []);
   }
 });
 

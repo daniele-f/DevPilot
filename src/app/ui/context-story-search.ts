@@ -5,7 +5,7 @@ import { Icon } from './icon';
   selector: 'dp-context-story-search',
   imports: [Icon],
   template: `
-    <label [attr.for]="inputId()">Find a story by title or number</label>
+    <label [attr.for]="inputId()">Find a story by title, description, or number</label>
     <div class="search-field">
       <dp-icon name="search" />
       <input #field [id]="inputId()" type="search" autocomplete="off"

@@ -9,12 +9,17 @@ import { fail } from './workspace.mjs';
 // part of DevPilot's preparation/merge operations.
 // Nested card worktrees can put tracked attachment paths beyond Windows MAX_PATH.
 export function gitOutput(cwd, ...args) {
+  return readGit(cwd, args);
+}
+
+function readGit(cwd, args, allowDifferences = false) {
   try {
     return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', ...args], {
       cwd, encoding: 'utf8', windowsHide: true, timeout: 30000,
       maxBuffer: 4_000_000, stdio: ['ignore', 'pipe', 'pipe'],
     });
   } catch (error) {
+    if (allowDifferences && error.status === 1 && !error.stderr) return error.stdout;
     fail(409, `Git: ${String(error.stderr || error.message).trim().slice(0, 2000)}`);
   }
 }
@@ -25,6 +30,20 @@ export function git(cwd, ...args) {
 }
 
 export const acceptedRef = itemId => 'refs/devpilot/accepted/' + itemId;
+const paths = output => output.split('\0').filter(Boolean);
+const diffOptions = ['--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=dirty'];
+const diffArgs = ['--no-optional-locks', '--literal-pathspecs', 'diff', ...diffOptions];
+function rangeChanges(cwd, range, pathspec) {
+  const fields = paths(git(cwd, ...diffArgs, '--name-status', '-z', ...range, '--', ...pathspec));
+  const result = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) result.push({ path: fields[i + 1], status: fields[i] });
+  return result;
+}
+
+function creationHead(card) {
+  return card.creation_head || git(card.path, 'reflog', 'show', '--format=%H',
+    '--grep-reflog=^branch: Created from ', `refs/heads/${card.branch}`).split('\n').filter(Boolean).at(-1) || null;
+}
 
 export function stashWorktreeIdentity(path) {
   const branch = git(path, 'rev-parse', '--symbolic-full-name', 'HEAD');
@@ -40,13 +59,67 @@ export function dirtyMergeWorktree(path, message) {
 }
 
 export class CardWorktrees {
+  fileComparison(card, item) {
+    if (item.status === 'done' && item.accepted_head && item.accepted_review_base && item.accepted_root)
+      return { cwd: item.accepted_root, range: [item.accepted_review_base, item.accepted_head] };
+    if (!card) return null;
+    if (card.review_base && card.review_head) return { cwd: card.root, range: [card.review_base, card.review_head] };
+    if (card.fork_snapshot_unknown) return null;
+    this.validate(card);
+    let base = card.fork_snapshot_tree;
+    if (!base) {
+      const creation = creationHead(card);
+      if (!creation) return null;
+      const shared = git(card.path, 'merge-base', 'HEAD', this.target(card, false));
+      // A fork can start ahead of its target. Never attribute work that was
+      // already present at branch creation to the new story.
+      base = git(card.path, 'merge-base', creation, shared) === creation ? shared : creation;
+    }
+    return { cwd: card.path, range: [base], live: true };
+  }
+  comparisonFiles({ cwd, range, live }, pathspec = []) {
+    if (!live) return rangeChanges(cwd, range, pathspec);
+    const files = new Map();
+    for (const path of paths(git(cwd, '--no-optional-locks', '--literal-pathspecs', 'ls-files', '--others', '--exclude-standard', '-z', '--', ...pathspec))) {
+      if (!path.endsWith('/')) files.set(path, { status: 'A', path, untracked: true });
+    }
+    // Prefer the net change. The index and working-tree entries also catch
+    // cases where one set of edits cancels out the other.
+    for (const args of [[], ['--cached', ...range], range]) {
+      for (const file of rangeChanges(cwd, args, pathspec)) files.set(file.path, file);
+    }
+    return [...files.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  }
+  fileChanges(card, item) {
+    const comparison = this.fileComparison(card, item);
+    return comparison ? this.comparisonFiles(comparison).map(({ path, status }) => ({ path, status })) : null;
+  }
+  filePatch(card, item, path, full = false) {
+    if (!path || path.includes('\0')) fail(400, 'Invalid file path.');
+    if (isAbsolute(path) || path.split('/').some(part => !part || part === '.' || part === '..') ||
+      (process.platform === 'win32' && /[\\:]/.test(path))) fail(404, 'Changed file not found.');
+    const comparison = this.fileComparison(card, item);
+    const file = comparison && this.comparisonFiles(comparison, [path]).find(file => file.path === path);
+    if (!file) fail(404, 'Changed file not found.');
+    const { cwd, range, live } = comparison;
+    const context = full ? '-U10000000' : '-U3';
+    if (file.untracked) {
+      const location = join(cwd, path);
+      const parent = relative(realpathSync(cwd), realpathSync(dirname(location)));
+      const stat = lstatSync(location);
+      if (parent === '..' || parent.startsWith('../') || parent.startsWith('..\\') || isAbsolute(parent) ||
+        (!stat.isFile() && !stat.isSymbolicLink())) fail(404, 'Changed file not found.');
+      return readGit(cwd, ['diff', '--no-index', ...diffOptions, context, '--', '/dev/null', './' + path], true);
+    }
+    const patch = args => readGit(cwd, [...diffArgs, context, ...args, '--', path]);
+    return patch(range) || (live ? patch(['--cached', ...range]) || patch([]) : '');
+  }
   forkOptions(source) {
     this.validate(source);
     const source_head = git(source.path, 'rev-parse', 'HEAD');
     // Older worktrees predate creation_head. Use the branch's creation record,
     // never a merge-base that can move when its parent branch advances.
-    const creation_head = source.creation_head || git(source.path, 'reflog', 'show', '--format=%H',
-      '--grep-reflog=^branch: Created from ', `refs/heads/${source.branch}`).split('\n').filter(Boolean).at(-1) || null;
+    const creation_head = creationHead(source);
     const has_commits = !creation_head || Number(git(source.path, 'rev-list', '--count', `${creation_head}..${source_head}`)) > 0;
     const has_uncommitted = !!git(source.path, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal');
     return { creation_head, source_head, has_commits, has_uncommitted,
