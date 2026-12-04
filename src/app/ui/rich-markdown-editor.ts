@@ -56,6 +56,7 @@ export class RichMarkdownEditor {
   readonly imageAttachments = input(false, { alias: 'richMarkdownImageAttachments' });
   readonly separateImages = input(false, { alias: 'richMarkdownSeparateImages' });
   readonly imageDrop = output<DragEvent>({ alias: 'richMarkdownImageDrop' });
+  readonly keydown = output<KeyboardEvent>({ alias: 'richMarkdownKeydown' });
   private readonly source = inject<ElementRef<HTMLTextAreaElement>>(ElementRef).nativeElement;
   private readonly richMode = inject(MARKDOWN_RICH_MODE);
   private readonly zone = inject(NgZone);
@@ -120,6 +121,7 @@ export class RichMarkdownEditor {
     // and only touch the editor DOM when relevant state actually changes.
     afterEveryRender({ write: () => {
       const state = [this.source.value, this.source.disabled, this.source.placeholder,
+        this.source.getAttribute('aria-describedby'), this.source.getAttribute('aria-keyshortcuts'),
         this.source.hasAttribute('cdkFocusInitial'), this.contextKey(), this.richMode(),
         this.imageAttachments(), this.separateImages(), this.collapseEnabled(), this.references.numbers()];
       if (state.every((value, index) => value === this.syncState[index])) return;
@@ -298,6 +300,15 @@ export class RichMarkdownEditor {
       this.editor.view.dispatch(this.editor.state.tr.setMeta('cardReferences', true));
     }
     if (this.editor.isEditable === this.source.disabled) this.editor.setEditable(!this.source.disabled, false);
+    const editable = this.editor.view.dom;
+    for (const name of ['aria-describedby', 'aria-keyshortcuts']) {
+      const value = this.source.getAttribute(name);
+      if (value) editable.setAttribute(name, value);
+      else if (name === 'aria-describedby') editable.removeAttribute(name);
+    }
+    if (this.source.placeholder) editable.setAttribute('aria-placeholder', this.source.placeholder);
+    else editable.removeAttribute('aria-placeholder');
+    this.setEmptyState(this.editor);
     this.initialFocus ||= this.source.hasAttribute('cdkFocusInitial');
     if (this.initialFocus) {
       this.editor!.view.dom.toggleAttribute('cdkFocusInitial', rich);
@@ -397,8 +408,12 @@ export class RichMarkdownEditor {
             event.dataTransfer.dropEffect = this.source.disabled ? 'none' : 'copy';
             return true;
           },
-          keydown: (_view, event) => {
-            if (event.defaultPrevented || event.isComposing) return false;
+          keydown: (view, event) => {
+            if (event.defaultPrevented || event.isComposing || view.composing) return false;
+            if ((event.key === 'Tab' || event.key === 'Enter') && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) {
+              this.zone.run(() => this.keydown.emit(event));
+              if (event.defaultPrevented) return true;
+            }
             const quickAccept = event.key === 'Enter' && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
             // ProseMirror prevents Escape by default. Give the card's keyboard handler
             // an unhandled event from the source field before the editor consumes it.

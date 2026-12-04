@@ -431,7 +431,7 @@ import type { Note } from '../core/models';
               fieldId="codex-followup" label="Reply to Codex" [rows]="3" [(text)]="followup"
               [forwardEscape]="forwardMessageEscape()"
               [disabled]="working()" [chooseModel]="!item().archived_at && item().status !== 'done'"
-              [placeholder]="replyPlaceholder()" (confirm)="followup.trim() && start()" />
+              [placeholder]="replyPlaceholder()" [suggestedReply]="replySuggestion()" (confirm)="followup.trim() && start()" />
             @if (item().status === 'done' && followup.length > 0) {
               <p class="error done-story-warning" role="status">This story is Done. Move it to <a href="#item-status" (click)="$event.preventDefault(); statusRequested.emit()">another Status</a> to continue.</p>
             }
@@ -710,6 +710,10 @@ export class CodexRunPanel implements OnChanges {
   readonly canStart = computed(() => !!this.client && this.loaded() && this.configured() && !this.imagePending() && !this.blocked() && !this.active() && !this.working() && !this.modelSaving() && !this.item().archived_at && this.item().status !== 'done');
   readonly attentionHeading = computed(() => this.run()?.attention?.kind === 'proposal' ? 'Review the proposal'
     : this.run()?.attention?.kind === 'action_required' ? 'Your action is needed' : 'Your reply is needed');
+  readonly replySuggestion = computed(() => {
+    const attention = this.run()?.attention;
+    return attention?.kind === 'question' ? attention.suggested_answer ?? '' : '';
+  });
   readonly replyPlaceholder = computed(() => this.run()?.attention?.kind === 'proposal' ? 'Describe changes or add context to your approval'
     : this.run()?.attention?.kind === 'action_required' ? 'Tell Codex what happened or ask for help'
     : this.run()?.attention?.answer_type === 'yes_no' ? 'Choose Yes or No, or write your own answer'

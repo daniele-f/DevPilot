@@ -2203,6 +2203,10 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   .rich-markdown-input p.is-editor-empty:first-child::before {
     content: attr(data-placeholder); color: var(--dim); float: left; height: 0; pointer-events: none;
   }
+  .has-suggested-reply .rich-markdown-input p.is-editor-empty:first-child { position: relative; }
+  .has-suggested-reply .rich-markdown-input p.is-editor-empty:first-child::before {
+    position: absolute; inset-inline: 0; height: auto; max-height: 3lh; overflow: hidden;
+  }
   .rich-markdown-input :is(h1,h2,h3,h4,h5,h6) { display: block; margin: .75em 0 .3em; line-height: 1.3; font-weight: 650; }
   .rich-markdown-input h1 { font-size: 1.5em; }
   .rich-markdown-input h2 { font-size: 1.3em; }
