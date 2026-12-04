@@ -276,7 +276,12 @@
             <p role="status">Update the candidate to review this version.</p>
           }
           <p class="muted">{{ draft.stories.length }} included · {{ draft.in_progress }} in progress</p>
-          @if (draft.problem) {
+          @if (draft.blocker && draft.blocker.message === draft.problem) {
+            <div class="planning-group">
+              <p role="status"><strong>Release blocked.</strong> {{ draft.blocker.message }}</p>
+              <button type="button" class="text-button" [disabled]="busy()" (click)="reviewStory(draft.blocker.story_id)">Open affected story</button>
+            </div>
+          } @else if (draft.problem) {
             <dp-error-notice [error]="draft.problem" />
             @if (draft.reconciliation_path) {
               <p class="planning-copy">Reconciliation worktree <code>{{ draft.reconciliation_path }}</code></p>

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { prepareNoteImages } from "./note-images.mjs";
 import { formatLegacyCommandNote } from './command-notes.mjs';
+import { matchesReviewedWorktree } from './story-acceptance.mjs';
 
 export const DEFAULT_ITEM_PRIORITY = "low";
 
@@ -208,9 +209,9 @@ export class Workspace {
       where c.item_id=? order by i.card_number`).all(itemId)
       .map(row => ({ ...row, acceptance_criteria: JSON.parse(row.acceptance_criteria) }));
   }
-  saveItem(userId, projectId, value, id) {
+  saveItem(userId, projectId, value, id, options) {
     return this.asActor("user", () => {
-      const item = this.writeItem(userId, projectId, value, id);
+      const item = this.writeItem(userId, projectId, value, id, options);
       if (!id && Object.hasOwn(value, 'context_story_ids')) {
         const ids = value.context_story_ids;
         if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !id.trim()))
@@ -221,7 +222,7 @@ export class Workspace {
       return item;
     }, userId);
   }
-  writeItem(userId, projectId, value, id) {
+  writeItem(userId, projectId, value, id, { reviewedCommit = false } = {}) {
     this.project(projectId, userId);
     const existing = id ? this.item(id, userId) : null;
     if (existing && existing.project_id !== projectId)
@@ -229,6 +230,12 @@ export class Workspace {
     const actor = this.activityTransaction ? this.db.prepare('select actor from activity_context where id=1').get()?.actor : 'user';
     const fields = { priority: DEFAULT_ITEM_PRIORITY, ...existing, ...value };
     const v = draft(fields);
+    if (existing && existing.status !== 'done' && v.status === 'done' && !reviewedCommit &&
+      (existing.accepted_head || this.db.prepare('select 1 from integrated_stories where item_id=?').get(id))) {
+      const worktree = this.db.prepare('select * from codex_worktrees where item_id=?').get(id);
+      if (!matchesReviewedWorktree(worktree, existing))
+        fail(409, 'DevPilot could not verify that this story matches its last accepted commit. Open the story, prepare the correction or revert, then test and accept it before marking Done.');
+    }
     // Preserve stored legacy titles verbatim on unrelated edits.
     v.title = existing && (fields.title === existing.title || v.title === existing.title)
       ? existing.title

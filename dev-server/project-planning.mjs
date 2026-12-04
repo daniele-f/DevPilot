@@ -7,6 +7,7 @@ import { acceptedIn, advanceIntegration, ancestor, checkCheckout, checkoutAlread
   mainRef, refHead, repositoryKey, restorePartialCheckout, syncIntegrated, updateCheckouts } from './project-integration.mjs';
 import { resolveReleaseConflict } from './release-conflict-run.mjs';
 import { pushRelease, readReleaseRemote, remoteReleaseApplied, verifyReleaseAncestry, verifyReleaseRemote } from './release-remote.mjs';
+import { matchesReviewedWorktree } from './story-acceptance.mjs';
 import { fail, text } from './workspace.mjs';
 
 const branch = 'main';
@@ -180,15 +181,39 @@ export class ProjectPlanning {
   }
 
   integrationProblem(projectId, root, integration, main) {
-    const tracked = this.db.prepare(`select i.title,i.status,i.acceptance_id,s.root,s.head,s.acceptance_id as integrated_id
+    const tracked = this.db.prepare(`select i.id,i.title,i.status,i.acceptance_id,s.root,s.head,s.acceptance_id as integrated_id
       from integrated_stories s join items i on i.id=s.item_id where i.project_id=? order by i.card_number`).all(projectId);
     for (const story of tracked) {
       if (story.root !== root || (!ancestor(root, story.head, main) && !ancestor(root, story.head, integration)))
-        return `Restore the accepted history for “${story.title}” before preparing a release.`;
+        return { story_id: story.id, message: `Restore the accepted history for “${story.title}” before preparing a release.` };
       if (story.status !== 'done' || story.acceptance_id !== story.integrated_id)
-        return `Review and accept a correction or revert in “${story.title}” before preparing a release.`;
+        return { story_id: story.id, message: story.status !== 'done'
+          ? `“${story.title}” was reopened after its commit was integrated. Return the unchanged story to Done, or review and accept a correction or revert in “${story.title}”.`
+          : `The acceptance for “${story.title}” does not match the integrated commit. Reopen the story, then test and accept the current version or a revert.` };
     }
     return null;
+  }
+
+  restoreUnchangedAcceptances(projectId, root, integration, main) {
+    // Older versions replaced an acceptance on status-only reclosure. Restore
+    // it only when the recorded approval, Git worktree and integration agree.
+    const candidates = this.db.prepare(`select s.acceptance_id as integrated_id,s.head,s.root,w.*
+      from integrated_stories s join items i on i.id=s.item_id join codex_worktrees w on w.item_id=i.id
+      where i.project_id=? and i.status='done' and i.accepted_head is null
+        and i.acceptance_id is not s.acceptance_id
+        and s.root=? and w.root=s.root and w.review_head=s.head and w.review_base is not null
+        and w.status in ('accepted','merged')
+        and (w.target_path is null or w.target_item_id is not null)
+        and not exists(select 1 from release_stories r where r.acceptance_id in (s.acceptance_id,i.acceptance_id))`)
+      .all(projectId, root);
+    for (const card of candidates) {
+      if (refHead(root, acceptedRef(card.item_id)) !== card.head ||
+        (!ancestor(root, card.head, main) && !ancestor(root, card.head, integration)) ||
+        !matchesReviewedWorktree(card, { accepted_head: card.head, accepted_root: root, accepted_target_item_id: card.target_item_id })) continue;
+      this.db.prepare(`update items set acceptance_id=?,accepted_at=null,accepted_head=?,accepted_root=?,
+        accepted_base=null,accepted_review_base=?,accepted_target_item_id=? where id=?`)
+        .run(card.integrated_id, card.head, root, card.review_base, card.target_item_id, card.item_id);
+    }
   }
 
   migrationReview(item, card, base) {
@@ -318,7 +343,7 @@ export class ProjectPlanning {
     this.recover(projectId);
     const token = randomUUID();
     let root = this.codex.config(userId, projectId).cwd || null;
-    let repository = null, base = null, integration = null, head = null, version = null, problem = null, conflict = null;
+    let repository = null, base = null, integration = null, head = null, version = null, problem = null, conflict = null, blocker = null;
     try {
       if (!root) fail(409, 'Set the project’s local Git folder before publishing.');
       root = realpathSync(git(root, 'rev-parse', '--show-toplevel'));
@@ -330,7 +355,9 @@ export class ProjectPlanning {
       try {
         base = git(root, 'rev-parse', '--verify', mainRef);
         integration = integrationHead(root, projectId);
-        problem = this.integrationProblem(projectId, root, integration, base);
+        this.restoreUnchangedAcceptances(projectId, root, integration, base);
+        blocker = this.integrationProblem(projectId, root, integration, base);
+        problem = blocker?.message ?? null;
       } catch (error) { problem = error.message; }
     }
 
@@ -369,7 +396,7 @@ export class ProjectPlanning {
         }
       } catch (error) { problem = error.message; }
     }
-    const draft = { token, branch, stories, in_progress, ready: !!head, version, requested_version: requestedVersion, problem, conflict,
+    const draft = { token, branch, stories, in_progress, ready: !!head, version, requested_version: requestedVersion, problem, blocker, conflict,
       commit: head, candidate_ref: head ? draftRef(token) : null, reconciliation_path: reconciliationPath,
       notes: stories.map(story => '- ' + story.title.replace(/\s+/g, ' ')).join('\n') };
     this.db.prepare(`insert into release_drafts(project_id,token,root,base,head,snapshot,repository)

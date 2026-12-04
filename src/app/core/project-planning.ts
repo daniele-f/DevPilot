@@ -42,6 +42,7 @@ export interface ReleasePreview {
   in_progress: number;
   ready: boolean;
   problem: string | null;
+  blocker?: { story_id: string; message: string } | null;
   notes: string;
   commit?: string | null;
   candidate_ref?: string | null;
