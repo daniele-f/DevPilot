@@ -119,7 +119,7 @@ export class App {
       else if (this.projectForm()) { event.preventDefault(); if (!this.store.busy()) this.projectForm.set(null); }
       else if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
       else if (this.panel()) { this.itemPanel()?.onEscape(event); }
-      else if (this.mobileNav() && !this.settingsOpen()) {
+      else if (this.mobileNav() && !this.accountPageOpen()) {
         event.preventDefault(); this.mobileNav.set(false);
       } else this.historyGraph()?.dismissSelection(event);
       return;
@@ -230,6 +230,27 @@ export class App {
     computation: () => 'stories',
   });
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
+  private readonly displayNameKey = computed(() => {
+    const id = this.accountId();
+    return id ? `devpilot-display-name:${this.auth.local ? 'local' : 'hosted'}:${encodeURIComponent(id)}` : null;
+  });
+  protected readonly displayName = linkedSignal(() => {
+    const key = this.displayNameKey();
+    try { return key ? localStorage.getItem(key)?.trim() ?? '' : ''; }
+    catch { return ''; }
+  });
+  protected readonly accountDisplayName = computed(() =>
+    this.displayName() || this.auth?.user()?.email?.split('@')[0] || 'DevPilot account');
+  protected readonly saveDisplayName = (name: string): boolean => {
+    const key = this.displayNameKey();
+    const trimmed = name.trim();
+    if (!key || !trimmed || this.auth.recovery()) return false;
+    try {
+      localStorage.setItem(key, trimmed);
+      this.displayName.set(trimmed);
+      return true;
+    } catch { return false; }
+  };
   private readonly connections = inject(AI_CONNECTIONS, { optional: true });
   private readonly hasAiConnection = linkedSignal({
     source: () => ({ accountId: this.accountId(), projectId: this.store.projectId() }),
@@ -364,7 +385,7 @@ export class App {
   }
   readonly mobileNav = signal(false);
   readonly sidebarCollapsed = signal(false);
-  protected readonly sidebarIsCollapsed = computed(() => this.sidebarCollapsed() && !this.settingsOpen());
+  protected readonly sidebarIsCollapsed = computed(() => this.sidebarCollapsed() && !this.accountPageOpen());
   readonly collapsedLanes = signal<Readonly<Record<string, readonly Status[]>>>({});
   protected readonly expandedLaneCount = computed(() => this.statuses.filter(status => !this.laneCollapsed(status.id)).length);
   readonly boardColumns = computed(() => this.statuses.map(status =>
@@ -374,6 +395,9 @@ export class App {
   readonly accountMenuOpen = signal(false);
   readonly profileOpen = signal(false);
   readonly settingsOpen = signal(false);
+  readonly accountPageOpen = computed(() => this.profileOpen() || this.settingsOpen());
+  // Keep the outgoing sidebar content mounted while its shared transition finishes.
+  protected readonly sidebarShowsProfile = signal(false);
   readonly settingsSection = signal<SettingsSection>('appearance');
   readonly settingsInitialSection = signal<SettingsSection>('appearance');
   readonly settingsProjectId = signal<string | null>(null);
@@ -423,21 +447,20 @@ export class App {
   openProfile(): void {
     if (!this.auth?.user() || this.auth.recovery()) return;
     this.closeAccountMenu(false);
-    if (this.settingsOpen()) this.closeSettings(false);
-    this.mobileNav.set(false);
+    if (!this.accountPageOpen()) this.captureProjectScroll();
+    if (this.settingsOpen()) this.clearSettingsLink();
+    this.settingsOpen.set(false);
+    this.sidebarShowsProfile.set(true);
     this.profileOpen.set(true);
-    afterNextRender(() => {
-      document.getElementById('profile-title')?.focus();
-    }, { injector: this.injector });
+    this.focusAccountPageBack(true);
   }
 
-  closeProfile(): void {
-    this.profileOpen.set(false);
-    afterNextRender(() => {
-      const mobileTrigger = document.querySelector<HTMLElement>('.topbar .mobile-only');
-      const target = mobileTrigger?.getClientRects().length ? mobileTrigger : document.getElementById('account-trigger');
-      target?.focus({ preventScroll: true });
-    }, { injector: this.injector });
+  closeAccountPage(): void {
+    if (this.settingsOpen()) this.closeSettings();
+    else if (this.profileOpen()) {
+      this.profileOpen.set(false);
+      this.restoreProjectView(null);
+    }
   }
 
   async openToolPermissionsSettings(projectId: string, current: () => boolean = () => true): Promise<void> {
@@ -464,25 +487,36 @@ export class App {
 
   private showSettings(section: SettingsSection, projectId: string | null): void {
     this.closeAccountMenu(false);
-    this.profileOpen.set(false);
     this.clearSettingsLink(section === 'tool-permissions' ? projectId : null, true);
     if (this.settingsOpen() && this.settingsProjectId() === projectId) {
       this.scrollSettings(section);
       return;
     }
-    if (!this.settingsOpen()) {
-      this.projectScroll = { x: window.scrollX, y: window.scrollY, content: document.querySelector('.workspace-content')?.scrollTop ?? 0 };
-      this.projectScrollElements = Array.from(document.querySelectorAll<HTMLElement>('.project-view, .project-view *'))
-        .filter(element => element.scrollTop !== 0 || element.scrollLeft !== 0)
-        .map(element => ({ element, top: element.scrollTop, left: element.scrollLeft }));
-      this.wasSidebarCollapsed = this.sidebarCollapsed();
-    }
+    if (!this.accountPageOpen()) this.captureProjectScroll();
+    this.profileOpen.set(false);
+    this.sidebarShowsProfile.set(false);
     this.settingsProjectId.set(projectId);
     this.settingsInitialSection.set(section);
     this.settingsSection.set(section);
     this.settingsOpen.set(true);
+    this.focusAccountPageBack();
+  }
+
+  private captureProjectScroll(): void {
+    this.projectScroll = { x: window.scrollX, y: window.scrollY, content: document.querySelector('.workspace-content')?.scrollTop ?? 0 };
+    this.projectScrollElements = Array.from(document.querySelectorAll<HTMLElement>('.project-view, .project-view *'))
+      .filter(element => element.scrollTop !== 0 || element.scrollLeft !== 0)
+      .map(element => ({ element, top: element.scrollTop, left: element.scrollLeft }));
+    this.wasSidebarCollapsed = this.sidebarCollapsed();
+  }
+
+  private focusAccountPageBack(resetScroll = false): void {
     // Keep the sidebar available on mobile so Go back and section links remain reachable.
     afterNextRender(() => {
+      if (resetScroll && this.profileOpen()) {
+        document.querySelector('.workspace-content')?.scrollTo({ top: 0, behavior: 'instant' });
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
       document.getElementById('settings-back')?.focus({ preventScroll: true });
     }, { injector: this.injector });
   }
@@ -504,10 +538,14 @@ export class App {
     if (location.href !== before) window.history.replaceState(window.history.state, '', location);
   }
 
-  closeSettings(returnFocus = true): void {
+  closeSettings(): void {
     const projectId = this.settingsProjectId();
     this.settingsOpen.set(false);
     this.clearSettingsLink();
+    this.restoreProjectView(projectId);
+  }
+
+  private restoreProjectView(projectId: string | null): void {
     this.mobileNav.set(false);
     this.sidebarCollapsed.set(this.wasSidebarCollapsed);
     afterNextRender(() => {
@@ -515,7 +553,6 @@ export class App {
       this.projectScrollElements = [];
       document.querySelector('.workspace-content')?.scrollTo({ top: this.projectScroll.content, behavior: 'instant' });
       window.scrollTo({ left: this.projectScroll.x, top: this.projectScroll.y, behavior: 'instant' });
-      if (!returnFocus) return;
       const mobileTrigger = document.querySelector<HTMLElement>('.topbar .mobile-only');
       const projectTrigger = projectId ? document.getElementById('project-settings-trigger-' + projectId) : null;
       const target = mobileTrigger?.getClientRects().length ? mobileTrigger : projectTrigger ?? document.getElementById('account-trigger');

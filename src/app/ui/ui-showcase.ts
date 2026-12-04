@@ -86,6 +86,11 @@ function createDemoTimelinePreferences() {
 })
 export class UiShowcase {
   readonly sampleDraftModel = signal<string | null>(null);
+  readonly sampleDisplayName = signal('Alex Quinn');
+  readonly saveSampleDisplayName = (name: string): boolean => {
+    this.sampleDisplayName.set(name);
+    return true;
+  };
   sampleCodexReply = '';
   private readonly sectionNav = viewChild.required<ElementRef<HTMLElement>>('sectionNav');
   readonly sectionLinkBase: string;

@@ -29,7 +29,7 @@
 <a class="skip-link" href="#workspace-content" [inert]="!!panel() || activityOpen()">Skip to workspace</a>
 <div class="app-shell" [inert]="!!panel() || activityOpen()" [class.preview-active]="previewContext() !== null"
   [class.sidebar-collapsed]="sidebarIsCollapsed()">
-  @if(mobileNav() && !settingsOpen()){<button
+  @if(mobileNav() && !accountPageOpen()){<button
     class="nav-backdrop"
     aria-label="Close navigation"
     (click)="mobileNav.set(false)"
@@ -38,16 +38,16 @@
   <aside
     id="project-navigation"
     class="sidebar"
-    [class.open]="mobileNav()" [class.show-settings]="settingsOpen()"
-    [cdkTrapFocus]="mobileNav() && !settingsOpen()"
+    [class.open]="mobileNav()" [class.show-settings]="accountPageOpen()"
+    [cdkTrapFocus]="mobileNav() && !accountPageOpen()"
   >
     <div class="brand">
       <span class="brand-mark"><svg viewBox="0 0 22 22" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.081 11 1.611 3.298 20.389 11 1.611 18.702Z" /></svg></span><span class="brand-name">DevPilot</span>
       <button dpCollapseToggle
         class="sidebar-toggle desktop-only"
         target="sidebar" controls="project-navigation"
-        [expanded]="!sidebarCollapsed()" [forceExpanded]="settingsOpen()"
-        [disabled]="settingsOpen()"
+        [expanded]="!sidebarCollapsed()" [forceExpanded]="accountPageOpen()"
+        [disabled]="accountPageOpen()"
         (click)="sidebarCollapsed.set(!sidebarCollapsed())"
       ></button>
       <button
@@ -58,7 +58,7 @@
         <dp-icon name="close" />
       </button>
     </div>
-    <div class="sidebar-normal" [attr.inert]="settingsOpen() ? '' : null">
+    <div class="sidebar-normal" [attr.inert]="accountPageOpen() ? '' : null">
     <div class="workspace-label">
       <span class="workspace-avatar"
         >{{(auth.user()?.email || 'D').slice(0,1).toUpperCase()}}</span
@@ -83,9 +83,9 @@
       @for (p of store.projects(); track p.id) {
         <div class="project-nav-row">
           <button type="button" class="project-select"
-            [class.selected]="!settingsOpen() && !profileOpen() && p.id === store.projectId()"
+            [class.selected]="!accountPageOpen() && p.id === store.projectId()"
             [attr.aria-label]="p.name"
-            [attr.aria-current]="!settingsOpen() && !profileOpen() && p.id === store.projectId() ? 'page' : null"
+            [attr.aria-current]="!accountPageOpen() && p.id === store.projectId() ? 'page' : null"
             [title]="p.name" (click)="selectProject(p.id)" [disabled]="store.busy()">
             <span class="project-folder"><dp-icon name="folder" /></span>
             <span class="project-name"><dp-card-text [text]="p.name" [links]="false" /></span>
@@ -111,10 +111,10 @@
     </button>
 
     </div>
-    <section class="sidebar-settings" [attr.inert]="!settingsOpen() ? '' : null" [attr.aria-label]="settingsTitle() + ' navigation'">
-      <button id="settings-back" type="button" class="settings-back" (click)="closeSettings()">&larr; Go back</button>
-      <h1 [attr.role]="settingsProjectId() ? 'presentation' : null">{{ settingsTitle() }}</h1>
-      <nav aria-label="Settings sections">
+    <section class="sidebar-settings" [attr.inert]="!accountPageOpen() ? '' : null" [attr.aria-label]="sidebarShowsProfile() ? 'My profile' : settingsTitle() + ' navigation'">
+      <button id="settings-back" type="button" class="settings-back" (click)="closeAccountPage()">&larr; Go back</button>
+      <h1 [attr.role]="!sidebarShowsProfile() && settingsProjectId() ? 'presentation' : null">{{ sidebarShowsProfile() ? 'My profile' : settingsTitle() }}</h1>
+      <nav aria-label="Settings sections" [hidden]="sidebarShowsProfile()">
         @for (section of settingsSections(); track section.id) {
           <button type="button" [class.selected]="settingsSection() === section.id"
             [attr.aria-current]="settingsSection() === section.id ? 'location' : null"
@@ -139,14 +139,14 @@
       }
       <button id="account-trigger" type="button" class="account account-trigger" aria-label="Account menu" aria-haspopup="menu" [attr.aria-expanded]="accountMenuOpen()" aria-controls="account-menu" (click)="toggleAccountMenu()" (keydown.arrowdown)="$event.preventDefault(); toggleAccountMenu(true)" (keydown.arrowup)="$event.preventDefault(); toggleAccountMenu(true, true)">
         <span class="user-avatar">{{(auth.user()?.email || 'D').slice(0,1).toUpperCase()}}</span>
-        <span class="account-identity"><strong>{{auth.user()?.email?.split('@')?.[0]}}</strong>@if(auth.user()?.email?.includes('@')){<small>{{auth.user()?.email}}</small>}</span>
+        <span class="account-identity"><strong>{{accountDisplayName()}}</strong>@if(auth.user()?.email?.includes('@')){<small>{{auth.user()?.email}}</small>}</span>
         <span class="account-chevrons"><dp-icon name="chevron-up" /><dp-icon name="chevron-down" /></span>
       </button>
       </div>
     </div>
   </aside>
-  <main #previewWorkspace class="workspace" [class.settings-workspace]="settingsOpen()"
-    [class.history-workspace]="!settingsOpen() && !profileOpen() && projectView() === 'stories' && historyOpen()">
+  <main #previewWorkspace class="workspace" [class.settings-workspace]="accountPageOpen()"
+    [class.history-workspace]="!accountPageOpen() && projectView() === 'stories' && historyOpen()">
     <header class="topbar">
       <div class="breadcrumbs">
         <button
@@ -208,14 +208,11 @@
         <dp-error-notice error="Settings could not load. Reload the page and try again." />
       }
       } @else if (profileOpen()) {
-        <header class="page-heading">
-          <h1 id="profile-title" tabindex="-1">My profile</h1>
-          <button type="button" class="secondary" (click)="closeProfile()"><dp-icon name="arrow-left" /> Go back</button>
-        </header>
         <!-- Local sessions carry the username in the account's email field. -->
-        <dp-profile-details [local]="auth.local" [identity]="auth.user()?.email" />
+        <dp-profile-details [local]="auth.local" [identity]="auth.user()?.email"
+          [displayName]="accountDisplayName()" [saveDisplayName]="saveDisplayName" />
       }
-      <div class="project-view" [hidden]="settingsOpen() || profileOpen()">
+      <div class="project-view" [hidden]="accountPageOpen()">
       @if(store.project();as project){
       <div class="page-heading">
         <div>

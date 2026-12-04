@@ -56,6 +56,8 @@ afterEach(() => {
   localStorage.removeItem("devpilot-collapsed-lanes");
   localStorage.removeItem('devpilot-panels:u1');
   localStorage.removeItem('devpilot-panels:u2');
+  localStorage.removeItem('devpilot-display-name:hosted:u1');
+  localStorage.removeItem('devpilot-display-name:local:u1');
 });
 const item: Item = {
   id: "i1",
@@ -127,7 +129,7 @@ describe('My profile', () => {
   it.each([
     { local: false, label: 'Email address', identity: 'test@example.invalid' },
     { local: true, label: 'Username', identity: 'local-user' },
-  ])('shows read-only $label from the signed-in session', async ({ local, label, identity }) => {
+  ])('edits the display name without changing the read-only $label', async ({ local, label, identity }) => {
     const { fixture, user } = await setup({}, undefined, true, local);
     const host = fixture.nativeElement as HTMLElement;
     const account = host.querySelector<HTMLButtonElement>('#account-trigger')!;
@@ -141,17 +143,62 @@ describe('My profile', () => {
 
     await openProfile();
     const details = host.querySelector('dp-profile-details')!;
-    expect(host.querySelector('main h1')?.textContent?.trim()).toBe('My profile');
-    expect(details.querySelector('dt')?.textContent?.trim()).toBe(label);
-    expect(details.querySelector('dd')?.textContent?.trim()).toBe(identity);
-    expect(details.querySelector('input, textarea, [contenteditable]')).toBeNull();
+    expect(host.querySelector('.sidebar.show-settings h1')?.textContent?.trim()).toBe('My profile');
+    expect(host.querySelector('main.settings-workspace')?.contains(details)).toBe(true);
+    const signIn = details.querySelector('.sign-in-details')!;
+    expect(signIn.querySelector('dt')?.textContent?.trim()).toBe(label);
+    expect(signIn.querySelector('dd')?.textContent?.trim()).toBe(identity);
+    expect(signIn.querySelector('input, textarea, [contenteditable]')).toBeNull();
 
-    host.querySelector<HTMLButtonElement>('#profile-title + button')!.click();
+    const profileName = () => host.querySelector('.current-display-name')?.textContent?.trim();
+    const field = () => host.querySelector<HTMLInputElement>('input[name="displayName"]');
+    const accountLabel = () => account.querySelector('strong')?.textContent?.trim();
+    const startEditing = async () => {
+      host.querySelector<HTMLButtonElement>('[aria-label="Edit display name"]')!.click();
+      await fixture.whenStable();
+    };
+    const saveName = async (value: string) => {
+      const name = field()!;
+      name.value = value;
+      name.dispatchEvent(new Event('input'));
+      name.form!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      await fixture.whenStable();
+    };
+    const originalName = local ? 'local-user' : 'test';
+    expect(profileName()).toBe(originalName);
+    expect(field()).toBeNull();
+    await startEditing();
+    expect(field()?.value).toBe(originalName);
+    for (const invalid of ['', '   ']) {
+      await saveName(invalid);
+      expect(field()?.getAttribute('aria-invalid')).toBe('true');
+      expect(accountLabel()).toBe(originalName);
+    }
+    await saveName('  Alex Quinn  ');
+    expect(accountLabel()).toBe('Alex Quinn');
+    expect(profileName()).toBe('Alex Quinn');
+    expect(field()).toBeNull();
+    expect(signIn.querySelector('dd')?.textContent?.trim()).toBe(identity);
+
+    host.querySelector<HTMLButtonElement>('#settings-back')!.click();
     await fixture.whenStable();
     expect(host.querySelector('dp-profile-details')).toBeNull();
+    expect(host.querySelector('.sidebar.show-settings')).toBeNull();
     expect(host.querySelector<HTMLElement>('.project-view')?.hidden).toBe(false);
 
     await openProfile();
+    expect(profileName()).toBe('Alex Quinn');
+    await startEditing();
+    expect(field()?.value).toBe('Alex Quinn');
+    field()!.value = 'Unsaved name';
+    field()!.form!.querySelector<HTMLButtonElement>('button[type="button"]')!.click();
+    await fixture.whenStable();
+    expect(profileName()).toBe('Alex Quinn');
+
+    user.set({ id: 'u2', email: 'other@example.invalid' });
+    await fixture.whenStable();
+    expect(accountLabel()).toBe('other');
+
     user.set(null);
     await fixture.whenStable();
     expect(host.querySelector('dp-profile-details')).toBeNull();

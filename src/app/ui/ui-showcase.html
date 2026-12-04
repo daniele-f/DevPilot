@@ -474,7 +474,8 @@
     </dl>
   </section>
 
-  <dp-profile-details id="showcase-profile" [local]="false" identity="alex@example.com" />
+  <dp-profile-details id="showcase-profile" [local]="false" identity="alex@example.com"
+    [displayName]="sampleDisplayName()" [saveDisplayName]="saveSampleDisplayName" />
 
   @if (confirmationOpen()) {
     <dp-confirmation-dialog
