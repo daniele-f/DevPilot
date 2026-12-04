@@ -332,7 +332,10 @@
         [style.--expanded-lane-count]="expandedLaneCount()">
         @for(status of statuses;track status.id){
         @let count = column(status.id).length;
-        <section class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)" [style.--column-color]="status.color">
+        <section #lane class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)"
+          [class.lane-drop-active]="hoveredCollapsedDropLane() === lane" [style.--column-color]="status.color"
+          cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true"
+          (cdkDropListEntered)="appendLanePlaceholder($event)" (cdkDropListDropped)="drop($event)">
           <header>
             <h2>
               <i class="status-dot" [style.background]="status.color"></i
@@ -352,9 +355,7 @@
             [attr.inert]="laneCollapsed(status.id) ? '' : null"
           >
             @if (!laneCollapsed(status.id)) {
-            <div class="lane-cards" animate.enter="lane-cards-enter" animate.leave="lane-cards-leave"
-              cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true"
-              (cdkDropListEntered)="appendLanePlaceholder($event)" (cdkDropListDropped)="drop($event)">
+            <div class="lane-cards" animate.enter="lane-cards-enter" animate.leave="lane-cards-leave">
             @for(item of column(status.id);track item.id){
             <article
               class="item-card"
@@ -365,6 +366,8 @@
               [cdkDragDisabled]="store.busy()"
               [cdkDragStartDelay]="{touch:250,mouse:0}"
               (cdkDragStarted)="boardDragStarted = true"
+              (cdkDragMoved)="updateCollapsedDropLane($event)"
+              (cdkDragEnded)="hoveredCollapsedDropLane.set(null)"
             >
               <div role="button" tabindex="0"
                 class="card-open"

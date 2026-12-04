@@ -16,7 +16,7 @@ import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
 import { AI_CONNECTIONS } from './core/connections';
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
-import { CdkDragDrop, CdkDragEnter, DragDropModule } from "@angular/cdk/drag-drop";
+import { CdkDragDrop, CdkDragEnter, CdkDragMove, DragDropModule } from "@angular/cdk/drag-drop";
 import { A11yModule } from "@angular/cdk/a11y";
 import { AUTH } from "./core/auth";
 import { REPOSITORY, StoryView } from "./core/repository";
@@ -521,6 +521,7 @@ export class App {
   readonly toast = signal("");
   // Keep this through CDK's release and cleanup. Only a new press starts a new pointer gesture.
   protected boardDragStarted = false;
+  protected readonly hoveredCollapsedDropLane = signal<HTMLElement | null>(null);
   readonly filtered = computed(() =>
     visibleItems(this.store.items(), this.archived(), this.search()),
   );
@@ -1192,13 +1193,25 @@ export class App {
     }
   }
   appendLanePlaceholder(event: CdkDragEnter<Status, unknown>): void {
-    if (event.item.dropContainer === event.container) return;
-    // Sorting is disabled, so this position stays fixed until the card leaves.
-    event.container.element.nativeElement
-      .appendChild(event.item.getPlaceholderElement());
+    const cards = event.container.element.nativeElement.querySelector(
+      ':scope > .column-items:not([inert]) > .lane-cards:not(.lane-cards-leave)',
+    );
+    const placeholder = event.item.getPlaceholderElement();
+    // Keep the original position when returning to the source lane, if CDK found it.
+    if (event.item.dropContainer !== event.container || placeholder.parentElement !== cards) {
+      cards?.appendChild(placeholder);
+    }
+  }
+  protected updateCollapsedDropLane(event: CdkDragMove<Item>): void {
+    if (this.expandedLaneCount() === this.statuses.length) return;
+    // CDK keeps the last container active between lanes. Hit-test the actual pointer
+    // so the collapsed-lane indicator clears over a gap as well as over another lane.
+    const { x, y } = event.pointerPosition;
+    const hit = event.source.element.nativeElement.ownerDocument.elementFromPoint(x, y);
+    this.hoveredCollapsedDropLane.set(hit?.closest<HTMLElement>('.workspace-board > .lane-collapsed') ?? null);
   }
   drop(event: CdkDragDrop<Status, Status, Item>): void {
-    if (event.previousContainer !== event.container)
+    if (event.isPointerOverContainer && event.previousContainer !== event.container)
       void this.changeStatus(event.item.data, event.container.data);
   }
   async changeListStatus(item: Item, event: Event): Promise<void> {

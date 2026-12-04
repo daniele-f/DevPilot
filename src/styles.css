@@ -1160,10 +1160,6 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     border-radius: 8px;
     padding: 1px;
   }
-  .board-column:has(> .column-items > .lane-cards.cdk-drop-list-receiving) {
-    background: color-mix(in srgb, var(--column-color) 7%, transparent);
-    outline: 1px dashed var(--column-color);
-  }
   .column-items[hidden] {
     display: none;
   }
@@ -1172,7 +1168,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     flex-direction: column;
     gap: inherit;
   }
-  .lane-cards.cdk-drop-list {
+  .board-column.cdk-drop-list > .column-items > .lane-cards {
     flex: 1;
   }
   .lane-collapsed > .column-items[inert] {
@@ -1199,6 +1195,12 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     align-self: start;
     height: 200px;
     background: var(--panel);
+    --lane-drop-background: var(--panel);
+  }
+  .board-column:not(.lane-collapsed).cdk-drop-list-receiving,
+  .board-column.lane-collapsed.lane-drop-active {
+    background: color-mix(in srgb, var(--column-color) 7%, var(--lane-drop-background, transparent));
+    outline: 1px dashed var(--column-color);
   }
   .board-column.lane-collapsed > header {
     flex-direction: column;

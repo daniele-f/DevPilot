@@ -799,15 +799,23 @@ describe("collapsible lanes", () => {
 
   it("accepts a drop into a collapsed lane and updates its count without expanding", async () => {
     const { fixture, app } = await setup({ saveItem: async (_project, draft) => ({ ...item, ...draft }) });
-    app.toggleLane('done');
-    await fixture.whenStable();
     const lanes = fixture.debugElement.queryAll(By.directive(CdkDropList));
     const target = lanes.find(lane => lane.injector.get(CdkDropList).data === 'done')!;
-    target.triggerEventHandler('cdkDropListDropped', {
+    app.toggleLane('done');
+    await fixture.whenStable();
+    expect(fixture.debugElement.queryAll(By.directive(CdkDropList)).map(lane => lane.nativeElement))
+      .toContain(target.nativeElement);
+    expect(target.nativeElement.classList.contains('lane-collapsed')).toBe(true);
+    const drop = {
       previousContainer: lanes[0].injector.get(CdkDropList),
       container: target.injector.get(CdkDropList),
       item: { data: item },
-    });
+    };
+    target.triggerEventHandler('cdkDropListDropped', { ...drop, isPointerOverContainer: false });
+    await fixture.whenStable();
+    expect(app.store.items()[0].status).toBe(item.status);
+
+    target.triggerEventHandler('cdkDropListDropped', { ...drop, isPointerOverContainer: true });
     await fixture.whenStable();
     expect(app.store.items()[0].status).toBe('done');
     expect(app.laneCollapsed('done')).toBe(true);
