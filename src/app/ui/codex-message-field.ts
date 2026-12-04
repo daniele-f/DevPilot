@@ -72,6 +72,13 @@ export class CodexMessageField {
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');
   private readonly editor = viewChild.required(RichMarkdownEditor);
 
+  focusEditor(): boolean {
+    const field = this.field().nativeElement;
+    if (this.disabled() || field.disabled || field.readOnly || !field.isConnected) return false;
+    this.editor().focusEnd();
+    return true;
+  }
+
   protected insertSuggestedReply(event: KeyboardEvent): void {
     if (event.key !== 'Tab' || event.defaultPrevented ||
         event.shiftKey || event.ctrlKey || event.altKey || event.metaKey ||

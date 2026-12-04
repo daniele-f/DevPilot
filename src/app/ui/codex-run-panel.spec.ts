@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AUTH } from '../core/auth';
 import { BrainstormThread, CODEX_RUNS, CodexClient, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
+import { REPOSITORY } from '../core/repository';
 import { CodexRunPanel } from './codex-run-panel';
+import { MARKDOWN_RICH_MODE } from './markdown-mode';
 
 const item: Item = {
   id: 'message-card', project_id: 'message-project', title: 'Messages', description: '',
@@ -34,6 +36,8 @@ function setup() {
   TestBed.configureTestingModule({
     providers: [provideZonelessChangeDetection(),
       { provide: AUTH, useValue: { user: signal({ id: 'message-user' }) } },
+      { provide: REPOSITORY, useValue: {} },
+      { provide: MARKDOWN_RICH_MODE, useValue: signal(false) },
       { provide: CODEX_RUNS, useValue: client }],
   });
   const fixture = TestBed.createComponent(CodexRunPanel);
@@ -42,6 +46,24 @@ function setup() {
   panel.run.set(run); panel.loaded.set(true); panel.configured.set(true);
   return { panel, client, fixture };
 }
+
+describe('Workspace message focus', () => {
+  it.each(['brainstorm', 'build', 'review'] as const)('focuses the editable composer in %s', async stage => {
+    const { panel, fixture } = setup();
+    fixture.componentRef.setInput('item', { ...item, status: stage === 'review' ? 'testing' : 'in_progress' });
+    fixture.componentRef.setInput('workspaceStage', stage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(panel.focusWorkspaceMessage()).toBe(true);
+    expect(document.activeElement?.id).toBe('codex-stage-message');
+
+    panel.working.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(panel.focusWorkspaceMessage()).toBe(false);
+  });
+});
 
 describe('Brainstorm chat scrolling', () => {
   it('scrolls the chat for new messages but not for unchanged polling responses', async () => {
