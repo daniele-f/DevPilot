@@ -2,7 +2,7 @@ import { provideZonelessChangeDetection, signal, SimpleChange } from '@angular/c
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AUTH } from '../core/auth';
-import { CODEX_RUNS, CodexClient, CodexRequest, CodexRun } from '../core/codex-runs';
+import { BrainstormThread, CODEX_RUNS, CodexClient, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { CodexRunPanel } from './codex-run-panel';
 
@@ -42,6 +42,37 @@ function setup() {
   panel.run.set(run); panel.loaded.set(true); panel.configured.set(true);
   return { panel, client, fixture };
 }
+
+describe('Brainstorm chat scrolling', () => {
+  it('scrolls the chat for new messages but not for unchanged polling responses', async () => {
+    const { panel, fixture } = setup();
+    fixture.componentRef.setInput('useWorkspace', true);
+    fixture.componentRef.setInput('workspaceStage', 'brainstorm');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const thread: BrainstormThread = { id: 'brainstorm', note_id: null, created_at: '', closed_at: null };
+    panel.thread.set(thread);
+    fixture.detectChanges();
+    const log: HTMLElement = fixture.nativeElement.querySelector('.brainstorm-messages');
+    Object.defineProperty(log, 'scrollHeight', { get: () => log.querySelectorAll('article').length * 500 });
+
+    const first = { sequence: 1, author: 'user' as const, body: 'First message', created_at: '' };
+    panel.thread.set({ ...thread, messages: [first] });
+    fixture.detectChanges();
+    expect(log.scrollTop).toBe(500);
+
+    log.scrollTop = 100;
+    panel.thread.set({ ...thread, messages: [{ ...first }] });
+    fixture.detectChanges();
+    expect(log.scrollTop).toBe(100);
+
+    const second = { sequence: 2, author: 'codex' as const, body: 'New reply', created_at: '' };
+    panel.thread.set({ ...thread, messages: [first, second] });
+    fixture.detectChanges();
+    expect(log.scrollTop).toBe(1000);
+  });
+});
 
 describe('Codex message drafts', () => {
   it('keeps reply and follow-up drafts separate across run status changes', () => {
