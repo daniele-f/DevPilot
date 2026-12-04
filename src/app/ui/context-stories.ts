@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { afterNextRender, Component, computed, ElementRef, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
+import { storySearchMatcher } from '../core/models';
 import { message } from '../core/store';
 import { referenceHref } from './card-reference-text';
 import { CardReferences, MarkdownLabel } from './card-references';
@@ -7,6 +8,7 @@ import { suggestContextStories } from './context-story-suggestions';
 import { ErrorNotice } from './error-notice';
 import { ContextStoryModePicker } from './context-story-mode-picker';
 import { ContextStorySearch } from './context-story-search';
+import { StoryDisclosure } from './story-disclosure';
 
 export interface ContextStoriesView {
   query: string;
@@ -15,10 +17,10 @@ export interface ContextStoriesView {
 
 @Component({
   selector: 'dp-context-stories',
-  imports: [ContextStoryModePicker, ContextStorySearch, ErrorNotice, MarkdownLabel, NgTemplateOutlet],
+  imports: [ContextStoryModePicker, ContextStorySearch, ErrorNotice, MarkdownLabel, NgTemplateOutlet, StoryDisclosure],
   template: `
-    <section aria-labelledby="context-stories-heading">
-      <h3 id="context-stories-heading">Context stories <span class="muted">({{ linkedCount() }} linked)</span></h3>
+    <details class="context-stories-disclosure" dpStoryDisclosure="context-stories">
+      <summary>Linked stories <span class="muted">({{ linkedCount() }} linked)</span></summary>
       @if (!itemId()) {
         <p class="muted">Selected stories will be linked when you create this story.</p>
       }
@@ -96,11 +98,10 @@ export interface ContextStoriesView {
       }
       @if (error()) { <dp-error-notice context="Could not update context stories." [error]="error()" /> }
       <p role="status" class="sr-only">{{ announcement() }}</p>
-    </section>
+    </details>
   `,
   styles: `
-    section { border-top: 1px solid var(--border); margin-top: 22px; padding-top: 16px; }
-    h3 { font-size: 16px; margin: 0 0 6px; }
+    details { border-top: 1px solid var(--border); margin-top: 22px; padding-top: 8px; }
     h4 { font-size: 14px; margin: 12px 0 6px; }
     p { margin: 0 0 12px; }
     ul { display: grid; gap: 4px; list-style: none; margin: 8px 0; padding: 0; }
@@ -147,11 +148,8 @@ export class ContextStories {
     return this.linkedStoryIds().filter(id => !available.has(id));
   });
   readonly matches = computed(() => {
-    const query = this.query().trim().toLowerCase();
-    if (!query) return [];
-    const number = query.replace(/^#/, '');
-    return this.linkableStories().filter(story =>
-      story.title.toLowerCase().includes(query) || (number && String(story.card_number).includes(number)));
+    const query = this.query().trim();
+    return query ? this.linkableStories().filter(storySearchMatcher(query)) : [];
   });
 
   constructor() {
