@@ -1420,6 +1420,14 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     opacity: 0.95;
     transform: rotate(2deg);
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .board-card-drag-preview.collapsed-lane-landing.cdk-drag-animating {
+      transform-origin: top left;
+      /* CDK writes the hidden placeholder's position inline. Land on the header instead. */
+      transform: var(--collapsed-lane-landing-transform) !important;
+      transition: transform 230ms cubic-bezier(.2, .8, .25, 1);
+    }
+  }
   html:has(> body > .item-card.cdk-drag-preview:not(.cdk-drag-animating)) {
     /* The preview ignores pointer events, so the elements underneath set the cursor. */
     &,

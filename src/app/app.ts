@@ -11,6 +11,7 @@ import {
   type GlobalSettingsSection, type ProjectSettingsSection, type SettingsSection,
 } from './core/panel-state';
 import { BoardKeyboard } from './ui/board-keyboard';
+import { prepareCollapsedLaneLanding } from './ui/collapsed-lane-landing';
 import { Component, HostListener, Injector, afterEveryRender, afterNextRender, computed, effect, inject, linkedSignal, signal, viewChild } from "@angular/core";
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
 import { AI_CONNECTIONS } from './core/connections';
@@ -522,6 +523,7 @@ export class App {
   // Keep this through CDK's release and cleanup. Only a new press starts a new pointer gesture.
   protected boardDragStarted = false;
   protected readonly hoveredCollapsedDropLane = signal<HTMLElement | null>(null);
+  protected readonly prepareCollapsedLaneLanding = prepareCollapsedLaneLanding;
   readonly filtered = computed(() =>
     visibleItems(this.store.items(), this.archived(), this.search()),
   );

@@ -362,11 +362,13 @@
               [class.codex-card-working]="codexWorking(item.id)"
               [class.codex-card-waiting]="codexWaiting(item.id)"
               cdkDrag
+              cdkDragPreviewClass="board-card-drag-preview"
               [cdkDragData]="item"
               [cdkDragDisabled]="store.busy()"
               [cdkDragStartDelay]="{touch:250,mouse:0}"
               (cdkDragStarted)="boardDragStarted = true"
               (cdkDragMoved)="updateCollapsedDropLane($event)"
+              (cdkDragReleased)="prepareCollapsedLaneLanding($event.source.getPlaceholderElement(), $event.event)"
               (cdkDragEnded)="hoveredCollapsedDropLane.set(null)"
             >
               <div role="button" tabindex="0"
