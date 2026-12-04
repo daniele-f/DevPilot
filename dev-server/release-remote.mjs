@@ -3,6 +3,13 @@ import { git } from './card-worktrees.mjs';
 import { ancestor, mainRef } from './project-integration.mjs';
 import { fail } from './workspace.mjs';
 
+export function githubRepository(remote) {
+  const path = /^git@github\.com:([^?#]+)$/i.exec(remote)?.[1] ??
+    /^(?:https:\/\/(?:[^/@]+@)?github\.com|ssh:\/\/git@(?:github\.com|ssh\.github\.com:443))\/([^?#]+)$/i.exec(remote)?.[1];
+  const name = path?.replace(/\.git\/?$/i, '').replace(/\/$/, '');
+  return /^[\w-]+\/[\w.-]+$/.test(name ?? '') && !name.endsWith('/.') && !name.endsWith('/..') ? name : null;
+}
+
 function destination(root) {
   if (!git(root, 'remote').split('\n').includes('origin')) return null;
   const urls = git(root, 'remote', 'get-url', '--push', '--all', 'origin').split('\n');
@@ -24,7 +31,7 @@ function tip(root, url) {
 
 export function readReleaseRemote(root) {
   const remote = destination(root);
-  return remote ? { key: remote.key, head: tip(root, remote.url) } : null;
+  return remote ? { key: remote.key, head: tip(root, remote.url), github: githubRepository(remote.url) } : null;
 }
 
 function contains(root, head, commit) {

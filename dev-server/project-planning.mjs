@@ -131,7 +131,13 @@ export class ProjectPlanning {
   release(id) {
     const release = this.db.prepare(`select id,number,version,branch,commit_hash as "commit",notes,published_at
       from project_releases where id=?`).get(id);
-    return { ...release, stories: this.db.prepare('select snapshot from release_stories where release_id=? order by position')
+    const ci = this.db.prepare(`select status,result,repair_item_id,
+      exists(select 1 from codex_runs where item_id=release_ci.repair_item_id) as repair_started
+      from release_ci where release_id=?`).get(id);
+    const { url, detail, jobs } = ci ? JSON.parse(ci.result) : {};
+    return { ...release, ci: ci ? { status: ci.status, url, detail, jobs, repair_item_id: ci.repair_item_id,
+      repair_started: Boolean(ci.repair_started) } : null,
+      stories: this.db.prepare('select snapshot from release_stories where release_id=? order by position')
       .all(id).map(row => JSON.parse(row.snapshot)) };
   }
 
@@ -620,11 +626,14 @@ export class ProjectPlanning {
   }
 
   record(projectId, row) {
-    const { draft } = JSON.parse(row.snapshot);
+    const { draft, remote } = JSON.parse(row.snapshot);
     this.workspace.asActor('user', () => {
       this.db.prepare(`insert into project_releases(id,project_id,number,version,branch,commit_hash,root,notes,published_at)
         select ?,?,coalesce(max(number),0)+1,?,?,?,?,?,? from project_releases where project_id=?`)
         .run(row.token, projectId, draft.version ?? null, branch, row.head, row.root, row.confirmed_notes, row.confirmed_at, projectId);
+      if (remote?.github)
+        this.db.prepare('insert into release_ci(release_id,repository,started_at) values(?,?,?)')
+          .run(row.token, remote.github, Date.now());
       const insert = this.db.prepare('insert into release_stories(release_id,position,acceptance_id,snapshot) values (?,?,?,?)');
       const markMerged = this.db.prepare("update codex_worktrees set status='merged' where item_id=? and root=? and review_head=? and status='accepted'");
       const shipped = this.db.prepare('delete from integrated_stories where item_id=? and acceptance_id=?');
@@ -635,6 +644,7 @@ export class ProjectPlanning {
       });
       this.db.prepare('delete from release_drafts where token=?').run(row.token);
     });
+    this.releaseCi?.schedule();
     return this.release(row.token);
   }
 

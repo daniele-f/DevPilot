@@ -129,6 +129,8 @@ export class LocalRepository implements Repository {
     cancelRecovery: (projectId, token) => this.api.call(this.planningPath(projectId) + '/resolve/' + encodeURIComponent(token), 'DELETE'),
     publish: (projectId, token, notes) => this.api.call(this.planningPath(projectId) + '/publish', 'POST', { token, notes }),
     commit: (projectId, releaseId) => this.api.call(this.planningPath(projectId) + '/commits/' + encodeURIComponent(releaseId)),
+    fixReleaseCi: (projectId, releaseId) => this.api.call(this.planningPath(projectId) + '/ci-fix/' + encodeURIComponent(releaseId), 'POST'),
+    recheckReleaseCi: (projectId, releaseId) => this.api.call(this.planningPath(projectId) + '/ci-recheck/' + encodeURIComponent(releaseId), 'POST'),
   };
   setContextStory(itemId: string, contextItemId: string, linked: boolean): Promise<Item> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/context-stories/${encodeURIComponent(contextItemId)}`,

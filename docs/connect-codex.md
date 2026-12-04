@@ -88,4 +88,8 @@ After Codex hands work to Ready for Review, use **Prepare for testing**. Commit 
 
 Use **Prepare release** to review a candidate containing the Done stories. With an `origin` remote configured, **Publish** pushes the reviewed commit to `origin/main` and records the release. If `origin/main` changes after preparation, fetch and reconcile the branch, then prepare and review a new candidate. Repositories without `origin` publish locally.
 
+New releases published to GitHub show an Actions icon next to their version. DevPilot checks push workflows for that exact branch and commit, and stops when the run finishes or no run appears. For private repositories, sign in with GitHub CLI (`gh auth login --hostname github.com`) using an account that can read the repository's Actions runs. Public repositories can also be checked without signing in, subject to GitHub's lower anonymous API limit.
+
+Select the red cross and **Fix with Codex** to open a linked bug card and start work from the release commit. Review and accept any proposed fix through the normal card flow. The repair does not push, merge, or rerun GitHub Actions automatically. If you rerun the original job on GitHub, choose **Check GitHub again** to watch the new attempt.
+
 Alternatively, choose **Leave branch for manual merge** and use the displayed branch and path with your Git tools. **Use DevPilot-managed merge** returns to the preparation/testing flow. Branches and worktrees are retained for inspection; this version does not automatically remove them.

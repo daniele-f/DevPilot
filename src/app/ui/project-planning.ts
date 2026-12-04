@@ -6,7 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { STATUSES } from '../core/models';
 import { REPOSITORY } from '../core/repository';
 import { message } from '../core/store';
-import type { CurrentPlanningStory, Milestone, ProjectPlanningState, ProjectRelease, ReleasePreview } from '../core/project-planning';
+import type { CurrentPlanningStory, Milestone, ProjectPlanningState, ProjectRelease, ReleaseCi, ReleasePreview } from '../core/project-planning';
 import { ConfirmationOptions } from './confirmation-options';
 import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
@@ -56,6 +56,12 @@ export class ProjectPlanningPanel implements OnChanges {
   readonly cancelingRecovery = signal(false);
   readonly filter = signal<DoneFilter>(defaultDoneFilter);
   readonly commit = signal<{ subject: string; summary: string } | null>(null);
+  readonly ciDetails = signal(false);
+  readonly ciFixing = signal(false);
+  readonly ciLabels: Record<ReleaseCi['status'], string> = {
+    waiting: 'Waiting for CI', running: 'CI running', passed: 'CI passed', failed: 'CI failed',
+    missing: 'No CI run found', unavailable: 'CI status unavailable',
+  };
   readonly statuses = STATUSES;
   name = '';
   goal = '';
@@ -146,10 +152,40 @@ export class ProjectPlanningPanel implements OnChanges {
     return `Release ${record.version ?? record.number}`;
   }
 
-  openRelease(id: string): void {
+  openRelease(id: string, showCi = false): void {
     this.releaseId.set(id);
     this.commit.set(null);
+    this.ciDetails.set(showCi);
     this.showView.emit('releases');
+  }
+
+  showCi(record: ProjectRelease, detail: boolean): void {
+    if (!detail) this.openRelease(record.id, true);
+    else this.ciDetails.update(open => !open);
+  }
+
+  ciLabel(status: ReleaseCi['status']): string {
+    return this.ciLabels[status];
+  }
+
+  async fixCi(record: ProjectRelease): Promise<void> {
+    if (!this.canPublish() || this.busy()) return;
+    this.ciFixing.set(true);
+    try {
+      await this.perform(async () => {
+        const { item_id } = await this.api.fixReleaseCi(this.projectId(), record.id);
+        await this.refresh();
+        this.openStory.emit(item_id);
+      });
+    } finally { this.ciFixing.set(false); }
+  }
+
+  async recheckCi(record: ProjectRelease): Promise<void> {
+    if (!this.canPublish()) return;
+    await this.perform(async () => {
+      await this.api.recheckReleaseCi(this.projectId(), record.id);
+      await this.refresh();
+    });
   }
 
   editMilestone(milestone?: Milestone): void {

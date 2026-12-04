@@ -20,6 +20,7 @@ import { previewPreferences } from './preview-preferences.mjs';
 import { noteImageDimensions } from './note-images.mjs';
 import { readGitGraph } from './git-graph.mjs';
 import { ProjectPlanning } from './project-planning.mjs';
+import { ReleaseCi } from './release-ci.mjs';
 
 async function body(request, limit = 256000) {
   if (!request.headers["content-type"]?.startsWith("application/json"))
@@ -50,6 +51,7 @@ export async function startLocalServer({
   sessionDatabasePath,
   previewContext = null,
   codexCommand,
+  releaseCiOptions,
 } = {}) {
   if (!/^[a-zA-Z0-9_]+$/.test(sessionCookie)) throw new Error('Invalid local session cookie name.');
   if (databasePath !== ":memory:")
@@ -96,6 +98,8 @@ export async function startLocalServer({
   const workspace = new Workspace(db);
   const codex = new CodexRuns(db, workspace, codexCommand, { browserOrigin });
   const planning = new ProjectPlanning(db, workspace, codex);
+  const releaseCi = planning.releaseCi = !previewContext && !sessionDatabasePath
+    ? new ReleaseCi(db, workspace, codex, releaseCiOptions) : null;
   const codexCpu = new CodexCpu();
   const codexUsage = new CodexUsage(codexCommand);
   const rewrites = new TextRewrites(codex, codexCommand);
@@ -382,7 +386,7 @@ export async function startLocalServer({
           else if (method === 'POST' && ['prepare', 'merge', 'manual', 'managed', 'destination'].includes(match[2])) result = await codex.integrate(userId, match[1], match[2], await body(request));
           else fail(404, 'Route not found.');
         }
-        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/planning(?:\/(milestones|preview|publish|commits|resolve)(?:\/([^/]+))?)?$/))) {
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/planning(?:\/(milestones|preview|publish|commits|resolve|ci-fix|ci-recheck)(?:\/([^/]+))?)?$/))) {
           const [, projectId, action, id] = match;
           if (method === 'GET' && !action) result = planning.read(userId, projectId, !previewContext && !sessionDatabasePath);
           else if (method === 'GET' && action === 'commits' && id) result = planning.commit(userId, projectId, id);
@@ -405,6 +409,8 @@ export async function startLocalServer({
           }
           else if (method === 'DELETE' && action === 'resolve' && id) result = await planning.cancelRecovery(userId, projectId, id);
           else if (method === 'POST' && action === 'publish' && !id) result = planning.publish(userId, projectId, await body(request));
+          else if (method === 'POST' && action === 'ci-fix' && id && releaseCi) result = await releaseCi.fix(userId, projectId, id);
+          else if (method === 'POST' && action === 'ci-recheck' && id && releaseCi) result = releaseCi.recheck(userId, projectId, id);
           else fail(404, 'Route not found.');
         }
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/git-graph$/)) && method === 'GET') {
@@ -542,6 +548,7 @@ export async function startLocalServer({
     db.close();
     throw error;
   }
+  releaseCi?.schedule();
   // One small shared server-side query, regardless of how many clients connect.
   // SQL triggers make notifications include committed out-of-process writes too.
   const changeTimer = setInterval(() => {
@@ -576,6 +583,7 @@ export async function startLocalServer({
       if (closed) return;
       closed = true;
       clearInterval(changeTimer);
+      await releaseCi?.close();
       await rewrites.close();
       await planning.close();
       await codexUsage.close();

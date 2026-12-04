@@ -6,10 +6,13 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as delay } from 'node:timers/promises';
 import { CardWorktrees, git } from './card-worktrees.mjs';
+import { ProjectPlanning } from './project-planning.mjs';
 import { startLocalServer } from './server.mjs';
+import { Workspace } from './workspace.mjs';
 
-async function setup(t, persistent = false) {
+async function setup(t, persistent = false, releaseCiOptions) {
   const directory = await mkdtemp(join(tmpdir(), 'devpilot-release-'));
   const repo = join(directory, 'repository');
   git(directory, 'init', '-b', 'main', repo);
@@ -17,8 +20,9 @@ async function setup(t, persistent = false) {
   git(repo, 'config', 'user.email', 'test@example.invalid');
   git(repo, 'commit', '--allow-empty', '-m', 'Base');
   const databasePath = persistent ? join(directory, 'workspace.sqlite') : ':memory:';
-  const server = await startLocalServer({ port: 0, databasePath,
+  const start = () => startLocalServer({ port: 0, databasePath, releaseCiOptions,
     codexCommand: [process.execPath, fileURLToPath(new URL('./fixtures/codex-app-server.mjs', import.meta.url))] });
+  let server = await start();
   t.after(async () => {
     await server.close();
     await rm(directory, { recursive: true, force: true });
@@ -41,8 +45,86 @@ async function setup(t, persistent = false) {
   await request(projectPath + '/codex', 'PUT', { cwd: repo });
   const item = (title, status, milestone_id) => request(projectPath + '/items', 'POST',
     { title, description: '', type: 'task', priority: 'medium', status, milestone_id });
-  return { request, projectPath, item, repo, databasePath };
+  const restart = async () => { await server.close(); server = await start(); };
+  return { request, projectPath, project, item, repo, databasePath, restart };
 }
+
+test('recorded GitHub release CI resumes, stops at failure, and opens one repair at the published commit', async t => {
+  let polls = 0, logs = 0, phase = 'waiting';
+  const { request, projectPath, project, repo, databasePath, restart } = await setup(t, true, { interval: 25, api: {
+    runs: async row => {
+      polls++;
+      assert.equal(row.repository, 'example/repo');
+      return phase === 'waiting' ? [] : [{ id: 473, workflow_id: 1, run_attempt: phase === 'passed' ? 2 : 1,
+        head_sha: row.commit_hash, head_branch: row.branch, event: 'push',
+        status: phase === 'running' ? 'in_progress' : 'completed',
+        conclusion: phase === 'failed' ? 'failure' : phase === 'passed' ? 'success' : null }];
+    },
+    jobs: async () => [{ id: 144, name: 'verify', conclusion: 'failure', steps: [{ name: 'npm test', conclusion: 'failure' }] }],
+    log: async () => { logs++; return 'Failure details for the agent'; },
+  } });
+  const planning = projectPath + '/planning';
+  const record = (token, version, remote) => updateDatabase(databasePath, db =>
+    new ProjectPlanning(db, new Workspace(db), {}).record(project.id, {
+      token, root: repo, head: git(repo, 'rev-parse', 'main'), confirmed_notes: '', confirmed_at: new Date().toISOString(),
+      snapshot: JSON.stringify({ draft: { version, stories: [] }, remote }),
+    }));
+  assert.equal(record('local-release', '1.0.0', null).ci, null);
+  assert.equal(polls, 0);
+  git(repo, 'commit', '--allow-empty', '-m', 'GitHub release commit');
+  const release = record('github-release', '1.0.1', { github: 'example/repo' });
+  assert.equal(release.ci.status, 'waiting');
+  await restart();
+  const until = async predicate => {
+    for (let attempt = 0; attempt < 120; attempt++) {
+      const result = await predicate();
+      if (result) return result;
+      await delay(25);
+    }
+    assert.fail('Timed out waiting for release CI test state');
+  };
+  const state = async status => (await request(planning)).releases.find(row => row.id === release.id && row.ci?.status === status);
+  phase = 'running';
+  await until(() => state('running'));
+  await request(planning + '/ci-fix/' + release.id, 'POST', undefined, 409);
+  phase = 'failed';
+  const failed = await until(() => state('failed'));
+  assert.deepEqual(failed.ci.jobs[0].steps, ['npm test']);
+  const stopped = polls;
+  await delay(100);
+  assert.equal(polls, stopped);
+  assert.equal(logs, 0);
+  assert.equal((await request(projectPath + '/items')).length, 0);
+
+  git(repo, 'commit', '--allow-empty', '-m', 'Local main advanced');
+  const newer = git(repo, 'rev-parse', 'main');
+  const otherProject = await request('/projects', 'POST', { name: 'Different project' });
+  await request('/projects/' + otherProject.id + '/planning/ci-fix/' + release.id, 'POST', undefined, 404);
+  const path = planning + '/ci-fix/' + release.id;
+  const [first, second] = await Promise.all([request(path, 'POST'), request(path, 'POST')]);
+  assert.equal(first.item_id, second.item_id);
+  assert.equal(logs, 1);
+  const card = (await request(projectPath + '/items')).find(story => story.id === first.item_id);
+  assert.equal(card.type, 'bug');
+  assert.match(card.description, /verify \/ npm test/);
+  const run = await until(async () => {
+    const result = await request('/items/' + first.item_id + '/codex');
+    return result?.status === 'review' && result;
+  });
+  assert.equal(run.worktree.creation_head, release.commit);
+  assert.equal(git(repo, 'rev-parse', 'main'), newer);
+  const reviewed = (await request(projectPath + '/items')).find(story => story.id === first.item_id);
+  assert.equal(reviewed.status, 'testing');
+  assert.equal(reviewed.next_actor, 'user');
+  assert.ok((await request('/items/' + first.item_id + '/notes')).some(note => note.author === 'codex'));
+
+  phase = 'passed';
+  await request(planning + '/ci-recheck/' + release.id, 'POST');
+  assert.equal((await until(() => state('passed'))).ci.repair_item_id, first.item_id);
+  const completed = polls;
+  await delay(100);
+  assert.equal(polls, completed);
+});
 
 function updateDatabase(path, run) {
   const db = new DatabaseSync(path);

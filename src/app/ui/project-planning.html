@@ -141,7 +141,10 @@
       <button type="button" class="text-button" (click)="releaseId.set(null); commit.set(null)">All releases</button>
       <div class="planning-heading">
         <div>
-          <h2 id="releases-heading">{{ releaseLabel(record) }}</h2>
+          <div class="release-title">
+            <h2 id="releases-heading">{{ releaseLabel(record) }}</h2>
+            <ng-container *ngTemplateOutlet="releaseCiIcon; context: { $implicit: record, detail: true }" />
+          </div>
           <p class="muted">{{ record.published_at | date:'medium' }} · {{ record.stories.length }}
             {{ record.stories.length === 1 ? 'story' : 'stories' }} · {{ record.branch }}</p>
         </div>
@@ -151,6 +154,42 @@
           </a>
         }
       </div>
+      @if (record.ci; as ci) {
+        @if (ciDetails()) {
+          <section class="planning-group" aria-labelledby="release-ci-heading">
+            <h3 id="release-ci-heading">{{ ciLabels[ci.status] }}</h3>
+            @if (ci.detail) { <p class="muted">{{ ci.detail }}</p> }
+            @if (ci.jobs?.length) {
+              <ul class="planning-list">
+                @for (job of ci.jobs; track job.id) {
+                  <li>
+                    <a class="text-button" [href]="job.url" target="_blank" rel="noopener noreferrer">{{ job.name }}</a>
+                    @if (job.steps.length) { <span class="muted">{{ job.steps.join(', ') }}</span> }
+                  </li>
+                }
+              </ul>
+            } @else if (ci.status === 'failed') {
+              <p class="muted">GitHub did not provide failed job details.</p>
+            }
+            <div class="planning-actions">
+              @if (ci.status === 'failed' && canPublish() && !ci.repair_started) {
+                <button type="button" class="primary" [disabled]="busy()" (click)="fixCi(record)">
+                  {{ ciFixing() ? 'Starting Codex…' : 'Fix with Codex' }}
+                </button>
+              }
+              @if (ci.repair_item_id; as repairId) {
+                <button type="button" class="secondary" [disabled]="busy()" (click)="openStory.emit(repairId)">Open repair card</button>
+              }
+              @if (ci.url) {
+                <a class="text-button" [href]="ci.url" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+              }
+              @if (canPublish() && (ci.status === 'failed' || ci.status === 'missing' || ci.status === 'unavailable')) {
+                <button type="button" class="text-button" [disabled]="busy()" (click)="recheckCi(record)">Check GitHub again</button>
+              }
+            </div>
+          </section>
+        }
+      }
       @if (commit(); as details) {
         <div class="planning-group" aria-live="polite">
           <h3>{{ details.subject }}</h3>
@@ -184,7 +223,10 @@
       <ul class="planning-list">
         @for (record of state().releases; track record.id) {
           <li>
-            <button type="button" class="text-button story-link" (click)="openRelease(record.id)">{{ releaseLabel(record) }}</button>
+            <div class="story-link release-title">
+              <button type="button" class="text-button" (click)="openRelease(record.id)">{{ releaseLabel(record) }}</button>
+              <ng-container *ngTemplateOutlet="releaseCiIcon; context: { $implicit: record, detail: false }" />
+            </div>
             <time [attr.datetime]="record.published_at">{{ record.published_at | date:'mediumDate' }}</time>
             <span class="muted">{{ record.stories.length }} {{ record.stories.length === 1 ? 'story' : 'stories' }} · {{ record.branch }}</span>
           </li>
@@ -195,6 +237,23 @@
     }
   </section>
 }
+
+<ng-template #releaseCiIcon let-record let-detail="detail">
+  @if (record.ci; as ci) {
+    <button type="button" class="icon-button release-ci-icon" [class.ci-passed]="ci.status === 'passed'"
+      [class.ci-failed]="ci.status === 'failed'" [title]="ciLabel(ci.status)"
+      [attr.aria-label]="ciLabel(ci.status) + '. Show CI details'"
+      [attr.aria-expanded]="detail ? ciDetails() : null" (click)="showCi(record, detail)">
+      @switch (ci.status) {
+        @case ('running') { <span class="codex-work-spinner" aria-hidden="true"></span> }
+        @case ('passed') { <dp-icon name="check" /> }
+        @case ('failed') { <dp-icon name="close" /> }
+        @case ('waiting') { <dp-icon name="activity" /> }
+        @default { <dp-icon name="minimise" /> }
+      }
+    </button>
+  }
+</ng-template>
 
 <ng-template #milestoneGroup let-heading="heading" let-rows="rows">
   <section class="planning-group">

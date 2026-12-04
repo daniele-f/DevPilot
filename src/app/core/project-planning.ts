@@ -31,6 +31,16 @@ export interface ProjectRelease {
   notes: string;
   published_at: string;
   stories: PlanningStory[];
+  ci?: ReleaseCi | null;
+}
+
+export interface ReleaseCi {
+  status: 'waiting' | 'running' | 'passed' | 'failed' | 'missing' | 'unavailable';
+  url?: string;
+  detail?: string;
+  jobs?: { id: number; name: string; url: string; steps: string[] }[];
+  repair_item_id: string | null;
+  repair_started: boolean;
 }
 
 export interface ReleasePreview {
@@ -73,4 +83,6 @@ export interface ProjectPlanning {
   cancelRecovery(projectId: string, token: string): Promise<void>;
   publish(projectId: string, token: string, notes: string): Promise<ProjectRelease>;
   commit(projectId: string, releaseId: string): Promise<{ subject: string; summary: string }>;
+  fixReleaseCi(projectId: string, releaseId: string): Promise<{ item_id: string }>;
+  recheckReleaseCi(projectId: string, releaseId: string): Promise<{ ok: boolean }>;
 }
