@@ -33,6 +33,7 @@ import { Icon } from "./ui/icon";
 import { AuthPanel } from "./ui/auth-panel";
 import { ItemPanel, type ItemPanelContent, type ItemPanelPosition } from "./ui/item-panel";
 import { SettingsPage } from "./ui/settings-page";
+import { ProfileDetails } from './ui/profile-details';
 import { SettingsPreferences } from './core/settings-preferences';
 import { WorkflowSummary } from "./ui/workflow-summary";
 import { PreviewStatus } from './ui/preview-status';
@@ -75,6 +76,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     ItemPanel,
     GitGraph,
     SettingsPage,
+    ProfileDetails,
     WorkflowSummary,
     PreviewStatus,
     PreviewChecklist,
@@ -370,6 +372,7 @@ export class App {
   ).join(' '));
   readonly appVersion = appVersion;
   readonly accountMenuOpen = signal(false);
+  readonly profileOpen = signal(false);
   readonly settingsOpen = signal(false);
   readonly settingsSection = signal<SettingsSection>('appearance');
   readonly settingsInitialSection = signal<SettingsSection>('appearance');
@@ -416,6 +419,27 @@ export class App {
     this.closeAccountMenu();
     this.shortcutsOpen.set(true);
   }
+
+  openProfile(): void {
+    if (!this.auth?.user() || this.auth.recovery()) return;
+    this.closeAccountMenu(false);
+    if (this.settingsOpen()) this.closeSettings(false);
+    this.mobileNav.set(false);
+    this.profileOpen.set(true);
+    afterNextRender(() => {
+      document.getElementById('profile-title')?.focus();
+    }, { injector: this.injector });
+  }
+
+  closeProfile(): void {
+    this.profileOpen.set(false);
+    afterNextRender(() => {
+      const mobileTrigger = document.querySelector<HTMLElement>('.topbar .mobile-only');
+      const target = mobileTrigger?.getClientRects().length ? mobileTrigger : document.getElementById('account-trigger');
+      target?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+
   async openToolPermissionsSettings(projectId: string, current: () => boolean = () => true): Promise<void> {
     if (!this.store.projects().some(project => project.id === projectId)) return;
     const userId = this.accountId();
@@ -440,6 +464,7 @@ export class App {
 
   private showSettings(section: SettingsSection, projectId: string | null): void {
     this.closeAccountMenu(false);
+    this.profileOpen.set(false);
     this.clearSettingsLink(section === 'tool-permissions' ? projectId : null, true);
     if (this.settingsOpen() && this.settingsProjectId() === projectId) {
       this.scrollSettings(section);
@@ -479,7 +504,7 @@ export class App {
     if (location.href !== before) window.history.replaceState(window.history.state, '', location);
   }
 
-  closeSettings(): void {
+  closeSettings(returnFocus = true): void {
     const projectId = this.settingsProjectId();
     this.settingsOpen.set(false);
     this.clearSettingsLink();
@@ -490,6 +515,7 @@ export class App {
       this.projectScrollElements = [];
       document.querySelector('.workspace-content')?.scrollTo({ top: this.projectScroll.content, behavior: 'instant' });
       window.scrollTo({ left: this.projectScroll.x, top: this.projectScroll.y, behavior: 'instant' });
+      if (!returnFocus) return;
       const mobileTrigger = document.querySelector<HTMLElement>('.topbar .mobile-only');
       const projectTrigger = projectId ? document.getElementById('project-settings-trigger-' + projectId) : null;
       const target = mobileTrigger?.getClientRects().length ? mobileTrigger : projectTrigger ?? document.getElementById('account-trigger');
@@ -642,7 +668,7 @@ export class App {
       const settingsProject = this.settingsProject();
       const title = this.settingsOpen()
         ? settingsProject ? `${settingsProject.name} - ${this.settingsTitle()}` : this.settingsTitle()
-        : project?.name;
+        : this.profileOpen() ? 'My profile' : project?.name;
       this.title.setTitle(`${prefix}DevPilot${title ? ` - ${title}` : ''}`);
     });
     effect(onCleanup => {
@@ -734,6 +760,7 @@ export class App {
       this.shortcutsOpen.set(false);
       this.view.set('board');
       this.archived.set(false);
+      this.profileOpen.set(false);
       this.settingsOpen.set(false);
       this.settingsProjectId.set(null);
       this.clearReferenceNavigation();
@@ -819,6 +846,7 @@ export class App {
       this.historyBranchesOpen.set(false);
     }
     if (!fromReference) this.clearReferenceNavigation();
+    this.profileOpen.set(false);
     if (this.settingsOpen()) this.clearSettingsLink();
     this.settingsOpen.set(false);
     this.settingsProjectId.set(null);
@@ -942,6 +970,7 @@ export class App {
     }
     if (this.settingsOpen()) this.clearSettingsLink();
     this.settingsOpen.set(false);
+    this.profileOpen.set(false);
     this.clearReferenceNavigation();
     this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.panelLane = this.panelOpener?.closest('.board-column')?.querySelector('.lane-toggle')?.getAttribute('aria-controls') ?? null;
@@ -999,6 +1028,7 @@ export class App {
   private showReference(item: Item, position: ItemPanelPosition | null, entering: boolean, content: ItemPanelContent | null = null): void {
     if (this.settingsOpen()) this.clearSettingsLink();
     this.settingsOpen.set(false);
+    this.profileOpen.set(false);
     this.activityOpen.set(false);
     this.panelError.set('');
     this.referenceEntry.set(entering);

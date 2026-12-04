@@ -83,9 +83,9 @@
       @for (p of store.projects(); track p.id) {
         <div class="project-nav-row">
           <button type="button" class="project-select"
-            [class.selected]="!settingsOpen() && p.id === store.projectId()"
+            [class.selected]="!settingsOpen() && !profileOpen() && p.id === store.projectId()"
             [attr.aria-label]="p.name"
-            [attr.aria-current]="!settingsOpen() && p.id === store.projectId() ? 'page' : null"
+            [attr.aria-current]="!settingsOpen() && !profileOpen() && p.id === store.projectId() ? 'page' : null"
             [title]="p.name" (click)="selectProject(p.id)" [disabled]="store.busy()">
             <span class="project-folder"><dp-icon name="folder" /></span>
             <span class="project-name"><dp-card-text [text]="p.name" [links]="false" /></span>
@@ -130,7 +130,7 @@
       @if(accountMenuOpen()) {
       <div class="account-menu">
         <div id="account-menu" role="menu" aria-label="Account" (keydown)="accountMenuKeydown($event)">
-        <button type="button" role="menuitem" aria-disabled="true" tabindex="-1"><dp-icon name="user" />View profile <small>Coming soon</small></button>
+        <button type="button" role="menuitem" tabindex="-1" (click)="openProfile()"><dp-icon name="user" />View profile</button>
         <button type="button" role="menuitem" tabindex="-1" (click)="openSettings()"><dp-icon name="settings" />Settings</button>
         <button type="button" role="menuitem" tabindex="-1" (click)="openAccountShortcuts()"><dp-icon name="keyboard" />Keyboard shortcuts</button>
         <button type="button" role="menuitem" tabindex="-1" [disabled]="store.busy()" (click)="closeAccountMenu(false); signOut()"><dp-icon name="logout" />Log out <small>v{{appVersion}}</small></button>
@@ -146,7 +146,7 @@
     </div>
   </aside>
   <main #previewWorkspace class="workspace" [class.settings-workspace]="settingsOpen()"
-    [class.history-workspace]="!settingsOpen() && projectView() === 'stories' && historyOpen()">
+    [class.history-workspace]="!settingsOpen() && !profileOpen() && projectView() === 'stories' && historyOpen()">
     <header class="topbar">
       <div class="breadcrumbs">
         <button
@@ -157,8 +157,8 @@
           <dp-icon name="menu" /></button
         ><span class="desktop-only">Workspace</span
         ><span class="breadcrumb-slash desktop-only">/</span
-        ><dp-icon [name]="settingsOpen() ? 'settings' : 'folder'" /><strong
-          ><dp-card-text [text]="settingsOpen() ? settingsProject()?.name || settingsTitle() : store.project()?.name || 'Projects'" [links]="false" /></strong
+        ><dp-icon [name]="settingsOpen() ? 'settings' : profileOpen() ? 'user' : 'folder'" /><strong
+          ><dp-card-text [text]="settingsOpen() ? settingsProject()?.name || settingsTitle() : profileOpen() ? 'My profile' : store.project()?.name || 'Projects'" [links]="false" /></strong
         >
         @if (!panel() && previewSourceStoryUrl(); as sourceStoryUrl) {
           <a class="secondary preview-link" [href]="sourceStoryUrl" target="_blank" rel="noopener noreferrer"
@@ -207,8 +207,15 @@
       } @error {
         <dp-error-notice error="Settings could not load. Reload the page and try again." />
       }
+      } @else if (profileOpen()) {
+        <header class="page-heading">
+          <h1 id="profile-title" tabindex="-1">My profile</h1>
+          <button type="button" class="secondary" (click)="closeProfile()"><dp-icon name="arrow-left" /> Go back</button>
+        </header>
+        <!-- Local sessions carry the username in the account's email field. -->
+        <dp-profile-details [local]="auth.local" [identity]="auth.user()?.email" />
       }
-      <div class="project-view" [hidden]="settingsOpen()">
+      <div class="project-view" [hidden]="settingsOpen() || profileOpen()">
       @if(store.project();as project){
       <div class="page-heading">
         <div>

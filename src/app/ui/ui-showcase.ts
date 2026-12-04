@@ -28,6 +28,7 @@ import { MarkdownField } from './markdown-field';
 import { RichMarkdownEditor } from './rich-markdown-editor';
 import { NoteContent, jumpToNote } from './note-content';
 import { NoteMenu } from './note-menu';
+import { ProfileDetails } from './profile-details';
 import { StoryCardSkeleton } from './story-card-skeleton';
 import { StoryListEmpty } from './story-list-empty';
 import { StoryPriority, StoryTypeLabel } from './story-indicators';
@@ -54,7 +55,7 @@ function createDemoTimelinePreferences() {
     ActivityTooltip, BoardCardContent, BrandLoader, CardScrollControls, CardTimestamp, CodexModelPicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
-    GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
+    GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProfileDetails, ProjectSummary, RichMarkdownEditor,
     ReopenLastStoryButton, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard,
   ],

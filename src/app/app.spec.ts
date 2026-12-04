@@ -69,8 +69,8 @@ const item: Item = {
   created_at: "2026-11-11",
   updated_at: "2026-11-11",
 };
-async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient, waitForLoad = true) {
-  const user = signal({ id: "u1", email: "test@example.invalid" });
+async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient, waitForLoad = true, local = false) {
+  const user = signal<{ id: string; email: string } | null>({ id: "u1", email: local ? "local-user" : "test@example.invalid" });
   const repo = {
     projects: async () => [
       { id: "p1", owner_id: "u1", name: "DevPilot", created_at: "" },
@@ -85,7 +85,7 @@ async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient, w
       provideZonelessChangeDetection(),
       {
         provide: AUTH,
-        useValue: { user, ready: signal(true), recovery: signal(false) },
+        useValue: { user, local, ready: signal(true), recovery: signal(false) },
       },
       { provide: REPOSITORY, useValue: repo },
       { provide: AI_CONNECTIONS, useValue: { list: async () => [], serverUrl: async () => 'http://localhost/mcp' } },
@@ -122,6 +122,42 @@ async function openNoteActions(note: HTMLElement): Promise<HTMLButtonElement[]> 
     return Array.from(menu!.querySelectorAll<HTMLButtonElement>('button'));
   });
 }
+
+describe('My profile', () => {
+  it.each([
+    { local: false, label: 'Email address', identity: 'test@example.invalid' },
+    { local: true, label: 'Username', identity: 'local-user' },
+  ])('shows read-only $label from the signed-in session', async ({ local, label, identity }) => {
+    const { fixture, user } = await setup({}, undefined, true, local);
+    const host = fixture.nativeElement as HTMLElement;
+    const account = host.querySelector<HTMLButtonElement>('#account-trigger')!;
+    const openProfile = async () => {
+      account.click();
+      await fixture.whenStable();
+      const actions = Array.from(host.querySelectorAll<HTMLButtonElement>('#account-menu [role="menuitem"]'));
+      actions.find(action => action.textContent?.trim() === 'View profile')!.click();
+      await fixture.whenStable();
+    };
+
+    await openProfile();
+    const details = host.querySelector('dp-profile-details')!;
+    expect(host.querySelector('main h1')?.textContent?.trim()).toBe('My profile');
+    expect(details.querySelector('dt')?.textContent?.trim()).toBe(label);
+    expect(details.querySelector('dd')?.textContent?.trim()).toBe(identity);
+    expect(details.querySelector('input, textarea, [contenteditable]')).toBeNull();
+
+    host.querySelector<HTMLButtonElement>('#profile-title + button')!.click();
+    await fixture.whenStable();
+    expect(host.querySelector('dp-profile-details')).toBeNull();
+    expect(host.querySelector<HTMLElement>('.project-view')?.hidden).toBe(false);
+
+    await openProfile();
+    user.set(null);
+    await fixture.whenStable();
+    expect(host.querySelector('dp-profile-details')).toBeNull();
+    expect(host.querySelector('#account-trigger')).toBeNull();
+  });
+});
 
 describe('story panel Escape dismissal', () => {
   it.each([
