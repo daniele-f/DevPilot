@@ -48,6 +48,14 @@ function setup() {
 }
 
 describe('Workspace message focus', () => {
+  // jsdom has no layout, but ProseMirror measures the caret when scrolling it into view.
+  if (!Range.prototype.getClientRects) {
+    Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] });
+  }
+  if (!Range.prototype.getBoundingClientRect) {
+    Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() });
+  }
+
   it.each(['brainstorm', 'build', 'review'] as const)('focuses the editable composer in %s', async stage => {
     const { panel, fixture } = setup();
     fixture.componentRef.setInput('item', { ...item, status: stage === 'review' ? 'testing' : 'in_progress' });
@@ -59,8 +67,13 @@ describe('Workspace message focus', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
+    const composer = fixture.nativeElement.querySelector(
+      '#codex-stage-message + .rich-markdown-container [role="textbox"][contenteditable="true"]',
+    );
+    expect(composer).not.toBeNull();
     expect(panel.focusWorkspaceMessage()).toBe(true);
-    expect(document.activeElement?.id).toBe('codex-stage-message');
+    // Tiptap sets focus on the next animation frame.
+    await vi.waitFor(() => expect(document.activeElement).toBe(composer));
 
     panel.working.set(true);
     fixture.detectChanges();
