@@ -19,10 +19,11 @@ import { CodexModelPicker } from './codex-model-picker';
     <dp-markdown-field [label]="label()" [class.codex-composer]="chooseModel()">
       <dp-rewrite-text [projectId]="projectId()" [context]="context()" field="note"
         [label]="label()" [text]="text()" [disabled]="disabled()" [composer]="chooseModel()" (accepted)="textChange.emit($event)">
-        <span class="quick-accept-field" [class.has-suggested-reply]="!!visibleSuggestion()">
+        <span class="quick-accept-field">
           <textarea #field dpRichMarkdown [richMarkdownKey]="context()" [richMarkdownImageAttachments]="!!repo.uploadCardImages" dpQuickAccept
             [richMarkdownSeparateImages]="!!repo.uploadCardImages"
             [richMarkdownForwardEscape]="forwardEscape()"
+            [richMarkdownVisualPlaceholder]="!!visibleSuggestion()"
             (keydown)="replyKeydown($event)" (richMarkdownKeydown)="replyKeydown($event)"
             (quickAccept)="confirm.emit()" dpTextareaFit [id]="fieldId()" [rows]="rows()" maxlength="10000"
             [ngModel]="text()" (ngModelChange)="textChange.emit($event)" [ngModelOptions]="{standalone: true}"

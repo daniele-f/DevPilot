@@ -11,13 +11,41 @@ const secondImage = '![Second screenshot](/api/note-images/22222222-2222-2222-22
 @Component({
   imports: [RichMarkdownEditor],
   providers: [{ provide: MARKDOWN_RICH_MODE, useValue: signal(true) }],
-  template: `<textarea dpRichMarkdown [richMarkdownSeparateImages]="true" [value]="body()" (input)="body.set($any($event.target).value)"></textarea>`,
+  template: `<textarea dpRichMarkdown [richMarkdownSeparateImages]="true" [value]="body()"
+    [placeholder]="placeholder()" [richMarkdownVisualPlaceholder]="showPreview()"
+    (input)="body.set($any($event.target).value)"></textarea>`,
 })
 class TestField {
   readonly body = signal(`Original text.\n\n${firstImage}\n\n${secondImage}`);
+  readonly placeholder = signal('');
+  readonly showPreview = signal(false);
 }
 
 afterEach(() => TestBed.resetTestingModule());
+
+it('shows a live placeholder outside the rich document without filling the draft', () => {
+  const fixture = TestBed.createComponent(TestField);
+  const field = fixture.componentInstance;
+  field.body.set('');
+  fixture.detectChanges();
+  const preview = () => fixture.nativeElement.querySelector('.rich-markdown-placeholder') as HTMLElement | null;
+  expect(preview()).toBeNull();
+
+  field.placeholder.set('Use the compact layout.');
+  field.showPreview.set(true);
+  fixture.detectChanges();
+  const editable = fixture.nativeElement.querySelector('.rich-markdown-input') as HTMLElement & { editor: Editor };
+  expect(preview()?.textContent).toBe('Use the compact layout.');
+  expect(editable.contains(preview())).toBe(false);
+  expect(editable.getAttribute('aria-placeholder')).toBe('Use the compact layout.');
+  expect(editable.editor.isEmpty).toBe(true);
+  expect(field.body()).toBe('');
+
+  editable.editor.commands.insertContent('My own reply');
+  fixture.detectChanges();
+  expect(preview()).toBeNull();
+  expect(field.body()).toBe('My own reply');
+});
 
 it('keeps uploaded image references outside the editable document when the text is rewritten or deleted', () => {
   const fixture = TestBed.createComponent(TestField);

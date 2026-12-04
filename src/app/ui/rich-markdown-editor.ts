@@ -50,6 +50,7 @@ export class RichMarkdownEditor {
   readonly contextKey = input<unknown>('', { alias: 'richMarkdownKey' });
   readonly collapseEnabled = input(false, { alias: 'richMarkdownCollapsible' });
   readonly forwardEscape = input(false, { alias: 'richMarkdownForwardEscape' });
+  readonly visualPlaceholder = input(false, { alias: 'richMarkdownVisualPlaceholder' });
   readonly collapsible = signal(false);
   readonly expanded = signal(false);
   readonly editorId = `formatted-markdown-${++nextEditorId}`;
@@ -66,6 +67,7 @@ export class RichMarkdownEditor {
   private editor?: Editor;
   private releaseReferences?: () => void;
   private container?: HTMLDivElement;
+  private placeholderPreview?: HTMLSpanElement;
   private status?: HTMLParagraphElement;
   private lastSource = '';
   private lastSeparateImages = false;
@@ -123,7 +125,7 @@ export class RichMarkdownEditor {
       const state = [this.source.value, this.source.disabled, this.source.placeholder,
         this.source.getAttribute('aria-describedby'), this.source.getAttribute('aria-keyshortcuts'),
         this.source.hasAttribute('cdkFocusInitial'), this.contextKey(), this.richMode(),
-        this.imageAttachments(), this.separateImages(), this.collapseEnabled(), this.references.numbers()];
+        this.imageAttachments(), this.separateImages(), this.collapseEnabled(), this.visualPlaceholder(), this.references.numbers()];
       if (state.every((value, index) => value === this.syncState[index])) return;
       this.syncState = state;
       this.sync();
@@ -535,8 +537,25 @@ export class RichMarkdownEditor {
   }
 
   private setEmptyState(editor: Editor): void {
+    const empty = editor.isEmpty;
+    const placeholder = empty ? this.source.placeholder : '';
+    const preview = placeholder && this.visualPlaceholder() ? placeholder : '';
     const paragraph = editor.view.dom.firstElementChild;
-    paragraph?.classList.toggle('is-editor-empty', editor.isEmpty);
-    if (editor.isEmpty) paragraph?.setAttribute('data-placeholder', this.source.placeholder);
+    paragraph?.classList.toggle('is-editor-empty', empty && !preview);
+    if (empty && !preview) paragraph?.setAttribute('data-placeholder', placeholder);
+
+    if (!preview) {
+      this.placeholderPreview?.remove();
+      this.placeholderPreview = undefined;
+      return;
+    }
+    // Keep the visual hint outside the editable document and its draft value.
+    if (!this.placeholderPreview) {
+      this.placeholderPreview = this.source.ownerDocument.createElement('span');
+      this.placeholderPreview.className = 'rich-markdown-placeholder';
+      this.placeholderPreview.setAttribute('aria-hidden', 'true');
+      this.container!.append(this.placeholderPreview);
+    }
+    this.placeholderPreview.textContent = preview;
   }
 }
