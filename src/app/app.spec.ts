@@ -29,6 +29,13 @@ if (!HTMLElement.prototype.scrollTo) {
 if (!HTMLElement.prototype.scrollIntoView) {
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value() {} });
 }
+// jsdom has no layout, but ProseMirror reads range geometry when scrolling to the caret.
+if (!Range.prototype.getClientRects) {
+  Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] });
+}
+if (!Range.prototype.getBoundingClientRect) {
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() });
+}
 
 function stubMatchMedia(reducedMotion: boolean): void {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -54,6 +61,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.removeItem("devpilot-sidebar-collapsed");
   localStorage.removeItem("devpilot-collapsed-lanes");
+  localStorage.removeItem('devpilot-story-sections');
   localStorage.removeItem('devpilot-panels:u1');
   localStorage.removeItem('devpilot-panels:u2');
 });
@@ -1171,7 +1179,8 @@ describe("workspace session lifecycle", () => {
     const reopened = fixture.nativeElement.querySelector("#item-title") as HTMLTextAreaElement;
     reopened.value = "Discard me";
     reopened.dispatchEvent(new Event("input", { bubbles: true }));
-    reopened.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('.sheet-header [aria-label="Close story"]').click();
     await fixture.whenStable();
     expect(app.panel()).not.toBeNull();
     const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;

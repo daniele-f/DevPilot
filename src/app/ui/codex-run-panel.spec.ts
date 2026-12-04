@@ -51,7 +51,11 @@ describe('Workspace message focus', () => {
   it.each(['brainstorm', 'build', 'review'] as const)('focuses the editable composer in %s', async stage => {
     const { panel, fixture } = setup();
     fixture.componentRef.setInput('item', { ...item, status: stage === 'review' ? 'testing' : 'in_progress' });
+    fixture.componentRef.setInput('useWorkspace', true);
     fixture.componentRef.setInput('workspaceStage', stage);
+    fixture.detectChanges();
+    // The initial input change resets the run and loads it asynchronously.
+    await vi.waitFor(() => expect(panel.loaded()).toBe(true));
     fixture.detectChanges();
     await fixture.whenStable();
 
