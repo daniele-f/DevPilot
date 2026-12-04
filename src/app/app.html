@@ -327,6 +327,7 @@
       </div>
       } @else if(view()==='board' && !archived()){
       <div class="board board-lane-motion workspace-board" dpBoardKeyboard cdkDropListGroup
+        (pointerdown)="resetBoardDragClickGuard()"
         [style.grid-template-columns]="boardColumns()" [style.--lane-count]="statuses.length"
         [style.--expanded-lane-count]="expandedLaneCount()">
         @for(status of statuses;track status.id){
@@ -363,10 +364,11 @@
               [cdkDragData]="item"
               [cdkDragDisabled]="store.busy()"
               [cdkDragStartDelay]="{touch:250,mouse:0}"
+              (cdkDragStarted)="boardDragStarted = true"
             >
               <div role="button" tabindex="0"
                 class="card-open"
-                (click)="clickCard($event, item)" (keydown)="activateCard($event, item)"
+                (click)="clickBoardCard($event, item)" (keydown)="activateCard($event, item)"
                 [attr.aria-label]="'Open '+(item.title | markdownLabel)"
               >
                 <dp-board-card-content [item]="item">

@@ -519,6 +519,8 @@ export class App {
   readonly error = signal("");
   readonly panelError = signal("");
   readonly toast = signal("");
+  // Keep this through CDK's release and cleanup. Only a new press starts a new pointer gesture.
+  protected boardDragStarted = false;
   readonly filtered = computed(() =>
     visibleItems(this.store.items(), this.archived(), this.search()),
   );
@@ -951,6 +953,19 @@ export class App {
   clickCard(event: MouseEvent, item: Item): void {
     if (event.target instanceof Element && event.target.closest('a')) return;
     this.openItem(item);
+  }
+
+  clickBoardCard(event: MouseEvent, item: Item): void {
+    if (this.boardDragStarted && event.detail > 0) {
+      event.preventDefault();
+      return;
+    }
+    this.clickCard(event, item);
+  }
+
+  resetBoardDragClickGuard(): void {
+    // A template listener returning false would cancel the press before CDK sees mousedown.
+    this.boardDragStarted = false;
   }
 
   activateCard(event: KeyboardEvent, item: Item): void {

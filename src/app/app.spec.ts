@@ -10,7 +10,7 @@ import { Item, ItemDraft } from "./core/models";
 import { ItemPanel } from "./ui/item-panel";
 import { By } from "@angular/platform-browser";
 import { InteractivityChecker } from "@angular/cdk/a11y";
-import { CdkDropList } from "@angular/cdk/drag-drop";
+import { CdkDrag, CdkDropList } from "@angular/cdk/drag-drop";
 import { PanelState, readPanelState, writePanelState } from './core/panel-state';
 import { CardReferences } from './ui/card-references';
 import { installNativeDialogStub } from '../testing/native-dialog';
@@ -736,6 +736,26 @@ describe('preview attention notifications', () => {
 
     app.codexRuns.set([]);
     expect(app.attentionCount()).toBe(0);
+  });
+});
+
+describe("board card activation", () => {
+  it("ignores the click after a drag but opens on the next deliberate press", async () => {
+    const { fixture, app } = await setup();
+    const card = fixture.debugElement.query(By.directive(CdkDrag));
+    const opener = card.nativeElement.querySelector('.card-open');
+    const click = () => opener.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+
+    card.triggerEventHandler('cdkDragStarted');
+    click();
+    expect(app.panel()).toBeNull();
+
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true });
+    opener.dispatchEvent(press);
+    // Canceling pointerdown suppresses the mouse events that CDK uses for pickup.
+    expect(press.defaultPrevented).toBe(false);
+    click();
+    expect(app.panel()?.item?.id).toBe(item.id);
   });
 });
 
