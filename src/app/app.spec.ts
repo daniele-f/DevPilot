@@ -10,8 +10,7 @@ import { Item, ItemDraft } from "./core/models";
 import { ItemPanel } from "./ui/item-panel";
 import { By } from "@angular/platform-browser";
 import { InteractivityChecker } from "@angular/cdk/a11y";
-import { CdkDrag, CdkDropList } from "@angular/cdk/drag-drop";
-import { CdkScrollable } from "@angular/cdk/scrolling";
+import { CdkDropList } from "@angular/cdk/drag-drop";
 import { PanelState, readPanelState, writePanelState } from './core/panel-state';
 import { CardReferences } from './ui/card-references';
 import { installNativeDialogStub } from '../testing/native-dialog';
@@ -741,16 +740,6 @@ describe('preview attention notifications', () => {
 });
 
 describe("collapsible lanes", () => {
-  it("registers both board scroll areas as ancestors of each lane", async () => {
-    const { fixture } = await setup();
-    const lane = fixture.debugElement.query(By.directive(CdkDropList)).nativeElement as HTMLElement;
-    const parents = fixture.debugElement.queryAll(By.directive(CdkScrollable))
-      .map(scrollable => scrollable.nativeElement as HTMLElement)
-      .filter(scrollable => scrollable.contains(lane));
-    expect(parents.some(parent => parent.classList.contains('workspace-board'))).toBe(true);
-    expect(parents.some(parent => parent.classList.contains('workspace-scroll'))).toBe(true);
-  });
-
   it("hides cards and add controls while keeping the lane name, count and accessible toggle", async () => {
     const { fixture } = await setup();
     const lane = fixture.nativeElement.querySelector('.board-column') as HTMLElement;
@@ -788,69 +777,22 @@ describe("collapsible lanes", () => {
     expect(JSON.parse(localStorage.getItem('devpilot-collapsed-lanes')!)).toEqual({ p1: ['ideas'], p2: ['done', 'todo'] });
   });
 
-  it("moves a card into a collapsed lane without expanding it", async () => {
+  it("accepts a drop into a collapsed lane and updates its count without expanding", async () => {
     const { fixture, app } = await setup({ saveItem: async (_project, draft) => ({ ...item, ...draft }) });
-    const dropLists = () => fixture.debugElement.queryAll(By.directive(CdkDropList));
-    const doneList = () => dropLists().find(lane => lane.injector.get(CdkDropList).data === 'done');
     app.toggleLane('done');
     await fixture.whenStable();
-    const target = doneList()!;
-    expect(target.nativeElement.classList.contains('collapsed-lane-drop-target')).toBe(true);
+    const lanes = fixture.debugElement.queryAll(By.directive(CdkDropList));
+    const target = lanes.find(lane => lane.injector.get(CdkDropList).data === 'done')!;
     target.triggerEventHandler('cdkDropListDropped', {
-      previousContainer: dropLists()[0].injector.get(CdkDropList),
+      previousContainer: lanes[0].injector.get(CdkDropList),
       container: target.injector.get(CdkDropList),
       item: { data: item },
-      isPointerOverContainer: true,
     });
     await fixture.whenStable();
     expect(app.store.items()[0].status).toBe('done');
-    const lane = target.nativeElement.closest('.board-column');
-    expect(lane.querySelector('.count').textContent.trim()).toBe('1');
     expect(app.laneCollapsed('done')).toBe(true);
-    expect(lane.querySelector('.item-card')).toBeNull();
-    app.toggleLane('done');
-    await fixture.whenStable();
-    expect(doneList()?.nativeElement.classList.contains('lane-cards')).toBe(true);
-    expect(lane.querySelector('.item-card')).not.toBeNull();
-  });
-
-  it("does not open a card from the click trailing a drag", async () => {
-    const { fixture, app } = await setup();
-    const card = fixture.debugElement.query(By.directive(CdkDrag));
-    const opener = card.nativeElement.querySelector('.card-open');
-    const pointerClick = () => opener.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-    card.triggerEventHandler('cdkDragStarted');
-    pointerClick();
-    expect(app.panel()).toBeNull();
-    opener.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-    pointerClick();
-    expect(app.panel()?.item?.id).toBe(item.id);
-  });
-
-  it.each([true, false])("lands the card before saving and reconciles the result (saved: %s)", async saved => {
-    let finishSave!: () => void;
-    const savedResult = new Promise<void>(resolve => { finishSave = resolve; });
-    const { fixture, app } = await setup({ saveItem: async (_project, draft) => {
-      await savedResult;
-      if (!saved) throw new Error('Could not move card');
-      return { ...item, ...draft };
-    } });
-    const lanes = fixture.debugElement.queryAll(By.directive(CdkDropList))
-      .map(lane => lane.injector.get(CdkDropList));
-    const move = app.drop({
-      previousContainer: lanes.find(lane => lane.data === 'ideas'),
-      container: lanes.find(lane => lane.data === 'todo'),
-      item: { data: item },
-      isPointerOverContainer: true,
-    } as Parameters<App['drop']>[0]);
-    expect(app.column('ideas')).toHaveLength(0);
-    expect(app.column('todo').map(card => card.id)).toEqual([item.id]);
-    expect(app.store.items()[0].status).toBe('ideas');
-    finishSave();
-    await move;
-    expect(app.column(saved ? 'todo' : 'ideas').map(card => card.id)).toEqual([item.id]);
-    expect(app.column(saved ? 'ideas' : 'todo')).toHaveLength(0);
-    expect(app.error()).toBe(saved ? '' : 'Could not move card');
+    expect(target.nativeElement.querySelector('.count').textContent.trim()).toBe('1');
+    expect(target.nativeElement.querySelector('.item-card')).toBeNull();
   });
 
   it("ignores malformed saved preferences and still toggles if browser storage is unavailable", async () => {

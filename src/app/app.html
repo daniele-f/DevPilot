@@ -176,7 +176,7 @@
       >
     </header>
     <div class="workspace-frame">
-    <div class="workspace-scroll" cdkScrollable>
+    <div class="workspace-scroll">
     <div id="workspace-content" class="workspace-content" tabindex="-1">
       @if(error() && !projectForm()){
       <div class="error-banner">
@@ -326,8 +326,7 @@
         }
       </div>
       } @else if(view()==='board' && !archived()){
-      <div class="board board-lane-motion workspace-board" dpBoardKeyboard cdkDropListGroup cdkScrollable
-        (pointerdown)="boardCardDragged = false"
+      <div class="board board-lane-motion workspace-board" dpBoardKeyboard cdkDropListGroup
         [style.grid-template-columns]="boardColumns()" [style.--lane-count]="statuses.length"
         [style.--expanded-lane-count]="expandedLaneCount()">
         @for(status of statuses;track status.id){
@@ -346,11 +345,6 @@
               [expanded]="!laneCollapsed(status.id)" [controls]="'lane-items-' + status.id"
               (click)="toggleLane(status.id)"></button>
           </header>
-          @if (laneCollapsed(status.id)) {
-          <div class="collapsed-lane-drop-target" aria-hidden="true"
-            cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true"
-            (cdkDropListDropped)="drop($event)"></div>
-          }
           <div
             class="column-items"
             [id]="'lane-items-' + status.id"
@@ -369,11 +363,10 @@
               [cdkDragData]="item"
               [cdkDragDisabled]="store.busy()"
               [cdkDragStartDelay]="{touch:250,mouse:0}"
-              (cdkDragStarted)="boardCardDragged = true"
             >
               <div role="button" tabindex="0"
                 class="card-open"
-                (click)="clickBoardCard($event, item)" (keydown)="activateCard($event, item)"
+                (click)="clickCard($event, item)" (keydown)="activateCard($event, item)"
                 [attr.aria-label]="'Open '+(item.title | markdownLabel)"
               >
                 <dp-board-card-content [item]="item">

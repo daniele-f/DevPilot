@@ -17,7 +17,6 @@ import { AI_CONNECTIONS } from './core/connections';
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
 import { CdkDragDrop, CdkDragEnter, DragDropModule } from "@angular/cdk/drag-drop";
-import { CdkScrollable } from "@angular/cdk/scrolling";
 import { A11yModule } from "@angular/cdk/a11y";
 import { AUTH } from "./core/auth";
 import { REPOSITORY, StoryView } from "./core/repository";
@@ -69,7 +68,6 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     DatePipe,
     TitleCasePipe,
     DragDropModule,
-    CdkScrollable,
     A11yModule,
     Icon,
     BrandLoadingStatus,
@@ -524,18 +522,9 @@ export class App {
   readonly filtered = computed(() =>
     visibleItems(this.store.items(), this.archived(), this.search()),
   );
-  private readonly pendingBoardMove = signal<{ id: string; status: Status } | null>(null);
-  // Keep the flag through release, since the browser can dispatch click after CDK finishes.
-  protected boardCardDragged = false;
   private readonly lanes = computed(() => {
     const lanes = new Map<Status, Item[]>(this.statuses.map(status => [status.id, []]));
-    const pending = this.pendingBoardMove();
-    let moving: Item | undefined;
-    for (const item of this.filtered()) {
-      if (item.id === pending?.id) moving = { ...item, status: pending.status };
-      else lanes.get(item.status)?.push(item);
-    }
-    if (moving) lanes.get(moving.status)?.push(moving);
+    for (const item of this.filtered()) lanes.get(item.status)?.push(item);
     return lanes;
   });
   readonly active = computed(() =>
@@ -964,14 +953,6 @@ export class App {
     this.openItem(item);
   }
 
-  clickBoardCard(event: MouseEvent, item: Item): void {
-    if (this.boardCardDragged && event.detail > 0) {
-      event.preventDefault();
-      return;
-    }
-    this.clickCard(event, item);
-  }
-
   activateCard(event: KeyboardEvent, item: Item): void {
     if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return;
     event.preventDefault();
@@ -1198,28 +1179,12 @@ export class App {
   appendLanePlaceholder(event: CdkDragEnter<Status, unknown>): void {
     if (event.item.dropContainer === event.container) return;
     // Sorting is disabled, so this position stays fixed until the card leaves.
-    const lane = event.container.element.nativeElement;
-    lane.insertBefore(event.item.getPlaceholderElement(), lane.querySelector(':scope > .add-idea-box'));
+    event.container.element.nativeElement
+      .appendChild(event.item.getPlaceholderElement());
   }
-  async drop(event: CdkDragDrop<Status, Status, Item>): Promise<void> {
-    if (event.previousContainer === event.container || this.store.busy() || event.event?.type === 'touchcancel') return;
-    if (!event.isPointerOverContainer) {
-      // CDK checks a cached rectangle. The lane can move as the board
-      // scrolls or lays out its placeholder while the preview settles.
-      const lane = event.container.element.nativeElement;
-      const { x, y } = event.dropPoint;
-      if (!lane.contains(lane.ownerDocument.elementFromPoint(x, y))) return;
-    }
-    const item = event.item.data;
-    const status = event.container.data;
-    // CDK removes the preview when it reaches the slot. Render the card there
-    // immediately so it cannot flash back to its source during the save.
-    this.pendingBoardMove.set({ id: item.id, status });
-    try {
-      await this.changeStatus(item, status);
-    } finally {
-      this.pendingBoardMove.set(null);
-    }
+  drop(event: CdkDragDrop<Status, Status, Item>): void {
+    if (event.previousContainer !== event.container)
+      void this.changeStatus(event.item.data, event.container.data);
   }
   async changeListStatus(item: Item, event: Event): Promise<void> {
     const control = event.target as HTMLSelectElement;
