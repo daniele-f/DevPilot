@@ -2,7 +2,6 @@ import { DOCUMENT } from '@angular/common';
 import type { GitGraphHistory, GitLogFilters } from '../core/git-graph';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
-import { AUTH } from '../core/auth';
 import { REPOSITORY } from '../core/repository';
 import { PRIORITIES, STATUSES, TYPES, visibleItems } from '../core/models';
 import type { Activity, Item } from '../core/models';
@@ -66,7 +65,6 @@ function createDemoTimelinePreferences() {
     StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard, StoryChangesView,
   ],
   providers: [
-    { provide: AUTH, useValue: { user: signal(null) } },
     { provide: REPOSITORY, useValue: {} },
     { provide: TimelinePreferences, useFactory: createDemoTimelinePreferences },
     { provide: CODEX_RUNS, useFactory: () => {

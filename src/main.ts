@@ -1,6 +1,7 @@
-import { provideZonelessChangeDetection } from "@angular/core";
+import { provideZonelessChangeDetection, signal } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { App } from "./app/app";
+import { AUTH } from "./app/core/auth";
 import { createProviders } from "./app/core/providers";
 
 async function main(): Promise<void> {
@@ -19,7 +20,13 @@ async function main(): Promise<void> {
         ? (await import("./app/ui/ui-test")).UiTest
         : (await import("./app/ui/ui-showcase")).UiShowcase;
     await bootstrapApplication(page, {
-      providers: [provideZonelessChangeDetection()],
+      providers: [
+        provideZonelessChangeDetection(),
+        // Root-scoped services such as ImageDrafts resolve auth at this injector.
+        ...(path === "/ui-showcase"
+          ? [{ provide: AUTH, useValue: { user: signal(null) } }]
+          : []),
+      ],
     });
     return;
   }
