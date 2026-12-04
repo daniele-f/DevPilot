@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STATUSES, validateItem, validateName, visibleItems, type Item } from "./models";
+import { STATUSES, storySearchMatcher, validateItem, validateName, visibleItems, type Item } from "./models";
 
 describe("backlog rules", () => {
   it("labels the review lane and validates handoff and checklist fields", () => {
@@ -80,5 +80,11 @@ describe("backlog rules", () => {
     expect(visibleItems([archived, other], true, copied)).toEqual([archived]);
     expect(visibleItems([archived, other], false, "#10000218")).toEqual([]);
     expect(visibleItems([archived, other], true, "#10000218")).toEqual([archived]);
+  });
+  it("matches stories in the caller's candidate list without applying board visibility rules", () => {
+    const story = { card_number: 10000218, title: "Revised title", description: "Activity notes", archived_at: "2026-01-01" };
+    expect([story].filter(storySearchMatcher("  ACTIVITY notes  "))).toEqual([story]);
+    expect([story].filter(storySearchMatcher("#10000218 - Former title"))).toEqual([story]);
+    expect([story].filter(storySearchMatcher("#1000021"))).toEqual([]);
   });
 });

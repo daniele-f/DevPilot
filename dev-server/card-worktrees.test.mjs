@@ -7,6 +7,61 @@ import { execFileSync } from 'node:child_process';
 import { CardWorktrees } from './card-worktrees.mjs';
 
 const story = { title: 'Update feature', card_number: 10000002 };
+const changedPaths = (service, card, item = {}) => service.fileChanges(card, item)?.map(file => file.path) ?? null;
+
+test('changed paths cover live work without including project or ignored files', t => {
+  const { root, git, service, create } = fixture(t), card = create('changes');
+  const run = (...args) => execFileSync('git', args, { cwd: card.path, encoding: 'utf8' }).trim();
+  assert.deepEqual(changedPaths(service, card), []);
+  writeFileSync(join(card.path, '.gitignore'), 'ignored.txt\n');
+  writeFileSync(join(card.path, 'committed.txt'), 'committed');
+  run('add', '.'); run('commit', '-m', 'story work');
+  writeFileSync(join(root, 'project.txt'), 'unrelated');
+  git('add', '.'); git('commit', '-m', 'project advanced');
+  run('merge', '--no-edit', 'main');
+  writeFileSync(join(card.path, 'staged.txt'), 'staged'); run('add', 'staged.txt');
+  rmSync(join(card.path, 'app.txt'));
+  writeFileSync(join(card.path, 'untracked space.txt'), 'untracked');
+  writeFileSync(join(card.path, 'ignored.txt'), 'ignored');
+  const index = run('diff', '--cached');
+  assert.deepEqual(service.fileChanges(card, {}), [
+    { path: '.gitignore', status: 'A' }, { path: 'app.txt', status: 'D' }, { path: 'committed.txt', status: 'A' },
+    { path: 'staged.txt', status: 'A' }, { path: 'untracked space.txt', status: 'A' },
+  ]);
+  assert.match(service.filePatch(card, {}, 'untracked space.txt'), /^\+untracked$/m);
+  assert.match(service.filePatch(card, {}, 'staged.txt'), /^\+staged$/m);
+  assert.match(service.filePatch(card, {}, 'app.txt'), /^-base$/m);
+  assert.throws(() => service.filePatch(card, {}, 'ignored.txt'), /not found/i);
+  assert.throws(() => service.filePatch(card, {}, '../base.txt'), /not found/i);
+  assert.throws(() => service.filePatch(card, {}, '*.txt'), /not found/i);
+  assert.equal(run('diff', '--cached'), index);
+});
+
+test('changed paths use saved review and acceptance even after later edits', t => {
+  const { service, create } = fixture(t), card = create('review');
+  writeFileSync(join(card.path, 'reviewed.txt'), 'reviewed');
+  const prepared = service.prepare(card, story);
+  writeFileSync(join(card.path, 'later.txt'), 'not reviewed');
+  assert.deepEqual(changedPaths(service, prepared), ['reviewed.txt']);
+  const accepted = {
+    status: 'done', accepted_root: card.root, accepted_head: prepared.review_head, accepted_review_base: prepared.review_base,
+  };
+  assert.deepEqual(changedPaths(service, null, accepted), ['reviewed.txt']);
+  writeFileSync(join(card.path, 'reviewed.txt'), 'after testing');
+  assert.match(service.filePatch(prepared, {}, 'reviewed.txt'), /^\+reviewed$/m);
+  assert.match(service.filePatch(null, accepted, 'reviewed.txt'), /^\+reviewed$/m);
+  assert.throws(() => service.filePatch(prepared, {}, 'later.txt'), /not found/i);
+  assert.equal(changedPaths(service, null), null);
+});
+
+test('changed paths in a fork exclude the inherited dirty snapshot', t => {
+  const { service, create } = fixture(t), source = create('source-changes');
+  writeFileSync(join(source.path, 'inherited.txt'), 'source change');
+  const fork = service.fork(source, 'fork-changes', 'project', true);
+  assert.deepEqual(changedPaths(service, fork), []);
+  writeFileSync(join(fork.path, 'inherited.txt'), 'edited by fork');
+  assert.deepEqual(changedPaths(service, fork), ['inherited.txt']);
+});
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'dp-worktrees-'));
