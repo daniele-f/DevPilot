@@ -121,8 +121,8 @@
         <dd class="sample"><label>Story title <input type="text" value="Improve board navigation" /></label></dd>
       </div>
       <div class="example">
-        <dt>Context story search</dt>
-        <dd>Use in Context stories to find a story by title or number.</dd>
+        <dt>Linked story search</dt>
+        <dd>Use in Linked stories to find a story by title, description, or number. Copied story references also work.</dd>
         <dd class="sample">
           <dp-context-story-search inputId="showcase-context-story-search" />
         </dd>
@@ -297,7 +297,7 @@
         }
       </div>
       <div class="example">
-        <dt>Context stories toggle</dt>
+        <dt>Linked story search toggle</dt>
         <dd>Open story search. Select Done to close the search controls.</dd>
         <dd class="sample">
           <dp-context-story-mode-picker [searchOpen]="contextStorySearchOpen()" (searchOpenChange)="contextStorySearchOpen.set($event)" />

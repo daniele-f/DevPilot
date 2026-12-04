@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { afterNextRender, Component, computed, ElementRef, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
+import { storySearchMatcher } from '../core/models';
 import { message } from '../core/store';
 import { referenceHref } from './card-reference-text';
 import { CardReferences, MarkdownLabel } from './card-references';
@@ -19,7 +20,7 @@ export interface ContextStoriesView {
   imports: [ContextStoryModePicker, ContextStorySearch, ErrorNotice, MarkdownLabel, NgTemplateOutlet, StoryDisclosure],
   template: `
     <details class="context-stories-disclosure" dpStoryDisclosure="context-stories">
-      <summary>Context stories <span class="muted">({{ linkedCount() }} linked)</span></summary>
+      <summary>Linked stories <span class="muted">({{ linkedCount() }} linked)</span></summary>
       @if (!itemId()) {
         <p class="muted">Selected stories will be linked when you create this story.</p>
       }
@@ -147,11 +148,8 @@ export class ContextStories {
     return this.linkedStoryIds().filter(id => !available.has(id));
   });
   readonly matches = computed(() => {
-    const query = this.query().trim().toLowerCase();
-    if (!query) return [];
-    const number = query.replace(/^#/, '');
-    return this.linkableStories().filter(story =>
-      story.title.toLowerCase().includes(query) || (number && String(story.card_number).includes(number)));
+    const query = this.query().trim();
+    return query ? this.linkableStories().filter(storySearchMatcher(query)) : [];
   });
 
   constructor() {
