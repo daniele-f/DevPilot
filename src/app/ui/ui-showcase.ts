@@ -39,7 +39,7 @@ import { TimelineFilter } from './timeline-filter';
 import { TimelineEmptyState } from './timeline-empty-state';
 import { WorkflowSummary } from './workflow-summary';
 import { StoryWorkEntryCard, type StoryWorkEntry } from './story-workspace';
-import { StoryChangedFiles } from './story-changed-files';
+import { GitChangeBrowser } from './git-change-browser';
 
 function createDemoTimelinePreferences() {
   const notes = signal(true);
@@ -61,7 +61,7 @@ function createDemoTimelinePreferences() {
     ContextStorySearch, ErrorNotice,
     GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
     ReopenLastStoryButton, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
-    StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard, StoryChangedFiles,
+    StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard, GitChangeBrowser,
   ],
   providers: [
     { provide: AUTH, useValue: { user: signal(null) } },
@@ -85,6 +85,14 @@ function createDemoTimelinePreferences() {
   styleUrl: './ui-showcase.css',
 })
 export class UiShowcase {
+  readonly sampleChangedFiles = [
+    { path: 'src/app/title.ts', status: 'M' },
+    { path: 'src/styles.css', status: 'A' },
+  ];
+  readonly readSampleFileDiff = async (_source: string, path: string) => ({
+    patch: path.endsWith('.css') ? '@@ -0,0 +1 @@\n+:root { color-scheme: light dark; }\n'
+      : '@@ -1 +1 @@\n-export const title = "Workspace";\n+export const title = "Stories";\n',
+  });
   readonly sampleDraftModel = signal<string | null>(null);
   sampleCodexReply = '';
   private readonly sectionNav = viewChild.required<ElementRef<HTMLElement>>('sectionNav');

@@ -378,7 +378,7 @@ export async function startLocalServer({
           else fail(404, 'Route not found.');
         }
         else if ((match = path.match(/^\/api\/items\/([^/]+)\/changed-files$/)) && method === 'GET') {
-          result = codex.changedFiles(userId, match[1]);
+          result = codex.changedFiles(userId, match[1], url.searchParams.get('file'), url.searchParams.get('context') === 'full');
         }
         else if ((match = path.match(/^\/api\/items\/([^/]+)\/codex(?:\/(reply|stop|start-preview|stop-preview|prepare|merge|manual|managed|destination))?$/))) {
           if (method === 'GET' && !match[2]) result = codex.state(userId, match[1]);

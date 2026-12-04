@@ -167,9 +167,12 @@ export class CodexRuns {
       and (select workspace_mode from codex_runs where item_id=w.item_id order by rowid desc limit 1) is not 'direct'`)
       .get(itemId) ?? null;
   }
-  changedFiles(userId, itemId) {
+  changedFiles(userId, itemId, file, full) {
     const item = this.workspace.item(itemId, userId);
-    return { paths: this.worktrees.changedFiles(this.worktree(userId, itemId), item) };
+    const card = this.worktree(userId, itemId);
+    if (file !== null) return { patch: this.worktrees.filePatch(card, item, file, full) };
+    const files = this.worktrees.fileChanges(card, item);
+    return { files };
   }
   saveWorktree(itemId, card) {
     this.db.prepare('update codex_worktrees set status=?,merge_mode=?,review_head=?,review_base=?,target_path=?,target_branch=?,target_item_id=? where item_id=?')

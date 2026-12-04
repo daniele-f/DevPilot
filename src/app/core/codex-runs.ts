@@ -110,7 +110,8 @@ export interface CodexHostStats {
 }
 
 export interface CodexClient {
-  storyChangedFiles?(itemId: string, signal: AbortSignal): Promise<{ paths: string[] | null }>;
+  storyChangedFiles?(itemId: string, signal: AbortSignal): Promise<{ files: GitFileChange[] | null }>;
+  storyFileDiff?(itemId: string, path: string, signal: AbortSignal, full: boolean): Promise<{ patch: string }>;
   gitChanges?(projectId: string, hash: string, signal: AbortSignal): Promise<{ files: GitFileChange[] }>;
   gitFileDiff?(projectId: string, hash: string, file: string, signal: AbortSignal, full?: boolean): Promise<{ patch: string }>;
   gitGraph?(projectId: string, signal: AbortSignal, page?: GitGraphPage, filters?: GitLogFilters): Promise<GitGraphHistory>;
@@ -157,8 +158,13 @@ export class LocalCodexRuns implements CodexClient {
   private readonly storyModelSaves = new Map<string, Promise<{ model: string | null }>>();
 
   constructor(private readonly api: LocalApi) {}
-  storyChangedFiles(itemId: string, signal: AbortSignal): Promise<{ paths: string[] | null }> {
+  storyChangedFiles(itemId: string, signal: AbortSignal): Promise<{ files: GitFileChange[] | null }> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/changed-files`, 'GET', undefined, signal);
+  }
+  storyFileDiff(itemId: string, path: string, signal: AbortSignal, full: boolean): Promise<{ patch: string }> {
+    const query = new URLSearchParams({ file: path });
+    if (full) query.set('context', 'full');
+    return this.api.call(`/items/${encodeURIComponent(itemId)}/changed-files?${query}`, 'GET', undefined, signal);
   }
   gitChanges(projectId: string, hash: string, signal: AbortSignal): Promise<{ files: GitFileChange[] }> {
     return this.api.call(`/projects/${encodeURIComponent(projectId)}/git-graph?commit=${encodeURIComponent(hash)}`, 'GET', undefined, signal);

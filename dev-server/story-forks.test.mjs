@@ -153,7 +153,7 @@ test('HTTP fork endpoint requires a session and returns a persisted independent 
   assert.equal((await api('/items/unknown/changed-files')).status, 404);
   const project = (await api('/projects', 'POST', { name: 'Fork API' })).body;
   const source = (await api(`/projects/${project.id}/items`, 'POST', { title: 'Source', description: '', type: 'task', priority: 'medium', status: 'todo' })).body;
-  assert.deepEqual(await api(`/items/${source.id}/changed-files`), { status: 200, body: { paths: null } });
+  assert.deepEqual(await api(`/items/${source.id}/changed-files`), { status: 200, body: { files: null } });
   assert.equal((await api(`/items/${source.id}/fork`, 'POST', { include_uncommitted: false })).status, 409);
   const repo = join(root, 'repo');
   const git = (...args) => execFileSync('git', args, { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -167,7 +167,10 @@ test('HTTP fork endpoint requires a session and returns a persisted independent 
   } finally { db.close(); }
   const sourceCard = (await api(`/items/${source.id}/codex`)).body.worktree;
   writeFileSync(join(sourceCard.path, 'source-only.txt'), 'source edit');
-  assert.deepEqual(await api(`/items/${source.id}/changed-files`), { status: 200, body: { paths: ['source-only.txt'] } });
+  assert.deepEqual(await api(`/items/${source.id}/changed-files`), { status: 200, body: { files: [{ path: 'source-only.txt', status: 'A' }] } });
+  const diff = await api(`/items/${source.id}/changed-files?file=source-only.txt&context=full`);
+  assert.equal(diff.status, 200);
+  assert.match(diff.body.patch, /^\+source edit$/m);
   const options = await api(`/items/${source.id}/fork`);
   assert.equal(options.status, 200);
   assert.equal(options.body.title, 'Fork of: Source');
@@ -180,5 +183,6 @@ test('HTTP fork endpoint requires a session and returns a persisted independent 
   assert.equal(result.body.title, 'API fork');
   assert.equal((await api(`/items/${result.body.id}/notes`)).body.length, 0);
   assert.ok((await api(`/items/${result.body.id}/codex`)).body.worktree.path);
-  assert.deepEqual(await api(`/items/${result.body.id}/changed-files`), { status: 200, body: { paths: [] } });
+  assert.deepEqual(await api(`/items/${result.body.id}/changed-files`), { status: 200, body: { files: [] } });
+  assert.equal((await api(`/items/${result.body.id}/changed-files?file=source-only.txt`)).status, 404);
 });

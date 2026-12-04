@@ -1810,6 +1810,13 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   .story-workspace-nav { gap: 6px; padding-block: 4px; flex-shrink: 0; overflow-x: auto; }
   .story-workspace-nav .text-button { display: inline-flex; align-items: center; flex-shrink: 0; gap: 6px; padding-inline: 12px; min-height: 40px; }
   .story-workspace-nav [aria-current="page"] { color: var(--accent); background: var(--raised); }
+  .story-workspace-nav .story-changes-tab { margin-inline-start: auto; position: relative; }
+  .story-workspace-nav .story-changes-tab[aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    border-block-end: 2px solid currentColor;
+  }
   .story-workspace-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
   .story-workspace-scroll > dp-codex-run-panel { display: block; }
   .item-sheet-workspace .sheet-scroll > div { max-width: 1240px; margin-inline: auto; }

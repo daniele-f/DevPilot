@@ -9,21 +9,32 @@ import { fail } from './workspace.mjs';
 // part of DevPilot's preparation/merge operations.
 // Nested card worktrees can put tracked attachment paths beyond Windows MAX_PATH.
 export function git(cwd, ...args) {
+  const output = readGit(cwd, args);
+  return output.endsWith('\0') ? output : output.trim();
+}
+
+function readGit(cwd, args, allowDifferences = false) {
   try {
-    const output = execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', ...args], {
+    return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', ...args], {
       cwd, encoding: 'utf8', windowsHide: true, timeout: 30000,
       maxBuffer: 4_000_000, stdio: ['ignore', 'pipe', 'pipe'],
     });
-    return output.endsWith('\0') ? output : output.trim();
   } catch (error) {
+    if (allowDifferences && error.status === 1 && !error.stderr) return error.stdout;
     fail(409, `Git: ${String(error.stderr || error.message).trim().slice(0, 2000)}`);
   }
 }
 
 export const acceptedRef = itemId => 'refs/devpilot/accepted/' + itemId;
 const paths = output => output.split('\0').filter(Boolean);
-const changedPaths = (cwd, ...range) => paths(git(cwd, '--no-optional-locks', 'diff', '--name-only',
-  '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty', '-z', ...range, '--'));
+const diffOptions = ['--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=dirty'];
+const diffArgs = ['--no-optional-locks', '--literal-pathspecs', 'diff', ...diffOptions];
+function rangeChanges(cwd, range, pathspec) {
+  const fields = paths(git(cwd, ...diffArgs, '--name-status', '-z', ...range, '--', ...pathspec));
+  const result = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) result.push({ path: fields[i + 1], status: fields[i] });
+  return result;
+}
 
 function creationHead(card) {
   return card.creation_head || git(card.path, 'reflog', 'show', '--format=%H',
@@ -31,11 +42,11 @@ function creationHead(card) {
 }
 
 export class CardWorktrees {
-  changedFiles(card, item) {
+  fileComparison(card, item) {
     if (item.status === 'done' && item.accepted_head && item.accepted_review_base && item.accepted_root)
-      return changedPaths(item.accepted_root, item.accepted_review_base, item.accepted_head);
+      return { cwd: item.accepted_root, range: [item.accepted_review_base, item.accepted_head] };
     if (!card) return null;
-    if (card.review_base && card.review_head) return changedPaths(card.root, card.review_base, card.review_head);
+    if (card.review_base && card.review_head) return { cwd: card.root, range: [card.review_base, card.review_head] };
     if (card.fork_snapshot_unknown) return null;
     this.validate(card);
     let base = card.fork_snapshot_tree;
@@ -47,12 +58,44 @@ export class CardWorktrees {
       // already present at branch creation to the new story.
       base = git(card.path, 'merge-base', creation, shared) === creation ? shared : creation;
     }
-    return [...new Set([
-      ...changedPaths(card.path, '--cached', base),
-      ...changedPaths(card.path, base),
-      ...changedPaths(card.path),
-      ...paths(git(card.path, '--no-optional-locks', 'ls-files', '--others', '--exclude-standard', '-z')),
-    ])].sort();
+    return { cwd: card.path, range: [base], live: true };
+  }
+  comparisonFiles({ cwd, range, live }, pathspec = []) {
+    if (!live) return rangeChanges(cwd, range, pathspec);
+    const files = new Map();
+    for (const path of paths(git(cwd, '--no-optional-locks', '--literal-pathspecs', 'ls-files', '--others', '--exclude-standard', '-z', '--', ...pathspec))) {
+      if (!path.endsWith('/')) files.set(path, { status: 'A', path, untracked: true });
+    }
+    // Prefer the net change. The index and working-tree entries also catch
+    // cases where one set of edits cancels out the other.
+    for (const args of [[], ['--cached', ...range], range]) {
+      for (const file of rangeChanges(cwd, args, pathspec)) files.set(file.path, file);
+    }
+    return [...files.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  }
+  fileChanges(card, item) {
+    const comparison = this.fileComparison(card, item);
+    return comparison ? this.comparisonFiles(comparison).map(({ path, status }) => ({ path, status })) : null;
+  }
+  filePatch(card, item, path, full = false) {
+    if (!path || path.includes('\0')) fail(400, 'Invalid file path.');
+    if (isAbsolute(path) || path.split('/').some(part => !part || part === '.' || part === '..') ||
+      (process.platform === 'win32' && /[\\:]/.test(path))) fail(404, 'Changed file not found.');
+    const comparison = this.fileComparison(card, item);
+    const file = comparison && this.comparisonFiles(comparison, [path]).find(file => file.path === path);
+    if (!file) fail(404, 'Changed file not found.');
+    const { cwd, range, live } = comparison;
+    const context = full ? '-U10000000' : '-U3';
+    if (file.untracked) {
+      const location = join(cwd, path);
+      const parent = relative(realpathSync(cwd), realpathSync(dirname(location)));
+      const stat = lstatSync(location);
+      if (parent === '..' || parent.startsWith('../') || parent.startsWith('..\\') || isAbsolute(parent) ||
+        (!stat.isFile() && !stat.isSymbolicLink())) fail(404, 'Changed file not found.');
+      return readGit(cwd, ['diff', '--no-index', ...diffOptions, context, '--', '/dev/null', './' + path], true);
+    }
+    const patch = args => readGit(cwd, [...diffArgs, context, ...args, '--', path]);
+    return patch(range) || (live ? patch(['--cached', ...range]) || patch([]) : '');
   }
   forkOptions(source) {
     this.validate(source);

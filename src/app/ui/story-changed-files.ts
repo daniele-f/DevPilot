@@ -1,62 +1,52 @@
 import { Component, effect, inject, input, signal } from '@angular/core';
 import { CODEX_RUNS } from '../core/codex-runs';
-import { StoryDisclosure } from './story-disclosure';
+import type { GitFileChange } from '../core/git-graph';
+import { GitChangeBrowser } from './git-change-browser';
 
 @Component({
   selector: 'dp-story-changed-files',
-  imports: [StoryDisclosure],
+  imports: [GitChangeBrowser],
   template: `
-    <details #disclosure class="story-notes-disclosure" dpStoryDisclosure="changed-files"
-      (toggle)="expanded.set(disclosure.open)">
-      <summary>Changed files @if (paths(); as files) { <span class="muted">{{files.length}}</span> }</summary>
-      @if (expanded()) {
-        @if (failed()) {
-          <p role="status">Could not load changed files.</p>
-          <button type="button" class="text-button" (click)="refresh()">Retry</button>
-        } @else if (paths() === undefined) {
-          <p class="muted" role="status">Loading changed files…</p>
-        } @else if (paths(); as files) {
-          @if (files.length) {
-            <ul>
-              @for (path of files; track path) { <li><code>{{path}}</code></li> }
-            </ul>
-          } @else { <p class="muted" role="status">No changed files.</p> }
-        } @else { <p class="muted" role="status">No story-specific Git comparison is available.</p> }
-      }
-    </details>
-  `,
-  styles: `
-    :host { display: block; min-inline-size: 0; }
-    ul { padding-inline-start: 1.5rem; }
-    li { overflow-wrap: anywhere; white-space: pre-wrap; }
+    <section aria-label="Changed files">
+      @if (failed()) {
+        <p role="status">Could not load changed files.</p>
+        <button type="button" class="text-button" (click)="refresh()">Retry</button>
+      } @else if (files() === undefined) {
+        <p class="muted" role="status">Loading changed files…</p>
+      } @else if (files(); as changes) {
+        @if (changes.length) {
+          <dp-git-change-browser [files]="changes" [sourceKey]="'story:' + itemId()" [readDiff]="readDiff" />
+        } @else { <p class="muted" role="status">No changed files.</p> }
+      } @else { <p class="muted" role="status">No story-specific Git comparison is available.</p> }
+    </section>
   `,
 })
 export class StoryChangedFiles {
-  readonly itemId = input<string>();
-  readonly version = input<unknown>();
-  readonly samplePaths = input<string[]>();
-  protected readonly expanded = signal(false);
-  protected readonly paths = signal<string[] | null | undefined>(undefined);
+  readonly itemId = input.required<string>();
+  readonly version = input<string>();
+  protected readonly files = signal<GitFileChange[] | null | undefined>(undefined);
   protected readonly failed = signal(false);
   private readonly client = inject(CODEX_RUNS, { optional: true });
   private readonly reloads = signal(0);
 
+  protected readonly readDiff = (_source: string, path: string, signal: AbortSignal, full: boolean) =>
+    this.client!.storyFileDiff!(this.itemId(), path, signal, full);
+
   constructor() {
     effect(onCleanup => {
-      const itemId = this.itemId(), sample = this.samplePaths();
+      const itemId = this.itemId();
       this.version();
       this.reloads();
       this.failed.set(false);
-      this.paths.set(sample);
-      if (!this.expanded() || sample) return;
-      if (!itemId || !this.client?.storyChangedFiles) { this.paths.set(null); return; }
+      this.files.set(undefined);
+      if (!this.client?.storyChangedFiles || !this.client.storyFileDiff) { this.files.set(null); return; }
 
       const controller = new AbortController();
       onCleanup(() => controller.abort());
       this.client.storyChangedFiles(itemId, controller.signal).then(result => {
         if (controller.signal.aborted) return;
-        if (result.paths !== null && !Array.isArray(result.paths)) this.failed.set(true);
-        else this.paths.set(result.paths);
+        if (result.files !== null && !Array.isArray(result.files)) this.failed.set(true);
+        else this.files.set(result.files);
       }).catch(() => {
         if (!controller.signal.aborted) this.failed.set(true);
       });

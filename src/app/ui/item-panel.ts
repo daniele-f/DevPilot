@@ -80,7 +80,7 @@ import { ForkStoryDialog } from './fork-story-dialog';
 import { ContextStories, type ContextStoriesView } from './context-stories';
 export interface ItemPanelPosition {
   scrollTop: number;
-  workspaceView: 'story' | StoryWorkStage | null;
+  workspaceView: StoryWorkspaceView | null;
   rightAligned?: boolean;
   narrowReference?: boolean;
   sideScrollTop?: number;
@@ -88,6 +88,7 @@ export interface ItemPanelPosition {
   follow: 'top' | 'bottom' | null;
   contextStories?: ContextStoriesView;
 }
+type StoryWorkspaceView = 'story' | 'changes' | StoryWorkStage;
 export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Activity[]; afterDelivery: number; }
 @Component({
   selector: "dp-item-panel",
@@ -138,6 +139,11 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         <div #headerTitle class="card-header-title" [class.card-header-title-visible]="headerTitleVisible()" aria-hidden="true">
           <div><span><dp-card-text [text]="draft.title" /></span></div>
         </div></div><div class="sheet-header-actions">
+        @if (item() && !removed()) {
+          <button type="button" class="icon-button" aria-label="Changed files" title="Changed files" (click)="openWorkspace('changes')">
+            <dp-icon name="diff-unified" />
+          </button>
+        }
         <button
           type="button"
           class="icon-button"
@@ -193,6 +199,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           @let work = workEntry();
           @for (view of workspaceViews; track view.id) {
             <button type="button" class="text-button" [attr.aria-current]="workspaceView() === view.id ? 'page' : null"
+              [class.story-changes-tab]="view.id === 'changes'"
               (click)="selectWorkspaceView(view.id)">
               {{view.label}}
               @if (work && work.attention && work.stage === view.id) {
@@ -203,7 +210,7 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
           }
         </nav>
       }
-      <div class="sheet-scroll" [hidden]="!!workspaceStage()" cdkScrollable #scrollArea (scroll)="updateScrollPosition()"
+      <div class="sheet-scroll" [hidden]="!!workspaceStage() || workspaceView() === 'changes'" cdkScrollable #scrollArea (scroll)="updateScrollPosition()"
         (touchstart)="onScrollTouchStart($event)"
         (touchmove)="onScrollTouchMove($event)" (touchend)="scrollTouchY = null" (touchcancel)="scrollTouchY = null"
         (pointerdown)="onScrollPointerDown($event)">
@@ -386,10 +393,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
               [initialView]="initialContextStoriesView" [busy]="busy()" [update]="updateContextStory" />
         }
         @if (item(); as current) {
-          @if (!removed()) {
-            <dp-story-changed-files [itemId]="current.id"
-              [version]="current.status + ':' + (codexPanel()?.run()?.worktree?.review_head ?? '') + ':' + (codexPanel()?.run()?.status ?? '')" />
-          }
           <details class="story-notes-disclosure" dpStoryDisclosure="notes-and-activity">
           <summary>Notes and activities <span class="muted">{{notes().length}}</span></summary>
           <section class="notes" #notesSection>
@@ -563,6 +566,14 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         </div>
       </div>
       @if (item(); as current) {
+          @if (workspaceView() === 'changes') {
+            <div class="story-workspace-scroll" cdkScrollable #changesScroll (scroll)="updateScrollPosition()"
+              (touchstart)="onScrollTouchStart($event)" (touchmove)="onScrollTouchMove($event)"
+              (touchend)="scrollTouchY = null" (touchcancel)="scrollTouchY = null" (pointerdown)="onScrollPointerDown($event)">
+              <dp-story-changed-files [itemId]="current.id"
+                [version]="current.status + ':' + (codexPanel()?.run()?.worktree?.review_head ?? '') + ':' + (codexPanel()?.run()?.status ?? '')" />
+            </div>
+          }
           <div class="story-workspace-scroll" [hidden]="!workspaceStage()" cdkScrollable #workspaceScroll
             (scroll)="updateScrollPosition()" (touchstart)="onScrollTouchStart($event)"
             (touchmove)="onScrollTouchMove($event)" (touchend)="scrollTouchY = null" (touchcancel)="scrollTouchY = null"
@@ -767,15 +778,16 @@ export class ItemPanel implements OnInit, OnChanges {
   private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
   private focusedAttention: { itemId: string } | null = null;
   readonly codexPanel = viewChild(CodexRunPanel);
-  readonly workspaceViews = [{ id: 'story', label: 'Story' } as const, ...STORY_WORK_STAGES];
-  readonly workspaceView = signal<'story' | StoryWorkStage | null>(null);
+  readonly workspaceViews = [{ id: 'story', label: 'Story' } as const, ...STORY_WORK_STAGES, { id: 'changes', label: 'Changed files' } as const];
+  readonly workspaceView = signal<StoryWorkspaceView | null>(null);
   readonly workspaceStage = computed(() => {
     const view = this.workspaceView();
-    return view === 'story' ? null : view;
+    return view === 'story' || view === 'changes' ? null : view;
   });
   readonly workspaceVisit = signal(0);
   readonly editingDescription = signal(false);
   private readonly workspaceScroll = viewChild<ElementRef<HTMLElement>>('workspaceScroll');
+  private readonly changesScroll = viewChild<ElementRef<HTMLElement>>('changesScroll');
   private readonly backToStory = viewChild<ElementRef<HTMLButtonElement>>('backToStory');
   private readonly pendingWorkspaceFocus = signal<{ visit: number; fallback: HTMLElement } | null>(null);
   private storyScrollTop = 0;
@@ -789,9 +801,9 @@ export class ItemPanel implements OnInit, OnChanges {
     .filter(note => note.author === 'codex' && !note.brainstorm_thread_id)
     .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3));
 
-  openWorkspace(stage: 'story' | StoryWorkStage, threadId?: string, focusMessage = !threadId): void {
+  openWorkspace(stage: StoryWorkspaceView, threadId?: string, focusMessage = !threadId): void {
     const panel = this.codexPanel();
-    if (!this.item() || this.removed() || (stage !== 'story' && !panel?.client)) return;
+    if (!this.item() || this.removed() || (stage !== 'story' && stage !== 'changes' && !panel?.client)) return;
     if (!this.workspaceView()) {
       this.storyScrollTop = this.scrollArea()?.nativeElement.scrollTop ?? 0;
       this.workspaceStoryScrollTop = stage === 'story' ? this.storyScrollTop : 0;
@@ -818,7 +830,7 @@ export class ItemPanel implements OnInit, OnChanges {
     }, { injector: this.injector });
   }
 
-  selectWorkspaceView(view: 'story' | StoryWorkStage, threadId?: string, focusMessage = !threadId): void {
+  selectWorkspaceView(view: StoryWorkspaceView, threadId?: string, focusMessage = !threadId): void {
     const previous = this.workspaceView();
     if (view === 'brainstorm') this.codexPanel()?.showBrainstorm(threadId);
     if (previous === view) return;
@@ -832,11 +844,11 @@ export class ItemPanel implements OnInit, OnChanges {
     afterNextRender(() => {
       if (this.workspaceVisit() !== visit || this.workspaceView() !== view) return;
       if (view === 'story') this.restoreScrollPosition(this.workspaceStoryScrollTop);
-      else this.workspaceScroll()?.nativeElement.scrollTo({ top: 0 });
+      else this.visibleScrollArea()?.scrollTo({ top: 0 });
       this.updateScrollPosition();
-      const panel = view !== 'story' && focusMessage ? this.codexPanel() : undefined;
+      const panel = this.workspaceStage() && focusMessage ? this.codexPanel() : undefined;
       if (panel?.focusWorkspaceMessage()) return;
-      const fallback = (!previous ? this.backToStory()?.nativeElement : undefined) ??
+      const fallback = (!previous && view !== 'changes' ? this.backToStory()?.nativeElement : undefined) ??
         this.element.nativeElement.querySelector<HTMLElement>('.story-workspace-nav [aria-current="page"]');
       fallback?.focus();
       if (fallback && panel?.workspaceMessageLoading()) this.pendingWorkspaceFocus.set({ visit, fallback });
@@ -1366,6 +1378,7 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   referenceSheet(): HTMLElement | null { return this.element.nativeElement.querySelector('.item-sheet'); }
   private visibleScrollArea(): HTMLElement | undefined {
+    if (this.workspaceView() === 'changes') return this.changesScroll()?.nativeElement;
     return this.workspaceStage() ? this.workspaceScroll()?.nativeElement : this.scrollArea()?.nativeElement;
   }
   restoreScrollPosition(scrollTop: number): void {
