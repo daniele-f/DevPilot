@@ -2,6 +2,7 @@ import { InjectionToken } from '@angular/core';
 import { LocalApi, LocalApiError } from './local';
 import { Item, Project } from './models';
 import type { GitGraphHistory, GitGraphPage, GitLogFilters, GitFileChange } from './git-graph';
+import type { StashClient } from './git-stashes';
 
 export interface CodexQuestion {
   id: string;
@@ -110,6 +111,7 @@ export interface CodexHostStats {
 }
 
 export interface CodexClient {
+  stashes?: StashClient;
   storyChangedFiles?(itemId: string, signal: AbortSignal): Promise<{ files: GitFileChange[] | null }>;
   storyFileDiff?(itemId: string, path: string, signal: AbortSignal, full: boolean): Promise<{ patch: string }>;
   gitChanges?(projectId: string, hash: string, signal: AbortSignal): Promise<{ files: GitFileChange[] }>;
@@ -158,6 +160,18 @@ export class LocalCodexRuns implements CodexClient {
   private readonly storyModelSaves = new Map<string, Promise<{ model: string | null }>>();
 
   constructor(private readonly api: LocalApi) {}
+  private stashPath(projectId: string): string {
+    return `/projects/${encodeURIComponent(projectId)}/git-stashes`;
+  }
+  readonly stashes: StashClient = {
+    list: projectId => this.api.call(this.stashPath(projectId)),
+    inspect: (projectId, hash) => this.api.call(this.stashPath(projectId) + '/' + encodeURIComponent(hash)),
+    create: (projectId, worktree, includeUntracked, message) =>
+      this.api.call(this.stashPath(projectId), 'POST', { worktree, includeUntracked, message }),
+    apply: (projectId, worktree, hash) =>
+      this.api.call(this.stashPath(projectId) + '/' + encodeURIComponent(hash) + '/apply', 'POST', { worktree }),
+  };
+
   storyChangedFiles(itemId: string, signal: AbortSignal): Promise<{ files: GitFileChange[] | null }> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/changed-files`, 'GET', undefined, signal);
   }

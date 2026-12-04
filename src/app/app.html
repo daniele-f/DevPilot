@@ -272,6 +272,9 @@
           <button dpReopenLastStory (click)="reopenLastStory()"
             [disabled]="!lastStory() || reopening() || store.busy() || store.loading()"></button>
           @if (historyOpen()) {
+            @if (!previewContext() && store.projectId(); as projectId) {
+              @for (id of [projectId]; track id) { <dp-git-stashes [projectId]="id" /> }
+            }
             <label dpStorySearch label="Search loaded commits" placeholder="Search loaded commits…"
               [query]="historyQuery()" (queryChange)="historyQuery.set($event)"
               (keydown.enter)="historyGraph()?.searchEnter($event)"

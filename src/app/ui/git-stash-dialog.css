@@ -1,0 +1,42 @@
+.project-modal {
+  width: min(670px, calc(100vw - 32px));
+}
+
+label:not(.untracked-option) {
+  display: block;
+  margin-block: 12px 4px;
+}
+
+select,
+input[type='text'] {
+  width: 100%;
+}
+
+.untracked-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.untracked-option input {
+  width: auto;
+  accent-color: var(--accent);
+}
+
+.worktree-path {
+  overflow-wrap: anywhere;
+}
+
+pre {
+  max-height: 36vh;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--raised);
+}
+
+footer {
+  flex-wrap: wrap;
+}

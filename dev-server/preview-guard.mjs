@@ -10,6 +10,7 @@ export function previewIntegrationRequest(path) {
     || path.startsWith('/api/codex/stats/')
     || ['/authorize', '/token', '/register', '/revoke', '/oauth/consent'].includes(path)
     || /^\/api\/projects\/[^/]+\/codex\/models$/.test(path)
+    || /^\/api\/projects\/[^/]+\/git-stashes(?:\/|$)/.test(path)
     || /^\/api\/projects\/[^/]+\/planning\/commits\//.test(path)
     || /^\/api\/(?:connections(?:\/|$)|projects\/[^/]+\/connections(?:\/|$))/.test(path);
 }

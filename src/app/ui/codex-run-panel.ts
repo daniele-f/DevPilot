@@ -17,11 +17,13 @@ import { CodexMessageField } from './codex-message-field';
 import { storyRunStage, type StoryWorkStage } from './story-workspace';
 import { StoryDisclosure } from './story-disclosure';
 import { SwitchControl } from './switch-control';
+import { GitStashDialog } from './git-stash-dialog';
+import type { StashWorktree } from '../core/git-stashes';
 import type { Note } from '../core/models';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, CardTimestamp, NgTemplateOutlet, NoteContent, CodexMessageField, StoryDisclosure, SwitchControl],
+  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, CardTimestamp, NgTemplateOutlet, NoteContent, CodexMessageField, StoryDisclosure, SwitchControl, GitStashDialog],
   template: `
     @if (client && !useWorkspace()) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -280,6 +282,19 @@ import type { Note } from '../core/models';
         }
         @if (loaded() && !configured()) { <p class="muted">Set up local Codex using the project’s <strong>Connect AI</strong> button before starting work.</p> }
         @if (error()) { <dp-error-notice context="Codex action failed." [error]="error()" /> }
+        @if (stashBlocker(); as worktree) {
+          <button type="button" class="secondary" [disabled]="working()" (click)="stashDialogOpen.set(true)">Stash blocking changes</button>
+          @if (stashDialogOpen()) {
+            <dp-git-stash-dialog [projectId]="item().project_id" [blocking]="worktree"
+              (closed)="stashDialogOpen.set(false)" (saved)="blockingStashSaved()" />
+          }
+        }
+        @if (stashSaved()) {
+          <p role="status">Stash saved in this repository.
+            @if (needsPreparationAgain()) { Prepare for testing again, then retest before approving the merge. }
+            @else { When the worktree is clean, retry the merge using the story’s merge action. }
+          </p>
+        }
         @if (drafts.storageFailed()) {
           <p class="error" role="status">Your Codex drafts are kept for this session, but browser storage is unavailable. Copy them before refreshing or leaving this page.</p>
         }
@@ -720,6 +735,17 @@ export class CodexRunPanel implements OnChanges {
   readonly loaded = signal(false);
   readonly configured = signal(false);
   readonly error = signal('');
+  protected readonly stashBlocker = signal<StashWorktree | undefined>(undefined);
+  protected readonly stashDialogOpen = signal(false);
+  protected readonly stashSaved = signal(false);
+
+  protected blockingStashSaved(): void {
+    this.stashDialogOpen.set(false);
+    this.stashBlocker.set(undefined);
+    this.error.set('');
+    this.stashSaved.set(true);
+    afterNextRender(() => this.workHeading()?.nativeElement.focus(), { injector: this.injector });
+  }
   readonly active = computed(() => ['starting', 'running', 'waiting'].includes(this.run()?.status ?? ''));
   readonly canStart = computed(() => !!this.client && this.loaded() && this.configured() && !this.imagePending() && !this.blocked() && !this.active() && !this.working() && !this.modelSaving() && !this.item().archived_at && this.item().status !== 'done');
   readonly attentionHeading = computed(() => this.run()?.attention?.kind === 'proposal' ? 'Review the proposal'
@@ -764,6 +790,7 @@ export class CodexRunPanel implements OnChanges {
     if (!this.client || !changes['item'] || changes['item'].previousValue?.id === this.item().id) return;
     clearTimeout(this.timer);
     this.generation++;
+    this.resetStashRecovery();
     this.rewriteProposal.set(null); this.rewriteNotice.set(''); this.rewriteAvailable.set(true);
     this.previewStartPending.set(false);
     this.launchPending.set(false);
@@ -889,6 +916,7 @@ export class CodexRunPanel implements OnChanges {
   }
   async workspaceAction(action: CardWorkspaceAction): Promise<void> {
     if (!this.client?.workspaceAction || this.working() || (action === 'start-preview' && this.previewStarting())) return;
+    if (action === 'merge' || action === 'prepare' || action === 'destination') this.resetStashRecovery();
     if (action === 'prepare' || action === 'destination') this.tested.set('');
     const generation = this.generation;
     const wait = action === 'prepare' || action === 'start-preview' || action === 'merge' ? action : null;
@@ -903,6 +931,8 @@ export class CodexRunPanel implements OnChanges {
         this.run.set(run);
         if (action === 'prepare' && run.worktree?.status === 'prepared') this.needsPreparationAgain.set(false);
       }, error => {
+        if (action === 'merge' && this.client?.stashes && error instanceof LocalApiError && error.status === 409)
+          this.stashBlocker.set(error.stashWorktree);
         if (action === 'merge' && error instanceof LocalApiError && error.status === 409 &&
           /tested source or target changed|prepared version changed|previously accepted work changed/i.test(error.message)) {
           this.tested.set('');
@@ -922,7 +952,13 @@ export class CodexRunPanel implements OnChanges {
       control.checked = (control.value === 'source') === !!this.run()?.worktree?.target_item_id;
     });
     if (this.working() || this.active() || !this.client?.workspaceAction) return;
+    this.resetStashRecovery();
     await this.act(item => this.client!.workspaceAction!(item.id, 'destination', { destination }), run => this.run.set(run));
+  }
+  private resetStashRecovery(): void {
+    this.stashDialogOpen.set(false);
+    this.stashBlocker.set(undefined);
+    this.stashSaved.set(false);
   }
   answerKey(request: CodexRequest, id: string): string { return JSON.stringify([this.run()?.id, request.id, id]); }
   answerPurpose(request: CodexRequest, id: string): string { return `codex:answer:${this.answerKey(request, id)}`; }

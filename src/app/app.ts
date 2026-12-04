@@ -57,6 +57,7 @@ import { CardReferenceTransition } from './ui/card-reference-transition';
 import { ModalDialog } from './ui/modal-dialog';
 import { BrowserNotifications } from './core/browser-notifications';
 import { GitGraph, type GitGraphPanelState } from './ui/git-graph';
+import { GitStashes } from './ui/git-stash-dialog';
 import type { GitGraphPage, GitLogFilters } from './core/git-graph';
 import { GitHistoryCache } from './core/git-history-cache';
 import { ProjectPlanningPanel, type PlanningView } from './ui/project-planning';
@@ -65,7 +66,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
 @Component({
   selector: "app-root",
-  imports: [ModalDialog, CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard, BoardStatusMotion,
+  imports: [ModalDialog, CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard, BoardStatusMotion, GitStashes,
     FormsModule,
     DatePipe,
     TitleCasePipe,

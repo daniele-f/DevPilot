@@ -19,6 +19,7 @@ import { previewChecklist } from './preview-checklist.mjs';
 import { previewPreferences } from './preview-preferences.mjs';
 import { noteImageDimensions } from './note-images.mjs';
 import { readGitGraph } from './git-graph.mjs';
+import { projectStashes } from './git-stashes.mjs';
 import { ProjectPlanning } from './project-planning.mjs';
 import { ReleaseCi } from './release-ci.mjs';
 
@@ -417,6 +418,14 @@ export async function startLocalServer({
           else if (method === 'POST' && action === 'candidate-ci' && id && releaseCi) result = planning.runCandidateCi(userId, projectId, id);
           else fail(404, 'Route not found.');
         }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/git-stashes(?:\/([0-9a-f]+)(\/apply)?)?$/))) {
+          const [, projectId, hash, apply] = match;
+          if (!((method === 'GET' && !apply) || (method === 'POST' && (!hash || apply))))
+            fail(404, 'Route not found.');
+          const value = method === 'POST' ? await body(request) : undefined;
+          const { cwd } = codex.config(userId, projectId);
+          result = projectStashes(cwd, method, hash, apply ? 'apply' : 'create', value, path => codex.assertStashIdle(path));
+        }
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/git-graph$/)) && method === 'GET') {
           const projectId = match[1];
           const { cwd } = codex.config(userId, projectId);
@@ -536,6 +545,7 @@ export async function startLocalServer({
             response.statusCode === 500
               ? "Local database request failed."
               : error.message,
+          ...(error.stashWorktree ? { stashWorktree: error.stashWorktree } : {}),
         }),
       );
     } finally {
