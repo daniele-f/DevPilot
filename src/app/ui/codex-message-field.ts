@@ -24,14 +24,14 @@ import { CodexModelPicker } from './codex-model-picker';
             [richMarkdownSeparateImages]="!!repo.uploadCardImages"
             [richMarkdownForwardEscape]="forwardEscape()"
             [richMarkdownVisualPlaceholder]="!!visibleSuggestion()"
-            (keydown)="replyKeydown($event)" (richMarkdownKeydown)="replyKeydown($event)"
+            (keydown)="insertSuggestedReply($event)" (richMarkdownKeydown)="insertSuggestedReply($event)"
             (quickAccept)="confirm.emit()" dpTextareaFit [id]="fieldId()" [rows]="rows()" maxlength="10000"
             [ngModel]="text()" (ngModelChange)="textChange.emit($event)" [ngModelOptions]="{standalone: true}"
             [disabled]="disabled()" [placeholder]="visibleSuggestion() || placeholder()" [attr.aria-label]="label()"
             [attr.aria-describedby]="fieldId() + (visibleSuggestion() ? '-suggestion' : '-shortcut')"
-            [attr.aria-keyshortcuts]="visibleSuggestion() ? 'Tab Control+Enter' : suggestedReply() && text().trim() ? 'Enter Control+Enter' : 'Control+Enter'"></textarea>
+            [attr.aria-keyshortcuts]="visibleSuggestion() ? 'Tab Control+Enter' : 'Control+Enter'"></textarea>
           @if (!visibleSuggestion()) {
-            <span class="quick-accept-hint" [id]="fieldId() + '-shortcut'">{{suggestedReply() ? 'Enter to send' : 'Ctrl + Enter to confirm'}}</span>
+            <span class="quick-accept-hint" [id]="fieldId() + '-shortcut'">{{suggestedReply() ? 'Ctrl + Enter to send' : 'Ctrl + Enter to confirm'}}</span>
           }
         </span>
         @if (chooseModel()) {
@@ -72,25 +72,19 @@ export class CodexMessageField {
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');
   private readonly editor = viewChild.required(RichMarkdownEditor);
 
-  protected replyKeydown(event: KeyboardEvent): void {
-    if (!this.suggestedReply() || this.disabled() || event.defaultPrevented ||
+  protected insertSuggestedReply(event: KeyboardEvent): void {
+    if (event.key !== 'Tab' || event.defaultPrevented ||
         event.shiftKey || event.ctrlKey || event.altKey || event.metaKey ||
         event.isComposing || event.keyCode === 229) return;
-    const field = this.field().nativeElement;
-    if (field.readOnly) return;
     const suggestion = this.visibleSuggestion();
-    const insert = event.key === 'Tab' && suggestion && !field.value;
-    const send = event.key === 'Enter' && !!field.value.trim();
-    if (!insert && !send) return;
+    if (!suggestion) return;
+    const field = this.field().nativeElement;
+    if (field.readOnly || field.value) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat) return;
-    if (insert) {
-      field.value = suggestion;
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-      this.editor().focusEnd();
-    } else {
-      this.confirm.emit();
-    }
+    field.value = suggestion;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    this.editor().focusEnd();
   }
 }
