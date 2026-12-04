@@ -26,6 +26,7 @@ import {
   inject,
   afterNextRender,
   afterEveryRender,
+  afterRenderEffect,
   Injector,
   viewChild,
   viewChildren,
@@ -771,6 +772,7 @@ export class ItemPanel implements OnInit, OnChanges {
   readonly editingDescription = signal(false);
   private readonly workspaceScroll = viewChild<ElementRef<HTMLElement>>('workspaceScroll');
   private readonly backToStory = viewChild<ElementRef<HTMLButtonElement>>('backToStory');
+  private readonly pendingWorkspaceFocus = signal<{ visit: number; fallback: HTMLElement } | null>(null);
   private storyScrollTop = 0;
   private workspaceStoryScrollTop = 0;
   private storyFocus: HTMLElement | null = null;
@@ -782,17 +784,15 @@ export class ItemPanel implements OnInit, OnChanges {
     .filter(note => note.author === 'codex' && !note.brainstorm_thread_id)
     .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3));
 
-  openWorkspace(stage: 'story' | StoryWorkStage, threadId?: string): void {
+  openWorkspace(stage: 'story' | StoryWorkStage, threadId?: string, focusMessage = !threadId): void {
     const panel = this.codexPanel();
     if (!this.item() || this.removed() || (stage !== 'story' && !panel?.client)) return;
-    const enteringWorkspace = !this.workspaceView();
-    if (enteringWorkspace) {
+    if (!this.workspaceView()) {
       this.storyScrollTop = this.scrollArea()?.nativeElement.scrollTop ?? 0;
       this.workspaceStoryScrollTop = stage === 'story' ? this.storyScrollTop : 0;
       this.storyFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
-    this.selectWorkspaceView(stage, threadId);
-    if (enteringWorkspace) afterNextRender(() => this.backToStory()?.nativeElement.focus(), { injector: this.injector });
+    this.selectWorkspaceView(stage, threadId, focusMessage);
   }
 
   startNewBuild(): void {
@@ -807,13 +807,13 @@ export class ItemPanel implements OnInit, OnChanges {
       this.codexPanel()?.focusRewriteProposal();
       return;
     }
-    this.openWorkspace('review');
+    this.openWorkspace('review', undefined, false);
     afterNextRender(() => {
       if (this.workspaceView() === 'review') this.codexPanel()?.focusRewriteProposal();
     }, { injector: this.injector });
   }
 
-  selectWorkspaceView(view: 'story' | StoryWorkStage, threadId?: string): void {
+  selectWorkspaceView(view: 'story' | StoryWorkStage, threadId?: string, focusMessage = !threadId): void {
     const previous = this.workspaceView();
     if (view === 'brainstorm') this.codexPanel()?.showBrainstorm(threadId);
     if (previous === view) return;
@@ -823,12 +823,18 @@ export class ItemPanel implements OnInit, OnChanges {
     this.stopAutoScroll();
     this.workspaceView.set(view);
     this.workspaceVisit.update(value => value + 1);
+    const visit = this.workspaceVisit();
     afterNextRender(() => {
-      if (this.workspaceView() !== view) return;
+      if (this.workspaceVisit() !== visit || this.workspaceView() !== view) return;
       if (view === 'story') this.restoreScrollPosition(this.workspaceStoryScrollTop);
       else this.workspaceScroll()?.nativeElement.scrollTo({ top: 0 });
       this.updateScrollPosition();
-      this.element.nativeElement.querySelector<HTMLElement>('.story-workspace-nav [aria-current="page"]')?.focus();
+      const panel = view !== 'story' && focusMessage ? this.codexPanel() : undefined;
+      if (panel?.focusWorkspaceMessage()) return;
+      const fallback = (!previous ? this.backToStory()?.nativeElement : undefined) ??
+        this.element.nativeElement.querySelector<HTMLElement>('.story-workspace-nav [aria-current="page"]');
+      fallback?.focus();
+      if (fallback && panel?.workspaceMessageLoading()) this.pendingWorkspaceFocus.set({ visit, fallback });
     }, { injector: this.injector });
   }
 
@@ -1183,6 +1189,19 @@ export class ItemPanel implements OnInit, OnChanges {
   }
   constructor() {
     const destroyRef = inject(DestroyRef);
+    afterRenderEffect(() => {
+      const pending = this.pendingWorkspaceFocus();
+      if (!pending) return;
+      // Only transfer focus from the navigation fallback for this visit.
+      if (pending.visit !== this.workspaceVisit() || pending.fallback.ownerDocument.activeElement !== pending.fallback) {
+        this.pendingWorkspaceFocus.set(null);
+        return;
+      }
+      const panel = this.codexPanel();
+      if (!panel || panel.workspaceMessageLoading()) return;
+      this.pendingWorkspaceFocus.set(null);
+      panel.focusWorkspaceMessage();
+    });
     effect(() => {
       const key = this.criteriaStorageKey();
       untracked(() => {
