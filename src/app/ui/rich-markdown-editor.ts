@@ -71,6 +71,7 @@ export class RichMarkdownEditor {
   private status?: HTMLParagraphElement;
   private lastSource = '';
   private lastSeparateImages = false;
+  private attachmentImages: readonly string[] = [];
   private lastContext: unknown = '';
   private replacing = false;
   private disposed = false;
@@ -268,6 +269,9 @@ export class RichMarkdownEditor {
     const measureDescription = rich && this.collapseEnabled();
     const measurementChanged = this.container.classList.contains('description-scrollport') !== measureDescription;
     this.container.classList.toggle('description-scrollport', measureDescription);
+    if (rich && this.editor && this.lastSeparateImages && this.separateImages() && this.lastSource !== this.source.value) {
+      this.syncAttachmentReferences();
+    }
     const replace = rich && (!this.editor || this.lastSource !== this.source.value || this.lastSeparateImages !== this.separateImages());
     const previousScroll = this.container.scrollTop;
     if (replace) {
@@ -330,6 +334,20 @@ export class RichMarkdownEditor {
     }
   };
 
+  private syncAttachmentReferences(): void {
+    const body = this.source.value;
+    const { text, images } = splitAttachmentMarkdown(body);
+    const previousText = splitAttachmentMarkdown(this.lastSource).text;
+    const referencesChanged = images.length !== this.attachmentImages.length
+      || images.some((image, index) => image !== this.attachmentImages[index]);
+    // Uploads trim trailing whitespace before appending references. Neither
+    // that normalization nor the hidden references need to replace the editor.
+    if (referencesChanged && (text === previousText || (images.length > 0 && text === previousText.trimEnd()))) {
+      this.attachmentImages = images;
+      this.lastSource = body;
+    }
+  }
+
   private replaceEditor(): void {
     this.resetImageDrop();
     this.replacing = true;
@@ -337,11 +355,11 @@ export class RichMarkdownEditor {
     this.editor?.destroy();
     this.lastSource = this.source.value;
     this.lastSeparateImages = this.separateImages();
-    // Fields with a separate attachment tray keep its images out of the
-    // editable document. Only external changes can add or remove these images.
+    // Fields with a separate attachment tray keep its images out of the editable document.
     const { text, images } = this.lastSeparateImages
       ? splitAttachmentMarkdown(this.lastSource) : { text: this.lastSource, images: [] };
-    const withImages = (markdown: string) => appendAttachmentMarkdown(markdown, images);
+    this.attachmentImages = images;
+    const withImages = (markdown: string) => appendAttachmentMarkdown(markdown, this.attachmentImages);
     this.status!.textContent = '';
     this.status!.hidden = true;
     const adapter = this;
