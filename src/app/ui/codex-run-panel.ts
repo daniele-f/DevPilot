@@ -1,7 +1,7 @@
 import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
-import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, TemplateRef, afterNextRender, afterRenderEffect, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, TemplateRef, afterNextRender, afterRenderEffect, computed, inject, input, linkedSignal, output, signal, viewChild, viewChildren } from '@angular/core';
 import { CODEX_RUNS, CardRewrite, CardToolPermissions, CardWorkspaceAction, CardWorktree, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { LocalApiError } from '../core/local';
@@ -557,7 +557,21 @@ export class CodexRunPanel implements OnChanges {
   readonly showFollowup = computed(() => this.canShowReplies() && this.run()?.status === 'needs_input' &&
     !this.run()?.brainstorm_finished && !this.run()?.pending?.length);
   private readonly replyField = viewChild(CodexMessageField);
+  private readonly messageFields = viewChildren(CodexMessageField);
   readonly modelSaving = computed(() => this.replyField()?.modelPicker()?.saving() === true);
+
+  focusWorkspaceMessage(): boolean {
+    return !!this.workspaceStage() && this.messageFields().some(field => field.focusEditor());
+  }
+
+  workspaceMessageLoading(): boolean {
+    if (this.error()) return false;
+    if (!this.loaded()) return true;
+    const threadId = this.run()?.brainstorm_thread_id;
+    return this.workspaceStage() === 'brainstorm' && this.liveStage() === 'brainstorm' &&
+      !!threadId && !!this.client?.thread && this.selectedThread === threadId && this.thread()?.id !== threadId;
+  }
+
   threadForNote(noteId: string): string | undefined { return this.threads().find(thread => thread.note_id === noteId)?.id; }
   closeThread(): void { this.selectedThread = null; this.threadRequest++; this.thread.set(null); }
   async openThread(id: string, reveal = false): Promise<void> {

@@ -489,7 +489,10 @@ test('a reopened unpublished story blocks release and deletion until its revert 
   await request('/items/' + story.id + '/archive', 'PATCH', { archived: true });
   await request('/items/' + story.id, 'DELETE', undefined, 409);
   await request(planning + '/publish', 'POST', { token: draft.token, notes: '' }, 409);
-  assert.match((await request(planning + '/preview', 'POST', {})).problem, /correction or revert.*Unpublished work/);
+  const blocked = await request(planning + '/preview', 'POST', {});
+  assert.equal(blocked.blocker.story_id, story.id);
+  assert.equal(blocked.problem, blocked.blocker.message);
+  assert.match(blocked.problem, /reopened.*correction or revert/);
   await request('/items/' + story.id + '/archive', 'PATCH', { archived: false });
   git(tree.path, 'revert', '--no-edit', first.review_head);
   const corrected = await approve(fixture, path);

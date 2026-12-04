@@ -264,11 +264,14 @@ export class CodexRuns {
       this.db.prepare('update codex_worktrees set fork_snapshot_unknown=0 where item_id=?').run(item.id);
     }
     if (card.fork_snapshot_tree && card.fork_snapshot_tree !== git(card.root, 'rev-parse', creation + '^{tree}')) {
-      const source = item.forked_from_id && this.db.prepare('select accepted_head,accepted_root from items where id=? and project_id=?')
+      const source = item.forked_from_id && this.db.prepare(`select i.accepted_head,i.accepted_root,i.status,
+        exists(select 1 from release_stories r where r.acceptance_id=i.acceptance_id) as published
+        from items i where i.id=? and i.project_id=?`)
         .get(item.forked_from_id, item.project_id);
       const inherited = new Set(git(card.root, 'diff', '--name-only', '--no-renames', '-z', creation, card.fork_snapshot_tree)
         .split('\0').filter(Boolean));
-      if (!source?.accepted_head || source.accepted_root !== card.root || !accepted(source.accepted_head) ||
+      if (!source?.accepted_head || (source.status !== 'done' && !source.published) ||
+        source.accepted_root !== card.root || !accepted(source.accepted_head) ||
         git(card.root, 'diff', '--name-only', '--no-renames', '-z', card.fork_snapshot_tree, source.accepted_head)
           .split('\0').some(file => inherited.has(file)))
         fail(409, 'Accept the inherited source edits, or fork again without those edits.');
@@ -282,8 +285,9 @@ export class CodexRuns {
     this.saveWorktree(itemId, { ...card, status: card.target_path ? 'merged' : 'accepted' });
     if (card.target_item_id)
       this.db.prepare("update codex_worktrees set status='working',review_head=null,review_base=null where item_id=?").run(card.target_item_id);
-    this.workspace.saveItem(userId, card.project_id, { status: 'done', next_actor: null, next_action: '' }, itemId);
-    this.db.prepare('update items set accepted_head=?,accepted_base=?,accepted_review_base=?,accepted_root=?,accepted_target_item_id=? where id=?')
+    this.workspace.saveItem(userId, card.project_id, { status: 'done', next_actor: null, next_action: '' }, itemId, { reviewedCommit: true });
+    this.db.prepare(`update items set acceptance_id=lower(hex(randomblob(16))),accepted_at=updated_at,
+      accepted_head=?,accepted_base=?,accepted_review_base=?,accepted_root=?,accepted_target_item_id=? where id=?`)
       .run(card.review_head, creation, card.review_base, card.root, card.target_item_id, itemId);
     this.db.prepare('update codex_worktrees set migration_review=null where item_id=?').run(itemId);
     const integration = card.target_path

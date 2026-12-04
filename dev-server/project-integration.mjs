@@ -103,7 +103,7 @@ export function advanceIntegration(root, projectId, base, head) {
 export function acceptedIn(db, root, story, head) {
   if (story.target_item_id === null) return ancestor(root, story.head, head);
   const source = db.prepare(`select id,accepted_head as head,accepted_root as root,accepted_target_item_id as target_item_id
-    from items where id=?`);
+    from items i where id=? and (status='done' or exists(select 1 from release_stories r where r.acceptance_id=i.acceptance_id))`);
   const visited = new Set();
   while (story.target_item_id !== null) {
     if (visited.has(story.id)) return false;
