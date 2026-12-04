@@ -15,8 +15,8 @@ function setup(t, legacy = false) {
   const directory = new URL('./migrations/', import.meta.url);
   const migration = '042_preserve_code_acceptance.sql';
   const migrate = file => db.exec(readFileSync(new URL(file, directory), 'utf8'));
-  for (const file of readdirSync(directory).filter(file => file.endsWith('.sql') && (!legacy || file < migration)).sort())
-    migrate(file);
+  const files = readdirSync(directory).filter(file => file.endsWith('.sql')).sort();
+  for (const file of files) if (!legacy || file < migration) migrate(file);
   const parent = mkdtempSync(join(tmpdir(), 'dp-acceptance-'));
   const folder = join(parent, 'repo');
   t.after(() => { db.close(); rmSync(parent, { recursive: true, force: true }); });
@@ -58,7 +58,10 @@ function setup(t, legacy = false) {
       confirmed_at: new Date().toISOString() });
   };
   const legacyMove = status => db.prepare('update items set status=? where id=?').run(status, story.id);
-  return { story, tree, move, current, change, approve, preview, recordRelease, legacyMove, migrate: () => migrate(migration) };
+  const migrateToCurrent = () => {
+    for (const file of files) if (file >= migration) migrate(file);
+  };
+  return { story, tree, move, current, change, approve, preview, recordRelease, legacyMove, migrate: migrateToCurrent };
 }
 
 test('status-only reclosure preserves Git acceptance and does not rerelease a published commit', t => {

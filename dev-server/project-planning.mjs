@@ -577,7 +577,7 @@ export class ProjectPlanning {
     })();
     try { return await active.done; }
     catch (error) {
-      if (combinedSignal.aborted) return draft;
+      if (combinedSignal.aborted) return this.presentDraft(row);
       fail(409, error.message);
     } finally { this.recoveries.delete(projectId); }
   }
