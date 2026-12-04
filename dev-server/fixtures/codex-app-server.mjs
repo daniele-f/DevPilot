@@ -116,6 +116,13 @@ for await (const line of createInterface({ input: process.stdin })) {
     } else if (mode === 'recoverwriter') {
       if (resumed || !text.includes('"author":"user","body":"yes"')) process.exit(26);
       finish('needs_input', { kind: 'question', answer_type: 'free_text', options: [] });
+    } else if (mode === 'suggestedanswer') {
+      const variant = /SUGGESTION:(\w+)/.exec(text)?.[1];
+      finish('needs_input', variant === 'proposal'
+        ? { kind: 'proposal', options: [], suggested_answer: 'Approve it.' }
+        : { kind: 'question', answer_type: 'free_text', options: [],
+          suggested_answer: variant === 'blank' ? '  ' : variant === 'long' ? 'a'.repeat(10001)
+            : variant === 'invalid' ? { text: 'Not a string' } : '  Use the compact layout.  ' });
     } else if (mode === 'answertype') {
       const type = /ANSWER:(\w+)/.exec(text)?.[1];
       const choices = [{ label: 'Yes', value: 'Yes' }, { label: 'No', value: 'No' }];

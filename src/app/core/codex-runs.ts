@@ -29,6 +29,7 @@ export interface CodexAttention {
   external_action?: string | null;
   kind: 'question' | 'proposal' | 'action_required';
   answer_type?: 'yes_no' | 'multiple_choice' | 'free_text' | null;
+  suggested_answer?: string | null;
   options: { label: string; value: string }[];
 }
 export type CodexAttentionAction = 'approve_proposal' | 'retry' | 'recover_session' | 'finish_brainstorm' | 'stop_brainstorm' | 'resolve_conflicts';

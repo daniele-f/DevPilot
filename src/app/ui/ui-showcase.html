@@ -162,6 +162,17 @@
         </dd>
       </div>
       <div class="example">
+        <dt>Reply to Codex suggestion</dt>
+        <dd>Press Tab in the empty reply box to insert the suggested answer, then edit it before sending.</dd>
+        <dd class="sample">
+          <label for="showcase-codex-reply">Reply to Codex</label>
+          <dp-codex-message-field fieldId="showcase-codex-reply" label="Reply to Codex" context="showcase:reply"
+            projectId="sample-project" [rows]="3" [chooseModel]="true" [(text)]="sampleCodexReply"
+            suggestedReply="Use the compact layout and keep the existing controls." placeholder="Write your answer"
+            (confirm)="sampleCodexReply.trim() && lastAction.set(sampleCodexReply)" />
+        </dd>
+      </div>
+      <div class="example">
         <dt>New-story AI model</dt>
         <dd>Choose an override before saving the story.</dd>
         <dd class="sample"><dp-codex-model-picker projectId="sample-project" [(draftModel)]="sampleDraftModel" /></dd>

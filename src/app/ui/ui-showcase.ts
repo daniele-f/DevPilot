@@ -2,6 +2,8 @@ import { DOCUMENT } from '@angular/common';
 import type { GitGraphHistory, GitLogFilters } from '../core/git-graph';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
+import { AUTH } from '../core/auth';
+import { REPOSITORY } from '../core/repository';
 import { PRIORITIES, STATUSES, TYPES, visibleItems } from '../core/models';
 import type { Activity, Item } from '../core/models';
 import { DETAILS_SEPARATOR } from '../core/error-info';
@@ -13,6 +15,7 @@ import { ProjectSummary, ReopenLastStoryButton, StorySearch, StoryViewSwitcher, 
 import { BrandLoader } from './brand-loader';
 import { CodexStatusPill } from './codex-status-pill';
 import { CodexModelPicker } from './codex-model-picker';
+import { CodexMessageField } from './codex-message-field';
 import { CODEX_RUNS, CodexClient } from '../core/codex-runs';
 import { CodexStats } from './codex-stats';
 import { CollapseToggle } from './collapse-toggle';
@@ -50,7 +53,7 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, BrandLoader, CardTimestamp, CodexModelPicker, CodexStats, CodexStatusPill,
+    ActivityTooltip, BoardCardContent, BrandLoader, CardTimestamp, CodexMessageField, CodexModelPicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
     GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
@@ -58,6 +61,8 @@ function createDemoTimelinePreferences() {
     StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard,
   ],
   providers: [
+    { provide: AUTH, useValue: { user: signal(null) } },
+    { provide: REPOSITORY, useValue: {} },
     { provide: TimelinePreferences, useFactory: createDemoTimelinePreferences },
     { provide: CODEX_RUNS, useFactory: () => {
       const selected: Record<'projects' | 'items', string | null> = { projects: 'sample-model', items: null };
@@ -78,6 +83,7 @@ function createDemoTimelinePreferences() {
 })
 export class UiShowcase {
   readonly sampleDraftModel = signal<string | null>(null);
+  sampleCodexReply = '';
   private readonly sectionNav = viewChild.required<ElementRef<HTMLElement>>('sectionNav');
   readonly sectionLinkBase: string;
   readonly lastAction = signal('');

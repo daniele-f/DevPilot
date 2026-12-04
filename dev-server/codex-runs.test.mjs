@@ -791,6 +791,21 @@ test('question answer types are explicit and legacy yes/no labels do not infer a
   }
 });
 
+test('only valid explicit question suggestions are exposed in run attention', async t => {
+  const { request, project, item, wait } = await setup(t);
+  await request(`/projects/${project.id}/codex`, 'PUT', { cwd });
+  for (const variant of ['valid', 'blank', 'long', 'invalid', 'proposal']) {
+    const story = await item('suggestedanswer');
+    await request(`/projects/${project.id}/items/${story.id}`, 'PATCH', { description: `MODE:suggestedanswer SUGGESTION:${variant}` });
+    await request(`/items/${story.id}/codex`, 'POST');
+    const run = await wait(story.id, r => r?.status === 'needs_input');
+    assert.equal(run.attention.kind, variant === 'proposal' ? 'proposal' : 'question');
+    assert.equal(run.attention.suggested_answer, variant === 'valid' ? 'Use the compact layout.' : undefined);
+    assert.deepEqual(run.attention.options, []);
+    assert.deepEqual((await request(`/items/${story.id}/codex`)).body.attention, run.attention);
+  }
+});
+
 test('attention persists across restart and old runs have no inferred approval', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'devpilot-attention-'));
   const databasePath = join(directory, 'runs.sqlite');
