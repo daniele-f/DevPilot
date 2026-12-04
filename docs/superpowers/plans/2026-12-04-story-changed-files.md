@@ -7,3 +7,11 @@
 3. Use real Git fixtures to verify file statuses and patches for active, prepared, and accepted stories, including untracked files and literal paths. Add on-demand patch loading to the authenticated story endpoint.
 4. Extract the existing commit tree and diff dialog into a shared component. Mount it in History, the rightmost story workspace view, and the showcase. Preserve the empty, unavailable, and error states.
 5. Run backend checks and the application build. Leave browser and interaction checks to the story reviewer.
+
+## Design refinement
+
+Give the story view and showcase the same page header and status layout. Add a roomy shared tree variant with aligned folder counts, visible file actions, and bounded nesting. Preserve History’s compact variant and the shared diff viewer. Verify the production build and leave viewport and keyboard checks to the reviewer.
+
+## Inline story review
+
+Keep the story tree on the left and render the shared diff content in a persistent right pane. Select the first file on entry, keep History’s modal behavior, and stack the story panes in narrow containers. Verify the production build and leave interaction checks to the reviewer.

@@ -1,5 +1,18 @@
 const fullFileKey = 'devpilot:history-diff:full-file';
 const layoutKey = 'devpilot:history-diff:layout';
+const wrapKey = 'devpilot:history-diff:wrap';
+
+export function readDiffWrapPreference(): boolean | null {
+  try {
+    const saved = localStorage.getItem(wrapKey);
+    return saved === 'true' ? true : saved === 'false' ? false : null;
+  } catch { return null; }
+}
+
+export function saveDiffWrapPreference(wrap: boolean): void {
+  try { localStorage.setItem(wrapKey, String(wrap)); }
+  catch { /* The active view remains usable without storage. */ }
+}
 
 export function readSideBySidePreference(): boolean {
   try { return localStorage.getItem(layoutKey) === 'split'; }
@@ -21,8 +34,8 @@ export function saveFullFilePreference(full: boolean): void {
   catch { /* The active view remains usable without storage. */ }
 }
 
-export function diffFoldKey(hash: string, path: string, full: boolean): string {
-  return `devpilot:history-diff:folds:${hash}:${full ? 'full' : 'changes'}:${path}`;
+export function diffFoldKey(hash: string, path: string): string {
+  return `devpilot:history-diff:folds:${hash}:changes:${path}`;
 }
 
 export function readDiffFolds(key: string): Set<number> {

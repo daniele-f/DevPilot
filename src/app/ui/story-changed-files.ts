@@ -1,24 +1,14 @@
 import { Component, effect, inject, input, signal } from '@angular/core';
 import { CODEX_RUNS } from '../core/codex-runs';
 import type { GitFileChange } from '../core/git-graph';
-import { GitChangeBrowser } from './git-change-browser';
+import { StoryChangesView } from './story-changes-view';
 
 @Component({
   selector: 'dp-story-changed-files',
-  imports: [GitChangeBrowser],
+  imports: [StoryChangesView],
   template: `
-    <section aria-label="Changed files">
-      @if (failed()) {
-        <p role="status">Could not load changed files.</p>
-        <button type="button" class="text-button" (click)="refresh()">Retry</button>
-      } @else if (files() === undefined) {
-        <p class="muted" role="status">Loading changed files…</p>
-      } @else if (files(); as changes) {
-        @if (changes.length) {
-          <dp-git-change-browser [files]="changes" [sourceKey]="'story:' + itemId()" [readDiff]="readDiff" />
-        } @else { <p class="muted" role="status">No changed files.</p> }
-      } @else { <p class="muted" role="status">No story-specific Git comparison is available.</p> }
-    </section>
+    <dp-story-changes-view [files]="files()" [failed]="failed()" [sourceKey]="'story:' + itemId()"
+      [readDiff]="readDiff" (retry)="refresh()" />
   `,
 })
 export class StoryChangedFiles {

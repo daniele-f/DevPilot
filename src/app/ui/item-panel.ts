@@ -139,11 +139,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
         <div #headerTitle class="card-header-title" [class.card-header-title-visible]="headerTitleVisible()" aria-hidden="true">
           <div><span><dp-card-text [text]="draft.title" /></span></div>
         </div></div><div class="sheet-header-actions">
-        @if (item() && !removed()) {
-          <button type="button" class="icon-button" aria-label="Changed files" title="Changed files" (click)="openWorkspace('changes')">
-            <dp-icon name="diff-unified" />
-          </button>
-        }
         <button
           type="button"
           class="icon-button"
@@ -801,9 +796,9 @@ export class ItemPanel implements OnInit, OnChanges {
     .filter(note => note.author === 'codex' && !note.brainstorm_thread_id)
     .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3));
 
-  openWorkspace(stage: StoryWorkspaceView, threadId?: string, focusMessage = !threadId): void {
+  openWorkspace(stage: 'story' | StoryWorkStage, threadId?: string, focusMessage = !threadId): void {
     const panel = this.codexPanel();
-    if (!this.item() || this.removed() || (stage !== 'story' && stage !== 'changes' && !panel?.client)) return;
+    if (!this.item() || this.removed() || (stage !== 'story' && !panel?.client)) return;
     if (!this.workspaceView()) {
       this.storyScrollTop = this.scrollArea()?.nativeElement.scrollTop ?? 0;
       this.workspaceStoryScrollTop = stage === 'story' ? this.storyScrollTop : 0;
@@ -848,7 +843,7 @@ export class ItemPanel implements OnInit, OnChanges {
       this.updateScrollPosition();
       const panel = this.workspaceStage() && focusMessage ? this.codexPanel() : undefined;
       if (panel?.focusWorkspaceMessage()) return;
-      const fallback = (!previous && view !== 'changes' ? this.backToStory()?.nativeElement : undefined) ??
+      const fallback = (!previous ? this.backToStory()?.nativeElement : undefined) ??
         this.element.nativeElement.querySelector<HTMLElement>('.story-workspace-nav [aria-current="page"]');
       fallback?.focus();
       if (fallback && panel?.workspaceMessageLoading()) this.pendingWorkspaceFocus.set({ visit, fallback });
