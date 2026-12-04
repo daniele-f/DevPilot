@@ -12,6 +12,7 @@ const runUrl = (row, run) => `https://github.com/${row.repository}/actions/runs/
 const pollMs = 10_000;
 const discoveryMs = 120_000;
 const activeMs = 8 * 60 * 60_000;
+export const candidateWorkflow = '.github/workflows/ci.yml';
 const exec = promisify(execFile);
 let auth;
 function githubToken() {
@@ -97,7 +98,7 @@ export async function inspectReleaseCi(row, api, signal, now) {
   for (const run of await api.runs(row, signal)) {
     // Ignore PR and unrelated branch results even if returned by GitHub.
     if (!id(run.id) || !id(run.run_attempt) || run.head_sha !== row.commit_hash ||
-        run.head_branch !== row.branch || run.event !== 'push') continue;
+        run.head_branch !== row.branch || run.event !== 'push' || (row.workflow && run.path !== row.workflow)) continue;
     const key = run.workflow_id ?? run.id;
     const previous = workflows.get(key);
     if (!previous || run.id > previous.id || (run.id === previous.id && run.run_attempt > previous.run_attempt))
@@ -130,6 +131,11 @@ export async function inspectReleaseCi(row, api, signal, now) {
     return { status: 'failed', url: runUrl(row, failures[0]), jobs: jobs.slice(0, 12) };
   }
   const incomplete = runs.find(run => run.conclusion !== 'success');
+  if (row.workflow && !incomplete) {
+    const jobs = await api.jobs(row, runs[0], signal);
+    if (!jobs.length || jobs.some(job => job.conclusion !== 'success'))
+      return { status: 'unavailable', url: runUrl(row, runs[0]), detail: 'The required CI workflow did not run successfully.' };
+  }
   return incomplete
     ? { status: 'unavailable', url: runUrl(row, incomplete), detail: `GitHub concluded: ${label(incomplete.conclusion) || 'unknown'}.` }
     : { status: 'passed', url: runUrl(row, runs[0]) };
@@ -140,12 +146,16 @@ export class ReleaseCi {
     Object.assign(this, { db, workspace, codex, api, interval, clock });
     this.controller = new AbortController();
     this.repairs = new Map();
-    this.pendingRows = db.prepare(`select c.*,r.branch,r.commit_hash from release_ci c
-      join project_releases r on r.id=c.release_id where c.status in ('waiting','running') order by c.started_at`);
+    this.pendingRows = db.prepare(`select c.release_id as check_id,c.repository,c.status,c.started_at,c.result,r.branch,
+      r.commit_hash,null as workflow from release_ci c join project_releases r on r.id=c.release_id
+      where c.status in ('waiting','running')
+      union all select c.token,c.repository,c.status,c.started_at,c.result,c.branch,c.commit_hash,?
+      from release_candidate_ci c join release_drafts d on d.project_id=c.project_id and d.token=c.token and d.head=c.commit_hash
+      where c.status in ('waiting','running') order by started_at`);
   }
 
   schedule(delay = 0) {
-    if (this.controller.signal.aborted || this.timer || this.active || !this.pendingRows.get()) return;
+    if (this.controller.signal.aborted || this.timer || this.active || !this.pendingRows.get(candidateWorkflow)) return;
     this.timer = setTimeout(() => {
       this.timer = null;
       this.active = this.tick().catch(error => console.error('Release CI watch stopped for this check:', error.message))
@@ -156,7 +166,7 @@ export class ReleaseCi {
 
   async tick() {
     const signal = this.controller.signal;
-    const rows = this.pendingRows.all();
+    const rows = this.pendingRows.all(candidateWorkflow);
     for (let offset = 0; offset < rows.length && !signal.aborted; offset += 4) {
       await Promise.all(rows.slice(offset, offset + 4).map(async row => {
         let next;
@@ -174,9 +184,12 @@ export class ReleaseCi {
         if (signal.aborted) return;
         const { status, ...result } = next;
         const stored = JSON.stringify(result);
-        if (row.status !== status || row.result !== stored) this.db.prepare(`update release_ci set status=?,result=?
-          where release_id=? and started_at=? and status in ('waiting','running')`)
-          .run(status, stored, row.release_id, row.started_at);
+        if (row.status !== status || row.result !== stored) {
+          if (row.workflow) this.db.prepare(`update release_candidate_ci set status=?,result=?
+            where token=? and branch=? and status in ('waiting','running')`).run(status, stored, row.check_id, row.branch);
+          else this.db.prepare(`update release_ci set status=?,result=?
+            where release_id=? and started_at=? and status in ('waiting','running')`).run(status, stored, row.check_id, row.started_at);
+        }
       }));
     }
   }

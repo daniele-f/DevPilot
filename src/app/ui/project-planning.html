@@ -371,8 +371,47 @@
           } @else if (draft.ready) {
             @if (draft.commit && !versionChanged()) {
               <p role="status" class="planning-copy">Release candidate <code>{{ draft.commit }}</code></p>
-              <p>Run this from the project’s Git folder to test the candidate before publishing.</p>
-              <p class="planning-copy"><code>git worktree add --detach ../devpilot-release-{{ draft.token }} {{ draft.commit }}</code></p>
+              @if (draft.ci_required) {
+                <section class="planning-group" aria-labelledby="candidate-ci-heading">
+                  <h3 id="candidate-ci-heading">Release CI</h3>
+                  <p class="muted">GitHub checks this exact commit on a temporary branch. Publish unlocks only after it passes.</p>
+                  @if (draft.ci; as ci) {
+                    <p class="planning-actions" role="status">
+                      @switch (ci.status) {
+                        @case ('running') { <span class="codex-work-spinner" aria-hidden="true"></span> }
+                        @case ('passed') { <dp-icon name="check" /> }
+                        @case ('failed') { <dp-icon name="close" /> }
+                        @case ('waiting') { <dp-icon name="activity" /> }
+                      }
+                      {{ ciLabels[ci.status] }}
+                    </p>
+                    @if (ci.detail) { <p class="muted">{{ ci.detail }}</p> }
+                    @if (ci.jobs?.length) {
+                      <ul class="planning-list">
+                        @for (job of ci.jobs; track job.id) {
+                          <li>
+                            <a class="text-button" [href]="job.url" target="_blank" rel="noopener noreferrer">{{ job.name }}</a>
+                            @if (job.steps.length) { <span class="muted">{{ job.steps.join(', ') }}</span> }
+                          </li>
+                        }
+                      </ul>
+                    }
+                  }
+                  <div class="planning-actions">
+                    @if (!draft.ci || draft.ci.status === 'failed' || draft.ci.status === 'missing' || draft.ci.status === 'unavailable') {
+                      <button type="button" class="secondary" [disabled]="busy()" (click)="runCandidateCi()">
+                        {{ draft.ci ? 'Run CI again' : 'Run CI' }}
+                      </button>
+                    }
+                    @if (draft.ci?.url; as url) {
+                      <a class="text-button" [href]="url" target="_blank" rel="noopener noreferrer">View run on GitHub</a>
+                    }
+                  </div>
+                </section>
+              } @else {
+                <p>Run this from the project's Git folder to test the candidate before publishing.</p>
+                <p class="planning-copy"><code>git worktree add --detach ../devpilot-release-{{ draft.token }} {{ draft.commit }}</code></p>
+              }
             } @else if (!draft.commit) {
               <p role="status">Refresh the batch to prepare a testable release candidate.</p>
             }
@@ -401,7 +440,8 @@
         <button type="submit" form="release-version-form" class="secondary" [disabled]="busy()">
           {{ versionChanged() ? 'Update candidate' : 'Refresh batch' }}
         </button>
-        <button type="button" class="primary" [disabled]="busy() || versionChanged() || !preview()?.ready || !preview()?.commit" (click)="publish()">
+        <button type="button" class="primary" [disabled]="busy() || versionChanged() || !preview()?.ready || !preview()?.commit ||
+          (preview()?.ci_required && preview()?.ci?.status !== 'passed')" (click)="publish()">
           @if (preview(); as draft) {
             Publish {{ draft.stories.length }} {{ draft.stories.length === 1 ? 'story' : 'stories' }} to {{ draft.branch }}
           } @else { Publish to main }

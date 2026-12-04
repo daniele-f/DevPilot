@@ -121,6 +121,8 @@ export class ProjectPlanningPanel implements OnChanges {
         if (this.loading() && result.draft && this.canPublish()) {
           this.setPreview(result.draft);
           this.notes = result.draft.notes;
+        } else if (result.draft && result.draft.token === this.preview()?.token) {
+          this.preview.update(draft => draft ? { ...draft, ci: result.draft?.ci, ci_required: result.draft?.ci_required } : draft);
         }
       }
     } catch (error) {
@@ -283,7 +285,7 @@ export class ProjectPlanningPanel implements OnChanges {
 
   async publish(): Promise<void> {
     const draft = this.preview();
-    if (!draft?.ready || !draft.commit || this.versionChanged()) return;
+    if (!draft?.ready || !draft.commit || this.versionChanged() || (draft.ci_required && draft.ci?.status !== 'passed')) return;
     await this.perform(async () => {
       const release = await this.api.publish(this.projectId(), draft.token, this.notes);
       this.previewOpen.set(false);
@@ -291,6 +293,17 @@ export class ProjectPlanningPanel implements OnChanges {
       await this.refresh();
       this.openRelease(release.id);
       this.published.emit();
+    }, this.previewProblem);
+  }
+
+  async runCandidateCi(): Promise<void> {
+    const draft = this.preview();
+    if (!this.canPublish() || !draft?.ci_required || !draft.commit || this.versionChanged()) return;
+    await this.perform(async () => {
+      const checked = await this.api.runCandidateCi(this.projectId(), draft.token);
+      if (this.preview()?.token === draft.token)
+        this.preview.update(current => current ? { ...current, ci: checked.ci } : current);
+      await this.refresh();
     }, this.previewProblem);
   }
 
