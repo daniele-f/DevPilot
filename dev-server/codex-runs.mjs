@@ -465,6 +465,10 @@ export class CodexRuns {
       || entry.item.status === 'testing' || ['starting', 'running'].includes(entry.preview.status));
   }
 
+  assertStashIdle(path) {
+    if ([...this.live.values()].some(run => run.cwd === path && run.mode === 'implementation'))
+      fail(409, 'Stop the Codex run in this worktree before creating or applying a stash.');
+  }
   config(userId, projectId) {
     this.workspace.project(projectId, userId);
     return this.db.prepare('select cwd from codex_projects where project_id=?').get(projectId) ?? { cwd: '' };

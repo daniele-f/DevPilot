@@ -8,19 +8,36 @@ import { fail } from './workspace.mjs';
 // Arguments are never interpreted by a shell. Hooks must not run implicitly as
 // part of DevPilot's preparation/merge operations.
 // Nested card worktrees can put tracked attachment paths beyond Windows MAX_PATH.
-export function git(cwd, ...args) {
+export function gitOutput(cwd, ...args) {
   try {
-    const output = execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', ...args], {
+    return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', ...args], {
       cwd, encoding: 'utf8', windowsHide: true, timeout: 30000,
       maxBuffer: 4_000_000, stdio: ['ignore', 'pipe', 'pipe'],
     });
-    return output.endsWith('\0') ? output : output.trim();
   } catch (error) {
     fail(409, `Git: ${String(error.stderr || error.message).trim().slice(0, 2000)}`);
   }
 }
 
+export function git(cwd, ...args) {
+  const output = gitOutput(cwd, ...args);
+  return output.endsWith('\0') ? output : output.trim();
+}
+
 export const acceptedRef = itemId => 'refs/devpilot/accepted/' + itemId;
+
+export function stashWorktreeIdentity(path) {
+  const branch = git(path, 'rev-parse', '--symbolic-full-name', 'HEAD');
+  return { path: realpathSync(path), branch: branch.startsWith('refs/heads/') ? branch.slice(11) : null,
+    head: git(path, 'rev-parse', 'HEAD') };
+}
+
+export function dirtyMergeWorktree(path, message) {
+  const error = new Error(message);
+  error.status = 409;
+  error.stashWorktree = stashWorktreeIdentity(path);
+  throw error;
+}
 
 export class CardWorktrees {
   forkOptions(source) {
@@ -171,7 +188,8 @@ export class CardWorktrees {
       fail(409, 'The merge destination no longer belongs to this repository.');
     if (git(target, 'symbolic-ref', '--quiet', '--short', 'HEAD') !== card.target_branch)
       fail(409, 'The target branch changed. Restore the original target branch before preparing or merging.');
-    if (requireClean && git(target, 'status', '--porcelain')) fail(409, 'The target folder has uncommitted work. Commit or stash it before merging.');
+    if (requireClean && git(target, 'status', '--porcelain', '--untracked-files=normal'))
+      dirtyMergeWorktree(target, 'The merge destination has uncommitted changes. Commit or stash them before merging.');
     return git(target, 'rev-parse', 'HEAD');
   }
   prepare(card, { title, card_number, forked_from_number }, base = this.target(card, false), migrationParent = null, legacyParent = null) {
@@ -203,8 +221,10 @@ export class CardWorktrees {
     if (approval.approved !== true || !card.review_head || approval.head !== card.review_head || approval.base !== card.review_base)
       fail(409, 'Explicit approval of a prepared and tested version is required.');
     this.validate(card);
-    if ((base ?? this.target(card)) !== card.review_base || git(card.path, 'rev-parse', 'HEAD') !== card.review_head || git(card.path, 'status', '--porcelain'))
+    if ((base ?? this.target(card)) !== card.review_base || git(card.path, 'rev-parse', 'HEAD') !== card.review_head)
       fail(409, 'The tested source or target changed. Prepare again, retest and approve the new result.');
+    if (git(card.path, 'status', '--porcelain', '--untracked-files=normal'))
+      dirtyMergeWorktree(card.path, 'The tested source or target changed. The source worktree has uncommitted changes. Commit or stash them, then prepare and test again.');
   }
   merge(card, approval) {
     this.verifyApproval(card, approval);

@@ -204,6 +204,7 @@
           <div class="view-toolbar showcase-view-toolbar">
             <div dpStoryViewSwitcher class="showcase-view-tabs" [view]="view()" [showHistory]="true" (viewSelected)="view.set($event)"></div>
             @if (view() === 'history') {
+              <dp-git-stashes projectId="sample-project" />
               <label dpStorySearch label="Search loaded commits" placeholder="Search loaded commits…"
                 [query]="sampleHistoryQuery()" (queryChange)="sampleHistoryQuery.set($event)"
                 (keydown.enter)="sampleHistoryGraph()?.searchEnter($event)"

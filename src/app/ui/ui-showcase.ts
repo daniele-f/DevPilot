@@ -27,6 +27,8 @@ import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
 import { IconToggle } from './icon-toggle';
 import { GitGraph } from './git-graph';
+import { GitStashes } from './git-stash-dialog';
+import type { StashEntry, StashWorktree } from '../core/git-stashes';
 import { MarkdownField } from './markdown-field';
 import { RichMarkdownEditor } from './rich-markdown-editor';
 import { NoteContent, jumpToNote } from './note-content';
@@ -58,7 +60,7 @@ function createDemoTimelinePreferences() {
     CodexMessageField, CodexModelPicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
-    GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
+    GitGraph, GitStashes, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProjectSummary, RichMarkdownEditor,
     ReopenLastStoryButton, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard,
   ],
@@ -68,7 +70,21 @@ function createDemoTimelinePreferences() {
     { provide: TimelinePreferences, useFactory: createDemoTimelinePreferences },
     { provide: CODEX_RUNS, useFactory: () => {
       const selected: Record<'projects' | 'items', string | null> = { projects: 'sample-model', items: null };
+      const sampleTrees: StashWorktree[] = [
+        { path: '/projects/devpilot', branch: 'main', head: 'a'.repeat(40) },
+        { path: '/projects/devpilot/worktrees/card-42', branch: 'card-42', head: 'b'.repeat(40) },
+      ];
+      let sampleEntries: StashEntry[] = [{ hash: 'c'.repeat(40), subject: 'On card-42: Saved board edits', date: '2026-01-15T12:00:00Z' }];
       return {
+        stashes: {
+          list: async () => ({ entries: sampleEntries, worktrees: sampleTrees }),
+          inspect: async () => ({ patch: 'diff --git a/board.ts b/board.ts\n@@ -1 +1 @@\n-const list = [];\n+const board = [];' }),
+          create: async (_projectId, tree, _includeUntracked, message) => {
+            sampleEntries = [{ hash: String(Date.now()).padStart(40, '1'), subject: `On ${tree.branch}: ${message || 'Saved changes'}`,
+              date: new Date().toISOString() }, ...sampleEntries];
+          },
+          apply: async () => {},
+        },
         models: async () => [
           { id: 'sample-model', label: 'Example Codex model' },
           { id: 'sample-override', label: 'Another Codex model' },
@@ -77,7 +93,7 @@ function createDemoTimelinePreferences() {
           if (model !== undefined) selected[scope] = model;
           return { model: selected[scope] };
         },
-      } satisfies Pick<CodexClient, 'models' | 'modelPreference'>;
+      } satisfies Pick<CodexClient, 'models' | 'modelPreference' | 'stashes'>;
     } },
   ],
   templateUrl: './ui-showcase.html',
