@@ -1,6 +1,6 @@
 {
   "name": "devpilot",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "private": true,
   "scripts": {
     "start": "node scripts/start-dev.mjs",
