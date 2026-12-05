@@ -43,6 +43,8 @@ import { TimelineEmptyState } from './timeline-empty-state';
 import { WorkflowSummary } from './workflow-summary';
 import { StoryWorkEntryCard, type StoryWorkEntry } from './story-workspace';
 import { StoryChangesView } from './story-changes-view';
+import { ProjectGitHubPanel } from './project-github-panel';
+import type { GitHubResult, ProjectGitHubClient } from '../core/project-github';
 
 function createDemoTimelinePreferences() {
   const notes = signal(true);
@@ -64,7 +66,7 @@ function createDemoTimelinePreferences() {
     ContextStorySearch, ErrorNotice,
     GitGraph, GitStashes, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProfileDetails, ProjectSummary, RichMarkdownEditor,
     ReopenLastStoryButton, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
-    StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard, StoryChangesView,
+    StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard, StoryChangesView, ProjectGitHubPanel,
   ],
   providers: [
     { provide: REPOSITORY, useValue: {} },
@@ -104,6 +106,33 @@ function createDemoTimelinePreferences() {
   styleUrl: './ui-showcase.css',
 })
 export class UiShowcase {
+  private readonly sampleGitHubState = signal<GitHubResult>({
+    connection: { fullName: 'example/devpilot', baseBranch: 'main' }, status: 'reconnect',
+  });
+  protected readonly sampleGitHubApi: ProjectGitHubClient = {
+    returningProject: () => null,
+    takeCallback: () => null,
+    navigate: () => {},
+    invoke: async (_projectId, action) => {
+      switch (action.action) {
+        case 'start':
+          this.sampleGitHubState.update(state => ({ ...state, repositories: [
+            { id: 1, fullName: 'example/devpilot', defaultBranch: 'main' },
+            { id: 2, fullName: 'example/workspace', defaultBranch: 'main' },
+          ] }));
+          return {};
+        case 'branches': return { branches: ['main', 'release/v1'] };
+        case 'connect':
+          this.sampleGitHubState.set({ status: 'connected', connection: {
+            fullName: action.repositoryId === 1 ? 'example/devpilot' : 'example/workspace', baseBranch: action.branch,
+          } });
+          break;
+        case 'disconnect': this.sampleGitHubState.set({ status: 'disconnected', connection: null }); break;
+        case 'cancel': this.sampleGitHubState.update(({ repositories: _repositories, ...status }) => status); break;
+      }
+      return this.sampleGitHubState();
+    },
+  };
   readonly sampleChangedFiles = [
     { path: 'src/app/title.ts', status: 'M' },
     { path: 'src/styles.css', status: 'A' },

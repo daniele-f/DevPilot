@@ -5,6 +5,7 @@ export const globalSettingsSections = [
 
 export const projectSettingsSections = [
   { id: 'general', label: 'General' },
+  { id: 'github', label: 'GitHub repository' },
   { id: 'ai', label: 'AI connections' },
   { id: 'tool-permissions', label: 'Tool permissions' },
 ] as const;

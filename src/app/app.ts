@@ -64,6 +64,7 @@ import { GitStashes } from './ui/git-stash-dialog';
 import type { GitGraphPage, GitLogFilters } from './core/git-graph';
 import { GitHistoryCache } from './core/git-history-cache';
 import { ProjectPlanningPanel, type PlanningView } from './ui/project-planning';
+import { PROJECT_GITHUB } from './core/project-github';
 
 interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
@@ -389,7 +390,10 @@ export class App {
   readonly settingsInitialSection = signal<SettingsSection>('appearance');
   readonly settingsProjectId = signal<string | null>(null);
   readonly settingsProject = computed(() => this.store.projects().find(project => project.id === this.settingsProjectId()) ?? null);
-  readonly settingsSections = computed(() => this.settingsProjectId() ? projectSettingsSections : globalSettingsSections);
+  private readonly projectGitHub = inject(PROJECT_GITHUB, { optional: true });
+  readonly settingsSections = computed(() => this.settingsProjectId()
+    ? projectSettingsSections.filter(section => section.id !== 'github' || this.projectGitHub && !this.previewContext())
+    : globalSettingsSections);
   readonly settingsTitle = computed(() => this.settingsProjectId() ? 'Project Settings' : 'Settings');
   private readonly panelsReadyFor = signal<string | null>(null);
   private workspaceLoadVersion = 0;
@@ -908,6 +912,11 @@ export class App {
     try {
       const location = new URL(window.location.href);
       // Explicit destinations always win over saved device-local navigation.
+      const githubProject = this.projectGitHub?.returningProject(userId);
+      if (githubProject && !this.previewContext() && this.store.projects().some(project => project.id === githubProject)) {
+        this.openProjectSettings(githubProject, 'github');
+        return;
+      }
       if (location.hash === '#settings-tool-permissions') {
         const saved = readPanelState(userId);
         if (saved?.projectId && this.store.projects().some(project => project.id === saved.projectId)) {
@@ -940,7 +949,7 @@ export class App {
       if (story) this.openItem(story);
       if (saved.settingsSection && isProjectSettingsSection(saved.settingsSection)) {
         const projectId = saved.settingsProjectId ?? saved.projectId;
-        if (projectId) this.openProjectSettings(projectId, saved.settingsSection);
+        if (projectId) this.openProjectSettings(projectId, saved.settingsSection === 'github' && !this.projectGitHub ? 'general' : saved.settingsSection);
       } else if (saved.settingsSection) {
         this.openSettings(saved.settingsSection);
       } else if (saved.connectionProjectId) {

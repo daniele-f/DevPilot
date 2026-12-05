@@ -7,7 +7,8 @@
     "build": "node scripts/configure.mjs && ng build && node scripts/verify-production.mjs",
     "test": "ng test --watch=false",
     "test:db": "node scripts/test-database.mjs",
-    "test:local": "node --test dev-server/*.test.mjs"
+    "test:local": "node --test dev-server/*.test.mjs",
+    "test:github": "node --test scripts/test-project-github.mjs"
   },
   "dependencies": {
     "@angular/cdk": "21.2.14",

@@ -12,6 +12,7 @@
     <a [href]="sectionLinkBase + '#showcase-timeline'">Notes and activities</a>
     <a [href]="sectionLinkBase + '#showcase-feedback'">Feedback</a>
     <a [href]="sectionLinkBase + '#showcase-profile'">Profile</a>
+    <a [href]="sectionLinkBase + '#showcase-github'">GitHub repository</a>
   </nav>
 
   <section aria-labelledby="showcase-buttons">
@@ -483,6 +484,12 @@
 
   <dp-profile-details id="showcase-profile" [local]="false" identity="alex@example.com"
     [displayName]="sampleDisplayName()" [saveDisplayName]="saveSampleDisplayName" [changePassword]="samplePasswordChange" />
+
+  <section aria-labelledby="showcase-github">
+    <h2 id="showcase-github">GitHub repository</h2>
+    <p>Hosted project settings with sample repositories and branches. The buttons do not contact GitHub.</p>
+    <dp-project-github-panel [api]="sampleGitHubApi" projectId="sample-project" userId="sample-owner" />
+  </section>
 
   @if (confirmationOpen()) {
     <dp-confirmation-dialog

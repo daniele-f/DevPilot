@@ -2,10 +2,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 const db = new PGlite();
-await db.exec(`create role authenticated; create role anon; create schema auth;
+await db.exec(`create role authenticated; create role anon; create role service_role bypassrls; create schema auth;
 create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-grant usage on schema public, auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
+grant usage on schema public, auth to authenticated, anon, service_role; grant execute on function auth.uid() to authenticated, anon;
 create publication supabase_realtime;`);
 for (const file of (await readdir("supabase/migrations"))
   .filter((f) => f.endsWith(".sql"))
@@ -27,6 +27,26 @@ const project = (
     "insert into public.projects(name) values ('DevPilot') returning id",
   )
 ).rows[0];
+// GitHub selections and one-time flow state are server-only, even for the project owner.
+const githubProject = (await db.query("insert into public.projects(name) values ('GitHub settings') returning id")).rows[0].id;
+await assert.rejects(db.query('select * from public.project_github'), { code: '42501' });
+await assert.rejects(db.query('insert into public.project_github(project_id) values ($1)', [githubProject]), { code: '42501' });
+await db.exec('set role anon');
+await assert.rejects(db.query('select * from public.project_github'), { code: '42501' });
+await db.exec('set role service_role');
+await assert.rejects(db.query('insert into public.project_github(project_id,repository_id) values ($1,8)', [githubProject]), { code: '23514' });
+await db.query("insert into public.project_github(project_id,installation_id,repository_id,repository_name,base_branch,flow) values ($1,7,8,'team/code','main','{\"key\":\"latest\"}')", [githubProject]);
+await assert.rejects(db.query('insert into public.project_github(project_id) values ($1)', [githubProject]), { code: '23505' });
+assert.equal((await db.query("update public.project_github set flow=null where project_id=$1 and flow->>'key'='stale' returning project_id", [githubProject])).rows.length, 0);
+assert.equal((await db.query("update public.project_github set base_branch='release/v1',flow=null where project_id=$1 and flow->>'key'='latest' returning base_branch", [githubProject])).rows[0].base_branch, 'release/v1');
+assert.equal((await db.query("update public.project_github set flow=null where project_id=$1 and flow->>'key'='latest' returning project_id", [githubProject])).rows.length, 0);
+await db.exec('set role authenticated');
+await assert.rejects(db.query("update public.project_github set base_branch='other'"), { code: '42501' });
+await assert.rejects(db.query('delete from public.project_github'), { code: '42501' });
+await db.query('delete from public.projects where id=$1', [githubProject]);
+await db.exec('set role service_role');
+assert.equal((await db.query('select * from public.project_github where project_id=$1', [githubProject])).rows.length, 0);
+await db.exec('set role authenticated');
 const profile = "public.account_display_names";
 await db.exec("set role anon");
 await assert.rejects(db.query(`select * from ${profile}`));

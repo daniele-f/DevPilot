@@ -17,4 +17,5 @@ jobs:
       - run: npm test
       - run: npm run test:db
       - run: npm run test:local
+      - run: npm run test:github
       - run: npm run build

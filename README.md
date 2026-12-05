@@ -80,9 +80,21 @@ SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 
 Only the publishable key belongs in frontend configuration. Never use a service-role or secret key. `scripts/configure.mjs` creates the ignored `.generated/production/config.json` at production build time. Angular copies it into the production output as `config.json`; development does not load it. These two values are public client configuration; authorization is enforced by database policies.
 
-Apply every SQL file in `supabase/migrations` in filename order to a fresh Supabase project using the SQL editor, or link the CLI to the intended project and run its migration push command. Check `supabase --help` for the installed CLI version before running commands against a hosted database. The hosted DevPilot project created for this repository already has both migrations applied.
+Apply every SQL file in `supabase/migrations` in filename order to a fresh Supabase project using the SQL editor, or link the CLI to the intended project and run its migration push command. Check `supabase --help` for the installed CLI version before running commands against a hosted database.
 
 In Supabase **Authentication → URL Configuration**, set the Site URL to your deployed origin and add your production/preview origins to allowed redirect URLs. Email/password authentication must be enabled. Hosted sign-up normally requires email confirmation. Configure custom SMTP before opening sign-up to general users; Supabase's built-in mail service is restricted. Password reset links return to the app and show the new-password form. Production without Supabase configuration displays setup instructions.
+
+### Hosted GitHub repository connections
+
+1. Register a GitHub App for the hosted deployment. Set repository **Contents** to **Read-only** (GitHub includes **Metadata**). Leave webhooks off, keep expiring user tokens enabled, and leave **Request user authorization (OAuth) during installation** off. DevPilot handles that step after setup. Enable **Redirect on update** so a repository-access change started from DevPilot can return to settings.
+2. Set the **Setup URL** to `https://<devpilot-host>/github/setup` and the **Callback URL** to `https://<devpilot-host>/github/callback`. Use the real hosted origin, with no trailing slash when setting the origin below. For an organization installation that needs approval, the owner can resume through **Use an existing installation** once GitHub approves it.
+3. Store `DEVPILOT_HOSTED_ORIGIN`, `GITHUB_APP_SLUG`, `GITHUB_APP_ID`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, and `GITHUB_APP_PRIVATE_KEY` as **Supabase Edge Function secrets**. Keep the GitHub App private key and client secret out of the Pages build, frontend `config.json`, and repository. Use the complete downloaded PEM for the private key.
+4. Apply the migrations and deploy the `project-github` Edge Function to the same Supabase project as the hosted app. Use `supabase functions deploy project-github --project-ref <ref> --no-verify-jwt`. The Edge Function verifies the caller's Supabase JWT with Auth and enforces project ownership itself.
+5. In hosted **Project Settings → GitHub repository**, connect an installation, choose a repository and save a base branch. Reload to check the saved selection. Disconnect removes the DevPilot connection without uninstalling the app from GitHub. Removing installation access or deleting the saved branch surfaces a reconnect action when the connection is next checked.
+
+The GitHub user token is used only to discover repositories the authorizing user can access. Repository and branch checks use a separate read-only installation token scoped to one repository. Both are used server-side and discarded after the request, with revocation attempted immediately. Supabase stores the selection and temporary callback state, not GitHub tokens. Connecting does not start a hosted Codex run.
+
+See [GitHub App setup callbacks](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/about-the-setup-url), [GitHub installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app), and [Supabase Edge Function secrets](https://supabase.com/docs/guides/functions/secrets).
 
 ## Verify
 
@@ -90,6 +102,7 @@ In Supabase **Authentication → URL Configuration**, set the Site URL to your d
 npm test
 npm run test:db
 npm run test:local
+npm run test:github
 npm run build
 ```
 

@@ -12,10 +12,13 @@ import { SwitchControl } from './switch-control';
 import { BrowserNotifications, type BrowserNotificationKind } from '../core/browser-notifications';
 import { CardText } from './card-references';
 import { PREVIEW_CONTEXT } from '../core/preview-context';
+import { AUTH } from '../core/auth';
+import { PROJECT_GITHUB } from '../core/project-github';
+import { ProjectGitHubPanel } from './project-github-panel';
 
 @Component({
   selector: 'dp-settings-page',
-  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, IconToggle, SwitchControl, CardText],
+  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, IconToggle, SwitchControl, CardText, ProjectGitHubPanel],
   template: `
     <div class="settings-options">
     @if (!projectScope()) {
@@ -89,6 +92,16 @@ import { PREVIEW_CONTEXT } from '../core/preview-context';
       <h2 id="general-title" tabindex="-1">General</h2>
       <button type="button" class="secondary" [disabled]="busy()" (click)="projectAction.emit('rename')">Rename project</button>
     </section>
+    @if (projectGitHub && !local() && !previewContext()) {
+      <section id="settings-github" class="settings-section" aria-labelledby="github-title">
+        <h2 id="github-title" tabindex="-1">GitHub repository</h2>
+        @if (account?.user()?.id === selected.owner_id) {
+          <dp-project-github-panel [api]="projectGitHub" [projectId]="selected.id" [userId]="selected.owner_id" />
+        } @else {
+          <p class="muted">Only the project owner can manage the GitHub repository.</p>
+        }
+      </section>
+    }
     <section id="settings-ai" class="settings-section" aria-labelledby="ai-title">
       <h2 id="ai-title" tabindex="-1">AI connections</h2>
       <p class="muted">Manage AI connections, model selection and text editing for this project.</p>
@@ -174,6 +187,8 @@ export class SettingsPage {
 
   readonly preferences = inject(SettingsPreferences);
   protected readonly previewContext = inject(PREVIEW_CONTEXT);
+  protected readonly projectGitHub = inject(PROJECT_GITHUB, { optional: true });
+  protected readonly account = inject(AUTH, { optional: true });
   protected readonly dateFormatOptions = dateFormatOptions;
   protected readonly timeFormatOptions = timeFormatOptions;
   readonly browserNotifications = inject(BrowserNotifications);
