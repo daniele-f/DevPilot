@@ -3,11 +3,7 @@
 }
 
 .project-modal.with-diff {
-  width: min(1050px, calc(100vw - 32px));
-}
-
-dp-git-change-browser {
-  --git-change-browser-height: clamp(18rem, 43dvh, 32rem);
+  width: min(90rem, calc(100vw - 32px));
 }
 
 .stash-summary {
