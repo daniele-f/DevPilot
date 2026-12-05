@@ -396,6 +396,15 @@
                         }
                       </ul>
                     }
+                    @if (ci.story_failures; as failures) {
+                      @if (failures.unmatched) {
+                        <p class="muted">
+                          {{ failures.story_ids.length
+                            ? 'Some failures could not be linked to a story. Check the GitHub run for details.'
+                            : 'This failure could not be linked to a specific story. Check the GitHub run for details.' }}
+                        </p>
+                      }
+                    }
                   }
                   <div class="planning-actions">
                     @if (!draft.ci || draft.ci.status === 'failed' || draft.ci.status === 'missing' || draft.ci.status === 'unavailable') {
@@ -425,7 +434,11 @@
               <li>
                 <button type="button" class="text-button story-link" [disabled]="resolvingConflict()" (click)="reviewStory(story.id)">{{ story.title }}</button>
                 <span class="muted">{{ story.milestone?.name ?? 'No milestone' }}</span>
-                <span>{{ story.readiness }}{{ draft.conflict?.story_id === story.id ? ' · Needs attention' : '' }}</span>
+                @if (draft.ci?.status === 'failed' && draft.ci?.story_failures?.story_ids?.includes(story.id)) {
+                  <span class="ci-failed">Needs fixing</span>
+                } @else {
+                  <span>{{ story.readiness }}{{ draft.conflict?.story_id === story.id ? ' · Needs attention' : '' }}</span>
+                }
               </li>
             }
           </ul>
