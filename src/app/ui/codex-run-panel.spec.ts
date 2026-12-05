@@ -82,6 +82,45 @@ describe('Workspace message focus', () => {
   });
 });
 
+describe('Past brainstorm discussions', () => {
+  it('lists each discussion separately and marks the conversation opened from the list', async () => {
+    const { panel, client, fixture } = setup();
+    const closed: BrainstormThread = {
+      id: 'closed', note_id: null, created_at: '2026-12-03T22:49:00Z', closed_at: '2026-12-04T00:00:00Z',
+    };
+    const open: BrainstormThread = {
+      id: 'open', note_id: null, created_at: '2026-12-05T13:26:00Z', closed_at: null,
+    };
+    client.thread = vi.fn(async () => closed);
+    fixture.componentRef.setInput('useWorkspace', true);
+    fixture.componentRef.setInput('workspaceStage', 'brainstorm');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    panel.threads.set([closed, open]);
+    panel.thread.set(open);
+    fixture.detectChanges();
+
+    const disclosure: HTMLDetailsElement = fixture.nativeElement.querySelector('[dpStoryDisclosure="past-discussions"]');
+    disclosure.open = true;
+    const rows = Array.from(disclosure.querySelectorAll('ul > li'));
+    expect(rows).toHaveLength(2);
+    expect(rows.map(row => row.querySelector('time')?.dateTime)).toEqual([closed.created_at, open.created_at]);
+    expect(rows.map(row => row.textContent?.trim().split(/\s+/).at(-1))).toEqual(['Closed', 'Open']);
+    const previous = rows[0].querySelector('button')!;
+    const current = rows[1].querySelector('button')!;
+    expect(current.getAttribute('aria-current')).toBe('true');
+
+    const chat: HTMLElement = fixture.nativeElement.querySelector('.brainstorm-chat');
+    chat.scrollIntoView = vi.fn();
+    previous.click();
+    await fixture.whenStable();
+    expect(client.thread).toHaveBeenCalledWith(item.id, closed.id);
+    expect(chat.textContent).toContain('Closed · Read only');
+    expect(previous.getAttribute('aria-current')).toBe('true');
+    expect(current.hasAttribute('aria-current')).toBe(false);
+  });
+});
+
 describe('Brainstorm chat scrolling', () => {
   it('scrolls the chat for new messages but not for unchanged polling responses', async () => {
     const { panel, fixture } = setup();

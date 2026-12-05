@@ -3102,6 +3102,8 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   overflow-wrap: anywhere;
 }
 .codex-stage .brainstorm-chat { margin: 0; padding: 0; border: 0; }
+.codex-discussion-list { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.codex-discussion-list .text-button { max-inline-size: 100%; text-align: start; white-space: normal; }
 .codex-stage .brainstorm-messages { margin-top: 12px; max-height: 65dvh; }
 .codex-stage .codex-actions { justify-content: flex-start; }
 .codex-stage .codex-actions > a.primary { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 15px; border-radius: 7px; font-weight: 600; text-decoration: none; }

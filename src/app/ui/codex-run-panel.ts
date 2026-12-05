@@ -73,12 +73,16 @@ import type { Note } from '../core/models';
                 @if (threads().length > 1 || (!thread() && threads().length)) {
                   <details class="codex-stage-section" dpStoryDisclosure="past-discussions">
                     <summary>Past discussions</summary>
-                    @for (discussion of threads(); track discussion.id) {
-                      <button type="button" class="text-button" (click)="openThread(discussion.id, true)"
-                        [attr.aria-current]="discussion.id === thread()?.id ? 'true' : null">
-                        <dp-card-timestamp [timestamp]="discussion.created_at" />{{discussion.closed_at ? ' · Closed' : ' · Open'}}
-                      </button>
-                    }
+                    <ul class="codex-discussion-list" role="list">
+                      @for (discussion of threads(); track discussion.id) {
+                        <li>
+                          <button type="button" class="text-button" (click)="openThread(discussion.id, true)"
+                            [attr.aria-current]="discussion.id === thread()?.id ? 'true' : null">
+                            <span><dp-card-timestamp [timestamp]="discussion.created_at" />{{discussion.closed_at ? ' · Closed' : ' · Open'}}</span>
+                          </button>
+                        </li>
+                      }
+                    </ul>
                   </details>
                 }
               </div>
