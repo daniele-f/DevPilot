@@ -91,33 +91,36 @@ describe('Past brainstorm discussions', () => {
     const open: BrainstormThread = {
       id: 'open', note_id: null, created_at: '2026-12-05T13:26:00Z', closed_at: null,
     };
-    client.thread = vi.fn(async () => closed);
+    client.threads = vi.fn(async () => [closed, open]);
+    client.thread = vi.fn(async (_itemId, id) => id === closed.id ? closed : open);
     fixture.componentRef.setInput('useWorkspace', true);
     fixture.componentRef.setInput('workspaceStage', 'brainstorm');
     fixture.detectChanges();
-    await fixture.whenStable();
-    panel.threads.set([closed, open]);
-    panel.thread.set(open);
+    await vi.waitFor(() => expect(panel.thread()?.id).toBe(open.id));
     fixture.detectChanges();
 
-    const disclosure: HTMLDetailsElement = fixture.nativeElement.querySelector('[dpStoryDisclosure="past-discussions"]');
+    const host: HTMLElement = fixture.nativeElement;
+    const listSelector = '[dpStoryDisclosure="past-discussions"]';
+    const disclosure = host.querySelector<HTMLDetailsElement>(listSelector)!;
+    const currentTimestamps = () => Array.from(
+      host.querySelectorAll<HTMLTimeElement>(`${listSelector} button[aria-current="true"] time`),
+      time => time.dateTime,
+    );
     disclosure.open = true;
     const rows = Array.from(disclosure.querySelectorAll('ul > li'));
     expect(rows).toHaveLength(2);
     expect(rows.map(row => row.querySelector('time')?.dateTime)).toEqual([closed.created_at, open.created_at]);
     expect(rows.map(row => row.textContent?.trim().split(/\s+/).at(-1))).toEqual(['Closed', 'Open']);
     const previous = rows[0].querySelector('button')!;
-    const current = rows[1].querySelector('button')!;
-    expect(current.getAttribute('aria-current')).toBe('true');
+    expect(currentTimestamps()).toEqual([open.created_at]);
 
-    const chat: HTMLElement = fixture.nativeElement.querySelector('.brainstorm-chat');
-    chat.scrollIntoView = vi.fn();
+    host.querySelector<HTMLElement>('.brainstorm-chat')!.scrollIntoView = vi.fn();
     previous.click();
-    await fixture.whenStable();
+    await vi.waitFor(() => expect(panel.thread()?.id).toBe(closed.id));
+    fixture.detectChanges();
     expect(client.thread).toHaveBeenCalledWith(item.id, closed.id);
-    expect(chat.textContent).toContain('Closed · Read only');
-    expect(previous.getAttribute('aria-current')).toBe('true');
-    expect(current.hasAttribute('aria-current')).toBe(false);
+    expect(host.querySelector('.brainstorm-chat')?.textContent).toContain('Closed · Read only');
+    expect(currentTimestamps()).toEqual([closed.created_at]);
   });
 });
 
