@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { git } from './card-worktrees.mjs';
+import { CardWorktrees, git } from './card-worktrees.mjs';
 import { fail } from './workspace.mjs';
 
 const pending = status => status === 'waiting' || status === 'running';
@@ -60,7 +60,7 @@ export const githubActions = {
     head_sha: row.commit_hash, branch: row.branch, event: 'push',
   }), 'workflow_runs', signal),
   jobs: (row, run, signal) => pages(row.repository, `runs/${run.id}/attempts/${run.run_attempt}/jobs`, 'jobs', signal),
-  async log(row, job, signal) {
+  async log(row, job, signal, summarize = diagnosticExcerpt) {
     // Fetch strips authorization on the cross-origin GitHub log download redirect.
     const response = await github(row.repository, `jobs/${job.id}/logs`, signal, 'follow');
     if (!response.body) return '';
@@ -75,7 +75,7 @@ export const githubActions = {
         tail = (tail + decoder.decode(value, { stream: true })).slice(-18_000);
       }
     } finally { await reader.cancel(); }
-    return diagnosticExcerpt(tail + decoder.decode());
+    return summarize(tail + decoder.decode());
   },
 };
 
@@ -90,6 +90,56 @@ export function diagnosticExcerpt(value) {
   for (const index of errors) for (let offset = -2; offset <= 2; offset++) include.add(index + offset);
   return [...include].sort((a, b) => a - b).map(index => lines[index]?.trim().slice(0, 500))
     .filter(Boolean).join('\n').slice(-2600);
+}
+
+// Only use file references in diagnostic lines, not arbitrary paths printed by a job.
+export function failedFiles(log) {
+  const files = new Set();
+  for (const line of log.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').split('\n')) {
+    const diagnostic = line.replace(/^\d{4}-\d\d-\d\dT\S+\s+/, '').trimStart();
+    const match = /^(?:FAIL\s+(?:[\w-]+\s+)?|[\u276f\u00d7]\s+(?:[\w$.<>]+\s+)?|##\[error\]File:\s*)?([\w.@+-]+(?:[\\/][\w.@+-]+)+)(?::\d+|\(\d+,\d+\)|\s+>)/.exec(diagnostic);
+    if (!match) continue;
+    const path = match[1].replaceAll('\\', '/').replace(/^\.\//, '');
+    if (!path.split('/').some(part => part === '.' || part === '..')) files.add(path);
+  }
+  return [...files];
+}
+
+export function matchFailedStories(stories, files, changedFiles) {
+  if (!files.length) return { story_ids: [], unmatched: true };
+  const owners = new Map(files.map(file => [file, []]));
+  for (const story of stories) {
+    if (!story.head) continue;
+    for (const file of new Set(changedFiles(story))) owners.get(file)?.push(story.id);
+  }
+  const matches = [...owners.values()];
+  return { story_ids: [...new Set(matches.filter(ids => ids.length === 1).flat())],
+    unmatched: matches.some(ids => ids.length !== 1) };
+}
+
+async function candidateFailureStories(row, result, api, signal) {
+  const jobs = result.jobs ?? [];
+  const filesByJob = await Promise.all(jobs.slice(0, 3).map(async job => {
+    try { return await api.log(row, job, signal, failedFiles); }
+    catch { return []; }
+  }));
+  // Test/alternate adapters may supply log text instead of honoring the summarizer.
+  for (const [index, value] of filesByJob.entries())
+    if (typeof value === 'string') filesByJob[index] = failedFiles(value);
+  const files = [...new Set(filesByJob.flat())];
+  try {
+    const { draft } = JSON.parse(row.snapshot);
+    const worktrees = new CardWorktrees();
+    const matches = matchFailedStories(draft.stories, files, story => {
+      // The final dependency is the review base, or the accepted base if there is no separate review base.
+      const base = story.dependencies?.at(-1);
+      if (!base) throw new Error('No review base.');
+      return worktrees.comparisonFiles({ cwd: row.root, range: [base, story.head] }, files).map(change => change.path);
+    });
+    return { ...matches, unmatched: matches.unmatched || filesByJob.some(paths => !paths.length) || jobs.length > 3 };
+  } catch {
+    return { story_ids: [], unmatched: true };
+  }
 }
 
 export async function inspectReleaseCi(row, api, signal, now) {
@@ -147,11 +197,12 @@ export class ReleaseCi {
     this.controller = new AbortController();
     this.repairs = new Map();
     this.pendingRows = db.prepare(`select c.release_id as check_id,c.repository,c.status,c.started_at,c.result,r.branch,
-      r.commit_hash,null as workflow from release_ci c join project_releases r on r.id=c.release_id
+      r.commit_hash,null as workflow,null as root,null as snapshot from release_ci c join project_releases r on r.id=c.release_id
       where c.status in ('waiting','running')
-      union all select c.token,c.repository,c.status,c.started_at,c.result,c.branch,c.commit_hash,?
+      union all select c.token,c.repository,c.status,c.started_at,c.result,c.branch,c.commit_hash,?,d.root,d.snapshot
       from release_candidate_ci c join release_drafts d on d.project_id=c.project_id and d.token=c.token and d.head=c.commit_hash
-      where c.status in ('waiting','running') order by started_at`);
+      where c.status in ('waiting','running') or (c.status='failed' and json_type(c.result,'$.story_failures') is null)
+      order by started_at`);
   }
 
   schedule(delay = 0) {
@@ -171,7 +222,8 @@ export class ReleaseCi {
       await Promise.all(rows.slice(offset, offset + 4).map(async row => {
         let next;
         const previous = JSON.parse(row.result);
-        try { next = await inspectReleaseCi(row, this.api, signal, this.clock()); }
+        try { next = row.status === 'failed' ? { ...previous, status: 'failed' }
+          : await inspectReleaseCi(row, this.api, signal, this.clock()); }
         catch (error) {
           const errors = (previous.errors ?? 0) + 1;
           const denied = [401, 403, 404].includes(error.status);
@@ -181,12 +233,14 @@ export class ReleaseCi {
               : 'Unable to reach GitHub Actions.' };
           } else next = { ...previous, status: row.status, errors };
         }
+        if (row.workflow && next.status === 'failed')
+          next.story_failures = await candidateFailureStories(row, next, this.api, signal);
         if (signal.aborted) return;
         const { status, ...result } = next;
         const stored = JSON.stringify(result);
         if (row.status !== status || row.result !== stored) {
           if (row.workflow) this.db.prepare(`update release_candidate_ci set status=?,result=?
-            where token=? and branch=? and status in ('waiting','running')`).run(status, stored, row.check_id, row.branch);
+            where token=? and branch=? and status=?`).run(status, stored, row.check_id, row.branch, row.status);
           else this.db.prepare(`update release_ci set status=?,result=?
             where release_id=? and started_at=? and status in ('waiting','running')`).run(status, stored, row.check_id, row.started_at);
         }
