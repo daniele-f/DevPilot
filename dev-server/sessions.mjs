@@ -34,4 +34,8 @@ export class LocalSessions {
     if (this.readOnly) throw new Error('Preview sessions are read-only.');
     if (valid(token)) this.db.prepare("delete from local_sessions where token_hash=?").run(digest(token));
   }
+  deleteOthers(userId, token) {
+    if (this.readOnly) throw new Error('Preview sessions are read-only.');
+    this.db.prepare("delete from local_sessions where user_id=? and token_hash<>?").run(userId, digest(token));
+  }
 }

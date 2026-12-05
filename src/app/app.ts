@@ -34,6 +34,7 @@ import { AuthPanel } from "./ui/auth-panel";
 import { ItemPanel, type ItemPanelContent, type ItemPanelPosition } from "./ui/item-panel";
 import { SettingsPage } from "./ui/settings-page";
 import { ProfileDetails } from './ui/profile-details';
+import { AccountDisplayNames } from './core/account-display-names';
 import { SettingsPreferences } from './core/settings-preferences';
 import { WorkflowSummary } from "./ui/workflow-summary";
 import { PreviewStatus } from './ui/preview-status';
@@ -230,27 +231,9 @@ export class App {
     computation: () => 'stories',
   });
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
-  private readonly displayNameKey = computed(() => {
-    const id = this.accountId();
-    return id ? `devpilot-display-name:${this.auth.local ? 'local' : 'hosted'}:${encodeURIComponent(id)}` : null;
-  });
-  protected readonly displayName = linkedSignal(() => {
-    const key = this.displayNameKey();
-    try { return key ? localStorage.getItem(key)?.trim() ?? '' : ''; }
-    catch { return ''; }
-  });
-  protected readonly accountDisplayName = computed(() =>
-    this.displayName() || this.auth?.user()?.email?.split('@')[0] || 'DevPilot account');
-  protected readonly saveDisplayName = (name: string): boolean => {
-    const key = this.displayNameKey();
-    const trimmed = name.trim();
-    if (!key || !trimmed || this.auth.recovery()) return false;
-    try {
-      localStorage.setItem(key, trimmed);
-      this.displayName.set(trimmed);
-      return true;
-    } catch { return false; }
-  };
+  protected readonly displayNames = inject(AccountDisplayNames);
+  protected readonly changeAccountPassword = (currentPassword: string, newPassword: string): Promise<void> =>
+    this.auth.changePassword(currentPassword, newPassword);
   private readonly connections = inject(AI_CONNECTIONS, { optional: true });
   private readonly hasAiConnection = linkedSignal({
     source: () => ({ accountId: this.accountId(), projectId: this.store.projectId() }),

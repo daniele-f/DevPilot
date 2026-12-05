@@ -156,8 +156,9 @@ export async function startLocalServer({
       const method = request.method;
       if ((previewContext || sessionDatabasePath) && previewIntegrationRequest(path))
         fail(403, 'Integrations are disabled in previews. Use the main workspace.');
-      if (sessionDatabasePath && method !== 'GET' && path.startsWith('/api/auth/'))
-        fail(403, 'Sign in or out in the main workspace. Preview authentication is read-only.');
+      if ((sessionDatabasePath && method !== 'GET' && path.startsWith('/api/auth/')) ||
+          (previewContext && ['/api/auth/password', '/api/auth/display-name'].includes(path) && method === 'PATCH'))
+        fail(403, 'Manage your sign-in in the main workspace. Preview authentication is read-only.');
       if (path.startsWith("/.well-known/") || ["/authorize", "/token", "/register", "/revoke", "/oauth/consent"].includes(path)) {
         oauthRouter ??= oauth.router();
         oauthRequests++;
@@ -295,7 +296,61 @@ export async function startLocalServer({
         // the user's machine-wide integrations. Never execute it from previews.
         if ((previewContext || sessionDatabasePath) && previewWorkspaceMutation(method, path))
           fail(403, 'Agent and workspace actions are disabled in previews. Use the main workspace.');
-        if (path === '/api/preview-context' && method === 'GET') result = previewContext;
+        if (path === '/api/auth/display-name' && ['GET', 'PATCH'].includes(method)) {
+          const readOnly = Boolean(previewContext || sessionDatabasePath);
+          if (method === 'PATCH') {
+            const value = await body(request);
+            if (value?.accountId !== userId) fail(409, 'Your signed-in account changed. Reload and retry.');
+            const name = typeof value.name === 'string' ? value.name.trim() : '';
+            if (!name || name.length > 80 || /[\0\r\n]/.test(name))
+              fail(400, 'Enter a display name of 1 to 80 characters on one line.');
+            authDb.exec('BEGIN IMMEDIATE');
+            try {
+              if (sessions.get(token)?.userId !== userId) fail(401, 'Sign in again to change your display name.');
+              const conflict = value.importOnly === true ? 'do nothing' : 'do update set display_name=excluded.display_name';
+              authDb.prepare(`insert into account_display_names values (?,?) on conflict(user_id) ${conflict}`).run(userId, name);
+              authDb.exec('COMMIT');
+            } catch (error) {
+              authDb.exec('ROLLBACK');
+              throw error;
+            }
+          }
+          // A preview can be running newer code than the main workspace.
+          const available = !sessionDatabasePath || authDb.prepare(
+            "select 1 from sqlite_schema where type='table' and name='account_display_names'").get();
+          const saved = available ? authDb.prepare('select display_name from account_display_names where user_id=?').get(userId) : null;
+          result = { accountId: userId, name: saved?.display_name ?? null, readOnly };
+        }
+        else if (path === '/api/auth/password' && method === 'PATCH') {
+          const value = await body(request);
+          const current = value?.currentPassword;
+          const replacement = value?.newPassword;
+          if (typeof current !== 'string' || !current || current.length > 2000)
+            fail(400, 'Enter your current password.');
+          if (typeof replacement !== 'string' || !replacement.trim() || replacement.length < 8 || replacement.length > 2000)
+            fail(400, 'Use a new password of 8 to 2000 characters.');
+          if (sessions.get(token)?.userId !== userId) fail(401, 'Sign in again to change your password.');
+          const user = authDb.prepare('select salt, password_hash from users where id=?').get(userId);
+          if (!user || !timingSafeEqual(scryptSync(current, user.salt, 64), Buffer.from(user.password_hash, 'hex')))
+            fail(403, 'The current password is incorrect.');
+          if (current === replacement) fail(400, 'Choose a password different from your current password.');
+          const salt = randomBytes(16).toString('hex');
+          const hash = scryptSync(replacement, salt, 64).toString('hex');
+          authDb.exec('BEGIN IMMEDIATE');
+          try {
+            if (sessions.get(token)?.userId !== userId) fail(401, 'Sign in again to change your password.');
+            const updated = authDb.prepare('update users set salt=?, password_hash=? where id=? and password_hash=?')
+              .run(salt, hash, userId, user.password_hash);
+            if (!updated.changes) fail(409, 'Your password has changed. Sign in again and retry.');
+            sessions.deleteOthers(userId, token);
+            authDb.exec('COMMIT');
+          } catch (error) {
+            authDb.exec('ROLLBACK');
+            throw error;
+          }
+          result = null;
+        }
+        else if (path === '/api/preview-context' && method === 'GET') result = previewContext;
         else if (path === '/api/preview-preferences' && ['GET', 'PATCH'].includes(method))
           result = previewPreferences(sessionDatabasePath, previewContext, userId,
             method === 'PATCH' ? await body(request) : undefined);

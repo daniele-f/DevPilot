@@ -139,7 +139,7 @@
       }
       <button id="account-trigger" type="button" class="account account-trigger" aria-label="Account menu" aria-haspopup="menu" [attr.aria-expanded]="accountMenuOpen()" aria-controls="account-menu" (click)="toggleAccountMenu()" (keydown.arrowdown)="$event.preventDefault(); toggleAccountMenu(true)" (keydown.arrowup)="$event.preventDefault(); toggleAccountMenu(true, true)">
         <span class="user-avatar">{{(auth.user()?.email || 'D').slice(0,1).toUpperCase()}}</span>
-        <span class="account-identity"><strong>{{accountDisplayName()}}</strong>@if(auth.user()?.email?.includes('@')){<small>{{auth.user()?.email}}</small>}</span>
+        <span class="account-identity"><strong>{{displayNames.label()}}</strong>@if(auth.user()?.email?.includes('@')){<small>{{auth.user()?.email}}</small>}</span>
         <span class="account-chevrons"><dp-icon name="chevron-up" /><dp-icon name="chevron-down" /></span>
       </button>
       </div>
@@ -210,7 +210,9 @@
       } @else if (profileOpen()) {
         <!-- Local sessions carry the username in the account's email field. -->
         <dp-profile-details [local]="auth.local" [identity]="auth.user()?.email"
-          [displayName]="accountDisplayName()" [saveDisplayName]="saveDisplayName" />
+          [displayName]="displayNames.label()" [saveDisplayName]="displayNames.editable() ? displayNames.save : undefined"
+          [displayNameLoading]="displayNames.loading()" [retryDisplayName]="displayNames.failed() ? displayNames.retry : undefined"
+          [changePassword]="changeAccountPassword" [passwordPreviewUrl]="previewContext()?.mainUrl ?? null" />
       }
       <div class="project-view" [hidden]="accountPageOpen()">
       @if(store.project();as project){

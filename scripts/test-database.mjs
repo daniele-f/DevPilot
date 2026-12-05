@@ -27,6 +27,25 @@ const project = (
     "insert into public.projects(name) values ('DevPilot') returning id",
   )
 ).rows[0];
+const profile = "public.account_display_names";
+await db.exec("set role anon");
+await assert.rejects(db.query(`select * from ${profile}`));
+await db.exec("set role authenticated");
+assert.equal((await db.query(`select * from ${profile}`)).rows.length, 0);
+await assert.rejects(db.query(`insert into ${profile} values ($1,'Wrong account')`, [bob]));
+for (const name of ['', ' \t\u00a0', 'x'.repeat(81)]) {
+  await assert.rejects(db.query(`insert into ${profile} values ($1,$2)`, [alice, name]));
+}
+await db.query(`insert into ${profile} values ($1,'Browser name') on conflict (user_id) do nothing`, [alice]);
+await db.query(`insert into ${profile} values ($1,'Saved name') on conflict (user_id) do update set user_id=excluded.user_id, display_name=excluded.display_name`, [alice]);
+await assert.rejects(db.query(`update ${profile} set user_id=$1 where user_id=$2`, [bob, alice]));
+await db.query(`insert into ${profile} values ($1,'Old browser name') on conflict (user_id) do nothing`, [alice]);
+await db.exec(`set request.jwt.claim.sub='${bob}'`);
+assert.equal((await db.query(`select * from ${profile}`)).rows.length, 0);
+assert.equal((await db.query(`update ${profile} set display_name='Wrong account' where user_id=$1 returning *`, [alice])).rows.length, 0);
+await assert.rejects(db.query(`insert into ${profile} values ($1,'Wrong account') on conflict (user_id) do update set display_name=excluded.display_name`, [alice]));
+await db.exec(`set request.jwt.claim.sub='${alice}'`);
+assert.equal((await db.query(`select display_name from ${profile}`)).rows[0].display_name, 'Saved name');
 const item = (
   await db.query(
     "insert into public.items(project_id,title) values ($1,'First idea') returning id,priority",

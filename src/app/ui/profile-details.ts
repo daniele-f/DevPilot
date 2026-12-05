@@ -1,35 +1,41 @@
-import { afterNextRender, Component, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
+import { ProfilePassword } from './profile-password';
 
 @Component({
   selector: 'dp-profile-details',
+  imports: [ProfilePassword],
   template: `
     <div class="settings-options">
       <section class="settings-section">
-        <h2>Personal details</h2>
+        <h2 id="profile-personal-details">Personal details</h2>
         @if (editing()) {
-          <form class="display-name-form" method="post" (submit)="save($event, nameField)">
+          <form class="display-name-form" method="post" aria-labelledby="profile-personal-details" (submit)="save($event, nameField)">
             <label for="profile-display-name">Display name (required)</label>
             <input #nameField id="profile-display-name" name="displayName" type="text" autocomplete="nickname"
-              maxlength="80" required pattern="\\s*\\S[\\s\\S]*" [value]="displayName()"
+              maxlength="80" required pattern="\\s*\\S[\\s\\S]*" [value]="displayName()" [readOnly]="saving()"
               [attr.aria-invalid]="invalidName()"
               [attr.aria-describedby]="invalidName() ? 'profile-display-name-help profile-display-name-status' : 'profile-display-name-help'"
               (invalid)="$event.preventDefault(); markInvalid(nameField)" (input)="clearFeedback()" />
-            <p id="profile-display-name-help" class="muted">Saved in this browser.</p>
+            <p id="profile-display-name-help" class="muted">Saved to your account.</p>
             <div class="display-name-actions">
-              <button type="submit" class="primary">Save display name</button>
-              <button type="button" class="secondary" (click)="finishEditing()">Cancel</button>
+              <button type="submit" class="primary" [disabled]="saving()">Save display name</button>
+              <button type="button" class="secondary" [disabled]="saving()" (click)="finishEditing()">Cancel</button>
             </div>
           </form>
         } @else {
           <div class="display-name-summary">
             <dl>
               <dt class="muted">Display name</dt>
-              <dd class="current-display-name">{{ displayName() }}</dd>
+              <dd class="current-display-name">{{ displayNameLoading() ? 'Loading…' : displayName() }}</dd>
             </dl>
-            <button #editButton type="button" class="secondary" aria-label="Edit display name" (click)="startEditing()">Edit</button>
+            @if (saveDisplayName()) {
+              <button #editButton type="button" class="secondary" aria-label="Edit display name" (click)="startEditing()">Edit</button>
+            } @else if (retryDisplayName(); as retry) {
+              <button type="button" class="secondary" (click)="retry()">Retry loading display name</button>
+            }
           </div>
         }
-        <p id="profile-display-name-status" class="display-name-status" role="status">{{ status() }}</p>
+        <p id="profile-display-name-status" class="display-name-status" role="status">{{ retryDisplayName() ? 'Couldn’t load your saved display name.' : status() }}</p>
       </section>
       <section class="settings-section">
         <h2>Sign-in information</h2>
@@ -37,6 +43,9 @@ import { afterNextRender, Component, ElementRef, inject, Injector, input, signal
           <dt class="muted">{{ local() ? 'Username' : 'Email address' }}</dt>
           <dd>{{ identity() || 'Not available' }}</dd>
         </dl>
+        @if (changePassword(); as change) {
+          <dp-profile-password [changePassword]="change" [previewWorkspaceUrl]="passwordPreviewUrl()" />
+        }
       </section>
     </div>
   `,
@@ -60,11 +69,17 @@ export class ProfileDetails {
   readonly local = input.required<boolean>();
   readonly identity = input.required<string | undefined>();
   readonly displayName = input.required<string>();
-  readonly saveDisplayName = input.required<(name: string) => boolean>();
+  readonly saveDisplayName = input<(name: string) => Promise<void>>();
+  readonly displayNameLoading = input(false);
+  readonly retryDisplayName = input<() => void>();
+  readonly changePassword = input<(currentPassword: string, newPassword: string) => Promise<void>>();
+  readonly passwordPreviewUrl = input<string | null>(null);
   protected readonly editing = signal(false);
+  protected readonly saving = signal(false);
   protected readonly invalidName = signal(false);
   protected readonly status = signal('');
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameField');
   private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
 
@@ -92,17 +107,27 @@ export class ProfileDetails {
     afterNextRender(() => field.focus(), { injector: this.injector });
   }
 
-  protected save(event: Event, field: HTMLInputElement): void {
+  protected async save(event: Event, field: HTMLInputElement): Promise<void> {
     event.preventDefault();
+    const save = this.saveDisplayName();
+    if (!save || this.saving()) return;
     const name = field.value.trim();
     if (!name) {
       this.markInvalid(field);
       return;
     }
-    if (!this.saveDisplayName()(name)) {
-      this.status.set('Couldn’t save your display name in this browser.');
-      return;
+    this.saving.set(true);
+    this.status.set('Saving display name…');
+    try {
+      await save(name);
+      if (!this.destroyRef.destroyed) this.finishEditing('Display name saved.');
+    } catch {
+      if (!this.destroyRef.destroyed) {
+        this.status.set('Couldn’t save your display name. Check your connection and try again.');
+        afterNextRender(() => this.nameField()?.nativeElement.focus(), { injector: this.injector });
+      }
+    } finally {
+      this.saving.set(false);
     }
-    this.finishEditing('Display name saved.');
   }
 }
