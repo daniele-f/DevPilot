@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { Component, DestroyRef, contentChild, effect, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import { CardImageUploads } from '../core/card-image-uploads';
 import { REPOSITORY } from '../core/repository';
@@ -10,7 +11,7 @@ import { attachmentImagePattern } from './attachment-markdown';
 /** Share attachment controls without changing each field's existing save path. */
 @Component({
   selector: 'dp-card-image-field',
-  imports: [NoteAttachments],
+  imports: [LoadingDots, NoteAttachments],
   host: { class: 'card-image-field', '[class.field-image-previews-enabled]': '!!repo.uploadCardImages', '(paste)': 'paste($event)', '(drop)': 'drop($event)', '(dragover)': 'dragOver($event)' },
   template: `
     <ng-content />
@@ -25,7 +26,7 @@ import { attachmentImagePattern } from './attachment-markdown';
         <button type="button" class="text-button" [disabled]="disabled()" (click)="restoreSavedDraft()" title="Unavailable while image editing is disabled">Restore draft</button>
         <button type="button" class="text-button" [disabled]="disabled()" (click)="discardSavedDraft()" title="Unavailable while image editing is disabled">Discard draft</button>
       }
-      @if (uploading()) { <p class="muted" role="status">Uploading images<span class="loading-dots" aria-hidden="true">…</span></p> }
+      @if (uploading()) { <p class="muted" role="status">Uploading images<dp-loading-dots /></p> }
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
         @if (hasPending()) { <button type="button" class="text-button" [disabled]="disabled() || uploading() || reading()" title="Unavailable while image editing or another upload is in progress" (click)="upload()">Retry image upload</button> }

@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import type { LoadingPhase } from './brand-loading-status';
 import { ErrorNotice } from './error-notice';
 import { QuickAccept } from "./quick-accept";
@@ -8,7 +9,7 @@ import { message } from "../core/store";
 import { Icon } from "./icon";
 @Component({
   selector: "dp-auth",
-  imports: [ErrorNotice, QuickAccept, FormsModule, Icon],
+  imports: [LoadingDots, ErrorNotice, QuickAccept, FormsModule, Icon],
   template: `
     <div class="auth-layout">
       <section class="auth-story">
@@ -120,7 +121,7 @@ import { Icon } from "./icon";
           }
           <button class="primary auth-submit" [disabled]="busy()" title="Unavailable while the account request is processing">
             @if (busy()) {
-              <span>Please wait<span class="loading-dots" aria-hidden="true">…</span></span>
+              <span>Please wait<dp-loading-dots /></span>
             } @else {
               {{
                 auth.recovery()

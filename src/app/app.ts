@@ -1,3 +1,4 @@
+import { LoadingDots } from './ui/loading-dots';
 import { BrandLoadingStatus, LoadingPhase } from './ui/brand-loading-status';
 import { ErrorNotice } from './ui/error-notice';
 import { version as appVersion } from '../../package.json';
@@ -66,7 +67,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
 @Component({
   selector: "app-root",
-  imports: [ModalDialog, CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard, BoardStatusMotion, GitStashes,
+  imports: [LoadingDots, ModalDialog, CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard, BoardStatusMotion, GitStashes,
     FormsModule,
     DatePipe,
     TitleCasePipe,

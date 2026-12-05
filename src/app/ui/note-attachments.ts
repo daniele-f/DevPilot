@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { Component, DestroyRef, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { NoteImageUpload } from '../core/note-images';
 import { Icon } from './icon';
@@ -12,7 +13,7 @@ export interface ImagePreview {
 /** Pending files stay in memory until the note is posted; never embed base64 in Markdown. */
 @Component({
   selector: 'dp-note-attachments',
-  imports: [Icon],
+  imports: [LoadingDots, Icon],
   template: `
     <div class="attachment-row">
       <input #files type="file" accept="image/png,image/jpeg,image/webp" multiple hidden
@@ -40,7 +41,7 @@ export interface ImagePreview {
           (click)="files.click()"><dp-icon name="paperclip" /></button>
       </div>
     </div>
-    @if (reading()) { <p role="status">Reading images<span class="loading-dots" aria-hidden="true">…</span></p> }
+    @if (reading()) { <p role="status">Reading images<dp-loading-dots /></p> }
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
   `,
   styles: `

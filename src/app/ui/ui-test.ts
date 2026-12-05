@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { IconToggle } from './icon-toggle';
+import { LoadingDots } from './loading-dots';
 import { SwitchControl } from './switch-control';
 import { UiTestLaneMotion } from './ui-test-lane-motion';
 
@@ -8,7 +9,7 @@ type ExampleColumn = 'first' | 'second';
 
 @Component({
   selector: 'app-root',
-  imports: [IconToggle, SwitchControl, UiTestLaneMotion],
+  imports: [IconToggle, LoadingDots, SwitchControl, UiTestLaneMotion],
   template: `
     <main>
       <a href="/ui-showcase#showcase-fields">Back to UI Showcase</a>
@@ -18,9 +19,9 @@ type ExampleColumn = 'first' | 'second';
         <a href="#lane-animations">Lane animations</a>
         <a href="#on-off-controls">On/off controls</a>
       </nav>
-      <section id="loading-dots" class="dots-comparison" [class.dots-paused]="dotsPaused()" aria-labelledby="loading-dots-title">
+      <section id="loading-dots" class="dots-comparison" aria-labelledby="loading-dots-title">
         <h2 id="loading-dots-title">Loading dots</h2>
-        <p>Compare the current reveal with three alternatives using the same loading message.</p>
+        <p>Compare the workspace default, Staggered Fade, with three other animations using the same loading message.</p>
         <button type="button" class="secondary dots-playback" (click)="dotsPaused.set(!dotsPaused())">
           {{ dotsPaused() ? 'Resume animations' : 'Pause animations' }}
         </button>
@@ -30,12 +31,7 @@ type ExampleColumn = 'first' | 'second';
             <div class="dots-example">
               <dt>{{ example.label }}</dt>
               <dd>
-                @if (example.id === 'current') {
-                  Loading changes<span class="loading-dots" aria-hidden="true">&hellip;</span>
-                } @else {
-                  Loading changes<span class="loading-dots loading-dots--staggered"
-                    [class]="'loading-dots--' + example.id" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
-                }
+                Loading changes<dp-loading-dots [variant]="example.id" [paused]="dotsPaused()" />
               </dd>
             </div>
           }
@@ -121,7 +117,6 @@ type ExampleColumn = 'first' | 'second';
     @media (prefers-reduced-motion: no-preference) {
       .dots-playback { display: inline-flex; }
       .dots-reduced-motion { display: none; }
-      .dots-paused .loading-dots, .dots-paused .loading-dots > span { animation-play-state: paused; }
     }
     .control-comparison { margin-block-start: 2.5rem; }
     .examples { width: 100%; table-layout: fixed; border-collapse: collapse; margin-block-start: 1.5rem; }
@@ -155,8 +150,8 @@ type ExampleColumn = 'first' | 'second';
 export class UiTest {
   protected readonly dotsPaused = signal(false);
   protected readonly dotExamples = [
-    { id: 'current', label: 'Current reveal' },
-    { id: 'fade', label: 'Staggered fade' },
+    { id: 'fade', label: 'Staggered Fade (default)' },
+    { id: 'reveal', label: 'Previous reveal' },
     { id: 'pulse', label: 'Scaling pulse' },
     { id: 'wave', label: 'Rising wave' },
   ] as const;

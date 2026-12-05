@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { CardText } from './card-references';
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { PREVIEW_CHECKLIST, PREVIEW_CONTEXT, PreviewChecklistValue } from '../core/preview-context';
@@ -6,7 +7,7 @@ import { PreviewPreferences } from '../core/preview-preferences';
 
 @Component({
   selector: 'dp-preview-checklist',
-  imports: [CardText, Icon],
+  imports: [LoadingDots, CardText, Icon],
   host: {
     '(document:visibilitychange)': 'saveScrollWhenHidden()',
     '(window:pagehide)': 'saveScrollBeforeLeaving()',
@@ -43,7 +44,7 @@ import { PreviewPreferences } from '../core/preview-preferences';
           @if (loadError()) {
             <p role="alert">{{loadError()}} <button type="button" (click)="refresh()">Retry</button></p>
           } @else if (!value()) {
-            <p role="status">Loading checklist<span class="loading-dots" aria-hidden="true">…</span></p>
+            <p role="status">Loading checklist<dp-loading-dots /></p>
           }
           @if (value(); as checklist) {
             @for (entry of checklist.criteria; track $index; let index = $index) {

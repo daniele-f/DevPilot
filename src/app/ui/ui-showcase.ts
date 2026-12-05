@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { DOCUMENT } from '@angular/common';
 import type { GitGraphHistory, GitLogFilters } from '../core/git-graph';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
@@ -56,7 +57,7 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, BrandLoader, CardScrollControls, CardTimestamp,
+    ActivityTooltip, BoardCardContent, BrandLoader, CardScrollControls, CardTimestamp, LoadingDots,
     CodexMessageField, CodexModelPicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
