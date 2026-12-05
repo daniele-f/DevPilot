@@ -48,20 +48,76 @@ function setup() {
 }
 
 describe('Workspace message focus', () => {
+  // jsdom has no layout, but ProseMirror measures the caret when scrolling it into view.
+  if (!Range.prototype.getClientRects) {
+    Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] });
+  }
+  if (!Range.prototype.getBoundingClientRect) {
+    Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() });
+  }
+
   it.each(['brainstorm', 'build', 'review'] as const)('focuses the editable composer in %s', async stage => {
     const { panel, fixture } = setup();
     fixture.componentRef.setInput('item', { ...item, status: stage === 'review' ? 'testing' : 'in_progress' });
+    fixture.componentRef.setInput('useWorkspace', true);
     fixture.componentRef.setInput('workspaceStage', stage);
+    fixture.detectChanges();
+    // The initial input change resets the run and loads it asynchronously.
+    await vi.waitFor(() => expect(panel.loaded()).toBe(true));
     fixture.detectChanges();
     await fixture.whenStable();
 
+    const composer = fixture.nativeElement.querySelector(
+      '#codex-stage-message + .rich-markdown-container [role="textbox"][contenteditable="true"]',
+    );
+    expect(composer).not.toBeNull();
     expect(panel.focusWorkspaceMessage()).toBe(true);
-    expect(document.activeElement?.id).toBe('codex-stage-message');
+    // Tiptap sets focus on the next animation frame.
+    await vi.waitFor(() => expect(document.activeElement).toBe(composer));
 
     panel.working.set(true);
     fixture.detectChanges();
     await fixture.whenStable();
     expect(panel.focusWorkspaceMessage()).toBe(false);
+  });
+});
+
+describe('Past brainstorm discussions', () => {
+  it('lists each discussion separately and marks the conversation opened from the list', async () => {
+    const { panel, client, fixture } = setup();
+    const closed: BrainstormThread = {
+      id: 'closed', note_id: null, created_at: '2026-12-03T22:49:00Z', closed_at: '2026-12-04T00:00:00Z',
+    };
+    const open: BrainstormThread = {
+      id: 'open', note_id: null, created_at: '2026-12-05T13:26:00Z', closed_at: null,
+    };
+    client.thread = vi.fn(async () => closed);
+    fixture.componentRef.setInput('useWorkspace', true);
+    fixture.componentRef.setInput('workspaceStage', 'brainstorm');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    panel.threads.set([closed, open]);
+    panel.thread.set(open);
+    fixture.detectChanges();
+
+    const disclosure: HTMLDetailsElement = fixture.nativeElement.querySelector('[dpStoryDisclosure="past-discussions"]');
+    disclosure.open = true;
+    const rows = Array.from(disclosure.querySelectorAll('ul > li'));
+    expect(rows).toHaveLength(2);
+    expect(rows.map(row => row.querySelector('time')?.dateTime)).toEqual([closed.created_at, open.created_at]);
+    expect(rows.map(row => row.textContent?.trim().split(/\s+/).at(-1))).toEqual(['Closed', 'Open']);
+    const previous = rows[0].querySelector('button')!;
+    const current = rows[1].querySelector('button')!;
+    expect(current.getAttribute('aria-current')).toBe('true');
+
+    const chat: HTMLElement = fixture.nativeElement.querySelector('.brainstorm-chat');
+    chat.scrollIntoView = vi.fn();
+    previous.click();
+    await fixture.whenStable();
+    expect(client.thread).toHaveBeenCalledWith(item.id, closed.id);
+    expect(chat.textContent).toContain('Closed · Read only');
+    expect(previous.getAttribute('aria-current')).toBe('true');
+    expect(current.hasAttribute('aria-current')).toBe(false);
   });
 });
 

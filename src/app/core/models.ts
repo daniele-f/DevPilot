@@ -65,7 +65,7 @@ export interface Activity {
   actor_id?: string | null;
   note_id?: string | null;
   note_created_at?: string | null;
-  kind: "created" | "changed" | "note_edited" | "note_deleted" | "preview";
+  kind: "created" | "changed" | "note_edited" | "note_deleted" | "preview" | "brainstorm_started";
   field: string | null;
   old_value: unknown;
   new_value: unknown;
@@ -106,20 +106,25 @@ export function validateItem(draft: ItemDraft): ItemDraft {
   return { title, description: draft.description, type: draft.type, priority: draft.priority, status: draft.status,
     next_actor: draft.next_actor ?? null, next_action: (draft.next_action ?? "").trim(), acceptance_criteria };
 }
+export function storySearchMatcher(query: string) {
+  const term = query.trim().toLowerCase();
+  // The ID button copies "#number - title". The title may have changed since then.
+  const referencedNumber = /^#(\d+)(?:$|\s+-\s+\S)/.exec(term)?.[1];
+  return (story: Pick<Item, "card_number" | "title" | "description">) =>
+    referencedNumber
+      ? String(story.card_number) === referencedNumber
+      : `${story.card_number ?? ""} ${story.title} ${story.description}`.toLowerCase().includes(term);
+}
 export function visibleItems(
   items: Item[],
   archived: boolean,
   query: string,
 ): Item[] {
-  const term = query.trim().toLowerCase();
-  // The ID button copies "#number - title". The title may have changed since then.
-  const referencedNumber = /^#(\d+)(?:$|\s+-\s+\S)/.exec(term)?.[1];
+  const matchesSearch = storySearchMatcher(query);
   return items.filter(
     (i) =>
       Boolean(i.archived_at) === archived &&
       (archived || i.status !== "done" || !(i.published ?? i.published_with_milestone)) &&
-      (referencedNumber
-        ? String(i.card_number) === referencedNumber
-        : `${i.card_number ?? ""} ${i.title} ${i.description}`.toLowerCase().includes(term)),
+      matchesSearch(i),
   ).sort((a, b) => (a.lane_position ?? 0) - (b.lane_position ?? 0));
 }

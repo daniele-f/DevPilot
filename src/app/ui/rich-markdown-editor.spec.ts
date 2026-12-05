@@ -13,7 +13,7 @@ const secondImage = '![Second screenshot](/api/note-images/22222222-2222-2222-22
   providers: [{ provide: MARKDOWN_RICH_MODE, useValue: signal(true) }],
   template: `<textarea dpRichMarkdown [richMarkdownSeparateImages]="true" [value]="body()"
     [placeholder]="placeholder()" [richMarkdownVisualPlaceholder]="showPreview()"
-    (input)="body.set($any($event.target).value)"></textarea>`,
+    (input)="body.set($any($event.target).value)"></textarea><button type="button">Next field</button>`,
 })
 class TestField {
   readonly body = signal(`Original text.\n\n${firstImage}\n\n${secondImage}`);
@@ -22,6 +22,42 @@ class TestField {
 }
 
 afterEach(() => TestBed.resetTestingModule());
+
+it('keeps focus and caret when a finished attachment upload updates the field', () => {
+  const fixture = TestBed.createComponent(TestField);
+  const field = fixture.componentInstance;
+  field.body.set('Original text.');
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  const editable = () => root.querySelector<HTMLElement & { editor: Editor }>('.rich-markdown-input')!;
+  editable().editor.commands.setTextSelection(10);
+  editable().editor.view.focus();
+  expect(root.ownerDocument.activeElement).toBe(editable());
+
+  field.body.set(`Original text.\n\n${firstImage}`);
+  fixture.detectChanges();
+
+  expect(root.ownerDocument.activeElement).toBe(editable());
+  expect(editable().editor.state.selection.from).toBe(10);
+  editable().editor.commands.insertContent('new ');
+  expect(field.body()).toBe(`Original new text.\n\n${firstImage}`);
+});
+
+it('does not steal focus if the user moves away before the attachment finishes', () => {
+  const fixture = TestBed.createComponent(TestField);
+  const field = fixture.componentInstance;
+  field.body.set('Original text.');
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  root.querySelector<HTMLElement>('.rich-markdown-input')!.focus();
+  const nextField = root.querySelector('button')!;
+  nextField.focus();
+
+  field.body.set(`Original text.\n\n${firstImage}`);
+  fixture.detectChanges();
+
+  expect(root.ownerDocument.activeElement).toBe(nextField);
+});
 
 it('shows a live placeholder outside the rich document without filling the draft', () => {
   const fixture = TestBed.createComponent(TestField);

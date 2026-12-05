@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { Component, DestroyRef, OnChanges, SimpleChanges, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CODEX_RUNS, CodexModel } from '../core/codex-runs';
@@ -8,7 +9,7 @@ import { ErrorNotice } from './error-notice';
 @Component({
   selector: 'dp-codex-model-picker',
   host: { '[class.compact]': 'compact()' },
-  imports: [FormsModule, ErrorNotice],
+  imports: [LoadingDots, FormsModule, ErrorNotice],
   template: `
     @if (client?.modelPreference) {
       <label>
@@ -27,8 +28,8 @@ import { ErrorNotice } from './error-notice';
       @if (preview()) {
         <small class="muted">The preview offers sample models and saves changes here only.</small>
       }
-      @if (loadingModels()) { <small class="muted" role="status">Loading models<span class="loading-dots" aria-hidden="true">…</span></small> }
-      @if (saving()) { <small class="muted" role="status">Saving model<span class="loading-dots" aria-hidden="true">…</span></small> }
+      @if (loadingModels()) { <small class="muted" role="status">Loading models<dp-loading-dots /></small> }
+      @if (saving()) { <small class="muted" role="status">Saving model<dp-loading-dots /></small> }
       @if (error()) { <dp-error-notice context="Couldn’t load or save the model preference." [error]="error()" /> }
       @if (catalogError()) {
         <dp-error-notice context="Couldn’t load available models." [error]="catalogError()" />

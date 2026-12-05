@@ -1,3 +1,4 @@
+import { LoadingDots } from './ui/loading-dots';
 import { BrandLoadingStatus, LoadingPhase } from './ui/brand-loading-status';
 import { ErrorNotice } from './ui/error-notice';
 import { version as appVersion } from '../../package.json';
@@ -11,12 +12,14 @@ import {
   type GlobalSettingsSection, type ProjectSettingsSection, type SettingsSection,
 } from './core/panel-state';
 import { BoardKeyboard } from './ui/board-keyboard';
+import { BoardStatusMotion } from './ui/board-status-motion';
+import { prepareBoardCardLanding } from './ui/board-card-landing';
 import { Component, HostListener, Injector, afterEveryRender, afterNextRender, computed, effect, inject, linkedSignal, signal, viewChild } from "@angular/core";
 import { CODEX_RUNS, CodexOverview } from './core/codex-runs';
 import { AI_CONNECTIONS } from './core/connections';
 import { FormsModule } from "@angular/forms";
 import { DatePipe, TitleCasePipe } from "@angular/common";
-import { CdkDragDrop, CdkDragEnter, DragDropModule } from "@angular/cdk/drag-drop";
+import { CdkDragDrop, CdkDragEnter, CdkDragMove, DragDropModule } from "@angular/cdk/drag-drop";
 import { A11yModule } from "@angular/cdk/a11y";
 import { AUTH } from "./core/auth";
 import { REPOSITORY, StoryView } from "./core/repository";
@@ -57,6 +60,7 @@ import { CardReferenceTransition } from './ui/card-reference-transition';
 import { ModalDialog } from './ui/modal-dialog';
 import { BrowserNotifications } from './core/browser-notifications';
 import { GitGraph, type GitGraphPanelState } from './ui/git-graph';
+import { GitStashes } from './ui/git-stash-dialog';
 import type { GitGraphPage, GitLogFilters } from './core/git-graph';
 import { GitHistoryCache } from './core/git-history-cache';
 import { ProjectPlanningPanel, type PlanningView } from './ui/project-planning';
@@ -65,7 +69,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
 @Component({
   selector: "app-root",
-  imports: [ModalDialog, CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard,
+  imports: [LoadingDots, ModalDialog, CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard, BoardStatusMotion, GitStashes,
     FormsModule,
     DatePipe,
     TitleCasePipe,
@@ -567,6 +571,8 @@ export class App {
   readonly toast = signal("");
   // Keep this through CDK's release and cleanup. Only a new press starts a new pointer gesture.
   protected boardDragStarted = false;
+  protected readonly hoveredCollapsedDropLane = signal<HTMLElement | null>(null);
+  protected readonly prepareBoardCardLanding = prepareBoardCardLanding;
   readonly filtered = computed(() =>
     visibleItems(this.store.items(), this.archived(), this.search()),
   );
@@ -1242,13 +1248,25 @@ export class App {
     }
   }
   appendLanePlaceholder(event: CdkDragEnter<Status, unknown>): void {
-    if (event.item.dropContainer === event.container) return;
-    // Sorting is disabled, so this position stays fixed until the card leaves.
-    event.container.element.nativeElement
-      .appendChild(event.item.getPlaceholderElement());
+    const cards = event.container.element.nativeElement.querySelector(
+      ':scope > .column-items:not([inert]) > .lane-cards:not(.lane-cards-leave)',
+    );
+    const placeholder = event.item.getPlaceholderElement();
+    // Keep the original position when returning to the source lane, if CDK found it.
+    if (event.item.dropContainer !== event.container || placeholder.parentElement !== cards) {
+      cards?.insertBefore(placeholder, cards.querySelector(':scope > .add-idea-box'));
+    }
+  }
+  protected updateCollapsedDropLane(event: CdkDragMove<Item>): void {
+    if (this.expandedLaneCount() === this.statuses.length) return;
+    // CDK keeps the last container active between lanes. Hit-test the actual pointer
+    // so the collapsed-lane indicator clears over a gap as well as over another lane.
+    const { x, y } = event.pointerPosition;
+    const hit = event.source.element.nativeElement.ownerDocument.elementFromPoint(x, y);
+    this.hoveredCollapsedDropLane.set(hit?.closest<HTMLElement>('.workspace-board > .lane-collapsed') ?? null);
   }
   drop(event: CdkDragDrop<Status, Status, Item>): void {
-    if (event.previousContainer !== event.container)
+    if (event.isPointerOverContainer && event.previousContainer !== event.container)
       void this.changeStatus(event.item.data, event.container.data);
   }
   async changeListStatus(item: Item, event: Event): Promise<void> {

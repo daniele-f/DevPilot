@@ -29,6 +29,13 @@ if (!HTMLElement.prototype.scrollTo) {
 if (!HTMLElement.prototype.scrollIntoView) {
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value() {} });
 }
+// jsdom has no layout, but ProseMirror reads range geometry when scrolling to the caret.
+if (!Range.prototype.getClientRects) {
+  Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] });
+}
+if (!Range.prototype.getBoundingClientRect) {
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() });
+}
 
 function stubMatchMedia(reducedMotion: boolean): void {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -54,6 +61,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.removeItem("devpilot-sidebar-collapsed");
   localStorage.removeItem("devpilot-collapsed-lanes");
+  localStorage.removeItem('devpilot-story-sections');
   localStorage.removeItem('devpilot-panels:u1');
   localStorage.removeItem('devpilot-panels:u2');
   localStorage.removeItem('devpilot-display-name:hosted:u1');
@@ -882,15 +890,23 @@ describe("collapsible lanes", () => {
 
   it("accepts a drop into a collapsed lane and updates its count without expanding", async () => {
     const { fixture, app } = await setup({ saveItem: async (_project, draft) => ({ ...item, ...draft }) });
-    app.toggleLane('done');
-    await fixture.whenStable();
     const lanes = fixture.debugElement.queryAll(By.directive(CdkDropList));
     const target = lanes.find(lane => lane.injector.get(CdkDropList).data === 'done')!;
-    target.triggerEventHandler('cdkDropListDropped', {
+    app.toggleLane('done');
+    await fixture.whenStable();
+    expect(fixture.debugElement.queryAll(By.directive(CdkDropList)).map(lane => lane.nativeElement))
+      .toContain(target.nativeElement);
+    expect(target.nativeElement.classList.contains('lane-collapsed')).toBe(true);
+    const drop = {
       previousContainer: lanes[0].injector.get(CdkDropList),
       container: target.injector.get(CdkDropList),
       item: { data: item },
-    });
+    };
+    target.triggerEventHandler('cdkDropListDropped', { ...drop, isPointerOverContainer: false });
+    await fixture.whenStable();
+    expect(app.store.items()[0].status).toBe(item.status);
+
+    target.triggerEventHandler('cdkDropListDropped', { ...drop, isPointerOverContainer: true });
     await fixture.whenStable();
     expect(app.store.items()[0].status).toBe('done');
     expect(app.laneCollapsed('done')).toBe(true);
@@ -1246,7 +1262,8 @@ describe("workspace session lifecycle", () => {
     const reopened = fixture.nativeElement.querySelector("#item-title") as HTMLTextAreaElement;
     reopened.value = "Discard me";
     reopened.dispatchEvent(new Event("input", { bubbles: true }));
-    reopened.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('.sheet-header [aria-label="Close story"]').click();
     await fixture.whenStable();
     expect(app.panel()).not.toBeNull();
     const panel = fixture.debugElement.query(By.directive(ItemPanel)).componentInstance as ItemPanel;

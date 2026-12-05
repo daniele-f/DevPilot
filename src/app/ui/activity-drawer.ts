@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { NoteContent } from './note-content';
@@ -18,7 +19,7 @@ export interface ActivityGroup {
 
 @Component({
   selector: 'dp-activity-drawer',
-  imports: [BrandLoadingStatus, CardText, MarkdownLabel, NoteContent, ErrorNotice, A11yModule, Icon],
+  imports: [LoadingDots, BrandLoadingStatus, CardText, MarkdownLabel, NoteContent, ErrorNotice, A11yModule, Icon],
   templateUrl: './activity-drawer.html',
   styleUrls: ['./activity-drawer.css', './story-open.css'],
   host: { '(keydown.escape)': 'escape($event)' },

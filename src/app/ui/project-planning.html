@@ -5,7 +5,7 @@
   </div>
 }
 @if (loading()) {
-  <p class="muted" role="status">Loading project planning<span class="loading-dots" aria-hidden="true">…</span></p>
+  <p class="muted" role="status">Loading project planning<dp-loading-dots /></p>
 } @else if (view() === 'milestones') {
   @if (milestone(); as current) {
     <section class="planning-section" aria-labelledby="milestone-heading">
@@ -141,7 +141,10 @@
       <button type="button" class="text-button" (click)="releaseId.set(null); commit.set(null)">All releases</button>
       <div class="planning-heading">
         <div>
-          <h2 id="releases-heading">{{ releaseLabel(record) }}</h2>
+          <div class="release-title">
+            <h2 id="releases-heading">{{ releaseLabel(record) }}</h2>
+            <ng-container *ngTemplateOutlet="releaseCiIcon; context: { $implicit: record, detail: true }" />
+          </div>
           <p class="muted">{{ record.published_at | date:'medium' }} · {{ record.stories.length }}
             {{ record.stories.length === 1 ? 'story' : 'stories' }} · {{ record.branch }}</p>
         </div>
@@ -151,6 +154,42 @@
           </a>
         }
       </div>
+      @if (record.ci; as ci) {
+        @if (ciDetails()) {
+          <section class="planning-group" aria-labelledby="release-ci-heading">
+            <h3 id="release-ci-heading">{{ ciLabels[ci.status] }}</h3>
+            @if (ci.detail) { <p class="muted">{{ ci.detail }}</p> }
+            @if (ci.jobs?.length) {
+              <ul class="planning-list">
+                @for (job of ci.jobs; track job.id) {
+                  <li>
+                    <a class="text-button" [href]="job.url" target="_blank" rel="noopener noreferrer">{{ job.name }}</a>
+                    @if (job.steps.length) { <span class="muted">{{ job.steps.join(', ') }}</span> }
+                  </li>
+                }
+              </ul>
+            } @else if (ci.status === 'failed') {
+              <p class="muted">GitHub did not provide failed job details.</p>
+            }
+            <div class="planning-actions">
+              @if (ci.status === 'failed' && canPublish() && !ci.repair_started) {
+                <button type="button" class="primary" [disabled]="busy()" (click)="fixCi(record)">
+                  {{ ciFixing() ? 'Starting Codex…' : 'Fix with Codex' }}
+                </button>
+              }
+              @if (ci.repair_item_id; as repairId) {
+                <button type="button" class="secondary" [disabled]="busy()" (click)="openStory.emit(repairId)">Open repair card</button>
+              }
+              @if (ci.url) {
+                <a class="text-button" [href]="ci.url" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+              }
+              @if (canPublish() && (ci.status === 'failed' || ci.status === 'missing' || ci.status === 'unavailable')) {
+                <button type="button" class="text-button" [disabled]="busy()" (click)="recheckCi(record)">Check GitHub again</button>
+              }
+            </div>
+          </section>
+        }
+      }
       @if (commit(); as details) {
         <div class="planning-group" aria-live="polite">
           <h3>{{ details.subject }}</h3>
@@ -184,7 +223,10 @@
       <ul class="planning-list">
         @for (record of state().releases; track record.id) {
           <li>
-            <button type="button" class="text-button story-link" (click)="openRelease(record.id)">{{ releaseLabel(record) }}</button>
+            <div class="story-link release-title">
+              <button type="button" class="text-button" (click)="openRelease(record.id)">{{ releaseLabel(record) }}</button>
+              <ng-container *ngTemplateOutlet="releaseCiIcon; context: { $implicit: record, detail: false }" />
+            </div>
             <time [attr.datetime]="record.published_at">{{ record.published_at | date:'mediumDate' }}</time>
             <span class="muted">{{ record.stories.length }} {{ record.stories.length === 1 ? 'story' : 'stories' }} · {{ record.branch }}</span>
           </li>
@@ -195,6 +237,23 @@
     }
   </section>
 }
+
+<ng-template #releaseCiIcon let-record let-detail="detail">
+  @if (record.ci; as ci) {
+    <button type="button" class="icon-button release-ci-icon" [class.ci-passed]="ci.status === 'passed'"
+      [class.ci-failed]="ci.status === 'failed'" [title]="ciLabel(ci.status)"
+      [attr.aria-label]="ciLabel(ci.status) + '. Show CI details'"
+      [attr.aria-expanded]="detail ? ciDetails() : null" (click)="showCi(record, detail)">
+      @switch (ci.status) {
+        @case ('running') { <span class="codex-work-spinner" aria-hidden="true"></span> }
+        @case ('passed') { <dp-icon name="check" /> }
+        @case ('failed') { <dp-icon name="close" /> }
+        @case ('waiting') { <dp-icon name="activity" /> }
+        @default { <dp-icon name="minimise" /> }
+      }
+    </button>
+  }
+</ng-template>
 
 <ng-template #milestoneGroup let-heading="heading" let-rows="rows">
   <section class="planning-group">
@@ -312,8 +371,47 @@
           } @else if (draft.ready) {
             @if (draft.commit && !versionChanged()) {
               <p role="status" class="planning-copy">Release candidate <code>{{ draft.commit }}</code></p>
-              <p>Run this from the project’s Git folder to test the candidate before publishing.</p>
-              <p class="planning-copy"><code>git worktree add --detach ../devpilot-release-{{ draft.token }} {{ draft.commit }}</code></p>
+              @if (draft.ci_required) {
+                <section class="planning-group" aria-labelledby="candidate-ci-heading">
+                  <h3 id="candidate-ci-heading">Release CI</h3>
+                  <p class="muted">GitHub checks this exact commit on a temporary branch. Publish unlocks only after it passes.</p>
+                  @if (draft.ci; as ci) {
+                    <p class="planning-actions" role="status">
+                      @switch (ci.status) {
+                        @case ('running') { <span class="codex-work-spinner" aria-hidden="true"></span> }
+                        @case ('passed') { <dp-icon name="check" /> }
+                        @case ('failed') { <dp-icon name="close" /> }
+                        @case ('waiting') { <dp-icon name="activity" /> }
+                      }
+                      {{ ciLabels[ci.status] }}
+                    </p>
+                    @if (ci.detail) { <p class="muted">{{ ci.detail }}</p> }
+                    @if (ci.jobs?.length) {
+                      <ul class="planning-list">
+                        @for (job of ci.jobs; track job.id) {
+                          <li>
+                            <a class="text-button" [href]="job.url" target="_blank" rel="noopener noreferrer">{{ job.name }}</a>
+                            @if (job.steps.length) { <span class="muted">{{ job.steps.join(', ') }}</span> }
+                          </li>
+                        }
+                      </ul>
+                    }
+                  }
+                  <div class="planning-actions">
+                    @if (!draft.ci || draft.ci.status === 'failed' || draft.ci.status === 'missing' || draft.ci.status === 'unavailable') {
+                      <button type="button" class="secondary" [disabled]="busy()" (click)="runCandidateCi()">
+                        {{ draft.ci ? 'Run CI again' : 'Run CI' }}
+                      </button>
+                    }
+                    @if (draft.ci?.url; as url) {
+                      <a class="text-button" [href]="url" target="_blank" rel="noopener noreferrer">View run on GitHub</a>
+                    }
+                  </div>
+                </section>
+              } @else {
+                <p>Run this from the project's Git folder to test the candidate before publishing.</p>
+                <p class="planning-copy"><code>git worktree add --detach ../devpilot-release-{{ draft.token }} {{ draft.commit }}</code></p>
+              }
             } @else if (!draft.commit) {
               <p role="status">Refresh the batch to prepare a testable release candidate.</p>
             }
@@ -334,7 +432,7 @@
           <label class="release-notes">Release notes<textarea name="releaseNotes" rows="5" maxlength="20000"
             [(ngModel)]="notes" [disabled]="busy()"></textarea></label>
         } @else if (busy()) {
-          <p role="status">Checking the release batch<span class="loading-dots" aria-hidden="true">…</span></p>
+          <p role="status">Checking the release batch<dp-loading-dots /></p>
         }
       </div>
       <footer [dpConfirmationOptions]="true">
@@ -342,7 +440,8 @@
         <button type="submit" form="release-version-form" class="secondary" [disabled]="busy()">
           {{ versionChanged() ? 'Update candidate' : 'Refresh batch' }}
         </button>
-        <button type="button" class="primary" [disabled]="busy() || versionChanged() || !preview()?.ready || !preview()?.commit" (click)="publish()">
+        <button type="button" class="primary" [disabled]="busy() || versionChanged() || !preview()?.ready || !preview()?.commit ||
+          (preview()?.ci_required && preview()?.ci?.status !== 'passed')" (click)="publish()">
           @if (preview(); as draft) {
             Publish {{ draft.stories.length }} {{ draft.stories.length === 1 ? 'story' : 'stories' }} to {{ draft.branch }}
           } @else { Publish to main }

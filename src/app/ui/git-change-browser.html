@@ -1,0 +1,143 @@
+@if (files().length) {
+<div class="change-browser-layout">
+  <div class="changes-tree" role="group" aria-label="Changed file selector">
+    <ng-container *ngTemplateOutlet="changeFolder; context: { $implicit: changedTree(), depth: 0 }" />
+  </div>
+  @if (variant() === 'panel') {
+    <section class="inline-diff" [attr.aria-labelledby]="titleId"
+      (keydown.arrowleft)="navigateDiffFile($event, -1)" (keydown.arrowright)="navigateDiffFile($event, 1)"
+      (keydown.arrowup)="jumpToChange(-1, $event)" (keydown.arrowdown)="jumpToChange(1, $event)">
+      <header><h2 [id]="titleId">{{ diffFile() || 'File diff' }}</h2></header>
+      @if (diffFile()) { <ng-container *ngTemplateOutlet="diffContent" /> }
+    </section>
+  }
+</div>
+}
+<ng-template #changeFolder let-folder let-depth="depth">
+  <details class="change-folder" [style.--tree-depth]="depth" open>
+    <summary>
+      <dp-icon class="folder-caret" name="chevron-down" />
+      <dp-icon name="folder" /> <dp-history-match-text class="folder-label" [text]="folder.name" [words]="depth ? matchWords() : []" />
+      <small>{{ folder.count }} {{ folder.count === 1 ? 'file' : 'files' }}</small>
+    </summary>
+    @for (child of folder.folders.values(); track child.name) {
+      <ng-container *ngTemplateOutlet="changeFolder; context: { $implicit: child, depth: depth + 1 }" />
+    }
+    @for (file of folder.files; track file.path) {
+      @let letter = file.status.charAt(0);
+      @let meaning = fileStatusNames[letter] ?? 'Unknown status';
+      <button type="button" class="file" [disabled]="disabled()" [title]="file.path"
+        [attr.aria-label]="'View diff for ' + file.path" [attr.aria-description]="meaning"
+        [attr.aria-current]="variant() === 'panel' && diffFile() === file.path ? 'true' : null"
+        (click)="openFileDiff(file.path)">
+        <code [attr.data-status]="letter" [title]="meaning"><span aria-hidden="true">{{ fileStatusSymbols[letter] ?? letter }}</span><span class="sr-only">{{ meaning }}</span></code>
+        @let label = fileTreeLabel(file.name, file.path);
+        @let dot = file.name.lastIndexOf('.');
+        @let split = dot > 0 && dot < file.name.length - 1 ? label.length - file.name.length + dot : label.length;
+        <span class="file-name" [title]="file.path">
+          <dp-history-match-text class="file-stem" [text]="label" [words]="matchWords()" [end]="split" />
+          @if (split < label.length) {
+            <dp-history-match-text class="file-extension" [text]="label" [words]="matchWords()" [start]="split" />
+          }
+        </span>
+      </button>
+    }
+  </details>
+</ng-template>
+
+@if (variant() === 'compact') {
+<dialog #diffPanel dpModalDialog [openOnRender]="false" closedby="any"
+  class="file-diff" [attr.aria-labelledby]="titleId"
+  (keydown.arrowleft)="navigateDiffFile($event, -1, diffPanel)" (keydown.arrowright)="navigateDiffFile($event, 1, diffPanel)"
+  (keydown.arrowup)="jumpToChange(-1, $event)" (keydown.arrowdown)="jumpToChange(1, $event)"
+  (keydown.escape)="$event.stopPropagation()" (close)="clearFileDiff()">
+  <header>
+    <h2 [id]="titleId">{{ diffFile() }}</h2>
+    <button type="button" class="secondary" autofocus (click)="diffPanel.close()">Close</button>
+  </header>
+  <ng-container *ngTemplateOutlet="diffContent" />
+</dialog>
+}
+
+<ng-template #diffContent>
+  <div class="diff-toolbar">
+    <button type="button" class="icon-button" aria-label="Previous change" aria-keyshortcuts="ArrowUp" title="Previous change (↑)"
+      [disabled]="activeChange() <= 0" (click)="jumpToChange(-1)"><dp-icon name="arrow-up" /></button>
+    <span class="diff-counter" role="status" title="Current change / total changes"><span class="sr-only">Change </span>{{ activeChange() + 1 }}/{{ changeSections().length }}</span>
+    <button type="button" class="icon-button" aria-label="Next change" aria-keyshortcuts="ArrowDown" title="Next change (↓)"
+      [disabled]="activeChange() + 1 >= changeSections().length" (click)="jumpToChange(1)"><dp-icon name="arrow-down" /></button>
+    @let index = diffFileIndex();
+    <button type="button" class="icon-button" aria-label="Previous changed file" aria-keyshortcuts="ArrowLeft" title="Previous changed file (←)"
+      [disabled]="index <= 0" (click)="moveDiffFile(-1)"><dp-icon name="arrow-left" /></button>
+    <span class="diff-counter" role="status">{{ index + 1 }}/{{ diffPaths().length }}</span>
+    <button type="button" class="icon-button" aria-label="Next changed file" aria-keyshortcuts="ArrowRight" title="Next changed file (→)"
+      [disabled]="index < 0 || index + 1 >= diffPaths().length" (click)="moveDiffFile(1)"><dp-icon name="arrow" /></button>
+  @if (supportsFullFile() && (diffSections().length || fullFile())) {
+    @let foldLabel = fullFile() ? 'Show changed sections' : 'Show entire file';
+    <button type="button" class="icon-button" [attr.aria-label]="foldLabel" [title]="foldLabel" (click)="toggleFileContext()">
+      <dp-icon [name]="fullFile() ? 'collapse-all' : 'expand-all'" />
+    </button>
+  }
+    <button type="button" class="diff-wrap" [attr.aria-pressed]="wrapText()" (click)="toggleWrapText()">Wrap text</button>
+    <div class="diff-layout" role="group" aria-label="Diff layout">
+      <button type="button" aria-label="Side by side" title="Side by side" [attr.aria-pressed]="sideBySide()" (click)="setSideBySide(true)"><dp-icon name="diff-split" /></button>
+      <button type="button" aria-label="Unified" title="Unified" [attr.aria-pressed]="!sideBySide()" (click)="setSideBySide(false)"><dp-icon name="diff-unified" /></button>
+    </div>
+  </div>
+  @if (diffLoading()) {
+    <p role="status">Loading diff<dp-loading-dots /></p>
+  } @else if (diffStatus()) { <p role="status">{{ diffStatus() }}</p> }
+  @else {
+    <div class="diff-body">
+    @if (diffScrollsVertically() && sideBySide() && diffSections().length) { <dp-diff-minimap [pane]="diffScroll" side="left" /> }
+    <div #diffScroll class="diff-scroll" [attr.data-wrap]="wrapText() ? 'on' : 'off'" [class.linked-split]="linkedSplit()"
+      tabindex="0" role="region" aria-label="File diff"
+      (keydown.arrowleft)="allowSplitScroll($event, diffScroll)" (keydown.arrowright)="allowSplitScroll($event, diffScroll)">
+      <div class="diff-scroll-track">
+      <div #diffContentBody class="diff-content">
+      @if (sideBySide() && diffSections().length) {
+        <div class="split-headings"><span>Before {{ beforeLabel() }}</span><span>After {{ afterLabel() }}</span></div>
+      }
+      @for (section of diffSections(); track $index; let index = $index) {
+        @let folded = sectionCollapsed(index);
+        @if (!fullFile()) {
+        <button type="button" class="diff-section" [attr.aria-expanded]="!folded" (click)="toggleSection(index)">
+          <dp-icon [name]="folded ? 'lane-expand' : 'chevron-down'" />
+          {{ section.title }} <code>{{ section.range }}</code>
+        </button>
+        }
+        @if (!folded) {
+          @if (sideBySide()) {
+            @for (row of splitSections()[index]; track $index) {
+              <div class="split-row" [attr.data-gap-start]="row.gapStart" [attr.data-change-start]="row.changeStart" [class.current-change]="row.changeStart === activeChange()">
+                <div class="diff-line split-left" [attr.data-change]="row.left?.kind">
+                  <span class="split-code"><code>@if (row.inline; as edits) {@for (run of edits.before; track $index) {<span [class.inline-edit]="run.changed">{{ run.text }}</span>}} @else {{{ row.left?.text }}}</code></span>
+                  <span class="line-number">{{ row.left?.before }}</span>
+                </div>
+                <div class="diff-line split-right" [attr.data-change]="row.right?.kind">
+                  <span class="line-number">{{ row.right?.after }}</span><span class="split-code"><code>@if (row.inline; as edits) {@for (run of edits.after; track $index) {<span [class.inline-edit]="run.changed">{{ run.text }}</span>}} @else {{{ row.right?.text }}}</code></span>
+                </div>
+              </div>
+            }
+          } @else {
+          <div class="diff-lines">
+            @for (line of section.lines; track $index) {
+              <div class="diff-line" [attr.data-change]="line.kind" [attr.data-change-start]="line.changeStart"
+                [class.current-change]="line.changeStart === activeChange()">
+                <span class="line-number" title="Before">{{ line.before }}</span>
+                <span class="line-number" title="After">{{ line.after }}</span>
+                @if (line.kind) {<span class="sr-only">{{ line.kind }}: </span>}
+                <code>@if (unifiedEdits()[index].get(line); as runs) {@for (run of runs; track $index) {<span [class.inline-edit]="run.changed">{{ run.text }}</span>}} @else {{{ line.text }}}</code>
+              </div>
+            }
+          </div>
+          }
+        }
+      } @empty { <pre>{{ diffPatch() }}</pre> }
+      </div>
+      </div>
+    </div>
+    @if (diffScrollsVertically() && diffSections().length) { <dp-diff-minimap [pane]="diffScroll" [side]="sideBySide() ? 'right' : 'unified'" /> }
+    </div>
+  }
+</ng-template>

@@ -1,12 +1,14 @@
+import { LoadingDots } from './loading-dots';
 import { Component, computed, input } from '@angular/core';
 import { CodexRun } from '../core/codex-runs';
 
 @Component({
   selector: 'dp-codex-status-pill',
+  imports: [LoadingDots],
   template: `
     <span class="codex-work-indicator" role="status" [class.codex-work-waiting]="status() === 'waiting' || status() === 'needs_input'">
       @if (status() === 'starting' || status() === 'running') { <span class="codex-work-spinner" aria-hidden="true"></span> }
-      <span>{{label()}}@if (status() === 'starting') { <span class="loading-dots" aria-hidden="true">…</span> }</span>
+      <span>{{label()}}@if (status() === 'starting') { <dp-loading-dots /> }</span>
     </span>
   `,
 })

@@ -3,6 +3,13 @@ import { git } from './card-worktrees.mjs';
 import { ancestor, mainRef } from './project-integration.mjs';
 import { fail } from './workspace.mjs';
 
+export function githubRepository(remote) {
+  const path = /^git@github\.com:([^?#]+)$/i.exec(remote)?.[1] ??
+    /^(?:https:\/\/(?:[^/@]+@)?github\.com|ssh:\/\/git@(?:github\.com|ssh\.github\.com:443))\/([^?#]+)$/i.exec(remote)?.[1];
+  const name = path?.replace(/\.git\/?$/i, '').replace(/\/$/, '');
+  return /^[\w-]+\/[\w.-]+$/.test(name ?? '') && !name.endsWith('/.') && !name.endsWith('/..') ? name : null;
+}
+
 function destination(root) {
   if (!git(root, 'remote').split('\n').includes('origin')) return null;
   const urls = git(root, 'remote', 'get-url', '--push', '--all', 'origin').split('\n');
@@ -24,7 +31,7 @@ function tip(root, url) {
 
 export function readReleaseRemote(root) {
   const remote = destination(root);
-  return remote ? { key: remote.key, head: tip(root, remote.url) } : null;
+  return remote ? { key: remote.key, head: tip(root, remote.url), github: githubRepository(remote.url) } : null;
 }
 
 function contains(root, head, commit) {
@@ -33,7 +40,8 @@ function contains(root, head, commit) {
 
 export function verifyReleaseRemote(root, remote, candidate) {
   const current = readReleaseRemote(root);
-  if (current?.key !== remote?.key || current?.head !== remote?.head)
+  if (current?.key !== remote?.key || current?.head !== remote?.head ||
+      (current?.github ?? null) !== (remote?.github ?? null))
     fail(409, 'Origin/main or its push destination changed. Refresh and review the release before publishing.');
   if (candidate) verifyReleaseAncestry(root, remote, candidate);
 }
@@ -67,4 +75,28 @@ export function pushRelease(root, remote, candidate) {
   remoteGit(root, 'Could not push the reviewed release to origin/main. Check Git credentials, branch protection, or remote changes, then retry.',
     'push', '--no-follow-tags', '--recurse-submodules=no',
     `--force-with-lease=${mainRef}:${remote.head ?? ''}`, '--', current.url, `${candidate}:${mainRef}`);
+}
+
+function candidateRef(branch) {
+  if (!/^devpilot-ci\/[a-f0-9-]{36}$/.test(branch)) fail(409, 'Invalid release CI branch.');
+  return 'refs/heads/' + branch;
+}
+
+export function pushReleaseCandidate(root, remote, candidate, branch) {
+  const current = destination(root);
+  if (!current || current.key !== remote.key || githubRepository(current.url) !== remote.github)
+    fail(409, 'The GitHub push destination changed. Refresh the release candidate.');
+  const ref = candidateRef(branch);
+  remoteGit(root, 'Could not push the temporary CI branch to GitHub. Check Git credentials and branch rules.',
+    'push', '--no-follow-tags', '--recurse-submodules=no', `--force-with-lease=${ref}:`,
+    '--', current.url, `${candidate}:${ref}`);
+}
+
+export function removeReleaseCandidate(root, remote, candidate, branch) {
+  const current = destination(root);
+  if (!current || current.key !== remote.key) return;
+  const ref = candidateRef(branch);
+  remoteGit(root, 'Could not remove the temporary CI branch.',
+    'push', '--no-follow-tags', '--recurse-submodules=no', `--force-with-lease=${ref}:${candidate}`,
+    '--', current.url, `:${ref}`);
 }

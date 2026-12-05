@@ -203,7 +203,7 @@
             (projectAction)="showProjectForm($event, projectId)" [local]="auth.local" [refreshVersion]="store.refreshVersion()" />
         }
       } @loading (after 100ms) {
-        <p class="muted" role="status">Loading {{ settingsTitle() }}<span class="loading-dots" aria-hidden="true">…</span></p>
+        <p class="muted" role="status">Loading {{ settingsTitle() }}<dp-loading-dots /></p>
       } @error {
         <dp-error-notice error="Settings could not load. Reload the page and try again." />
       }
@@ -263,7 +263,7 @@
                 (showView)="projectView.set($event)" (openStory)="openPlanningStory($event)"
                 (addIdea)="openItem(null, 'ideas', $event)" (published)="store.refreshItems(true)" />
               } @loading (after 100ms) {
-                <p class="muted" role="status">Loading project planning<span class="loading-dots" aria-hidden="true">…</span></p>
+                <p class="muted" role="status">Loading project planning<dp-loading-dots /></p>
               } @error {
                 <dp-error-notice error="Project planning could not load. Reload the page and try again." />
               }
@@ -278,6 +278,9 @@
           <button dpReopenLastStory (click)="reopenLastStory()"
             [disabled]="!lastStory() || reopening() || store.busy() || store.loading()"></button>
           @if (historyOpen()) {
+            @if (!previewContext() && store.projectId(); as projectId) {
+              @for (id of [projectId]; track id) { <dp-git-stashes [projectId]="id" /> }
+            }
             <label dpStorySearch label="Search loaded commits" placeholder="Search loaded commits…"
               [query]="historyQuery()" (queryChange)="historyQuery.set($event)"
               (keydown.enter)="historyGraph()?.searchEnter($event)"
@@ -333,12 +336,16 @@
       </div>
       } @else if(view()==='board' && !archived()){
       <div class="board board-lane-motion workspace-board" dpBoardKeyboard cdkDropListGroup
+        [dpBoardStatusMotion]="openPanelRemoved() || referenceNavigating() ? null : openPanelItem()"
         (pointerdown)="resetBoardDragClickGuard()"
         [style.grid-template-columns]="boardColumns()" [style.--lane-count]="statuses.length"
         [style.--expanded-lane-count]="expandedLaneCount()">
         @for(status of statuses;track status.id){
         @let count = column(status.id).length;
-        <section class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)" [style.--column-color]="status.color">
+        <section #lane class="board-column" [class.lane-collapsed]="laneCollapsed(status.id)" [attr.data-lane-status]="status.id"
+          [class.lane-drop-active]="hoveredCollapsedDropLane() === lane" [style.--column-color]="status.color"
+          cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true"
+          (cdkDropListEntered)="appendLanePlaceholder($event)" (cdkDropListDropped)="drop($event)">
           <header>
             <h2>
               <i class="status-dot" [style.background]="status.color"></i
@@ -358,19 +365,22 @@
             [attr.inert]="laneCollapsed(status.id) ? '' : null"
           >
             @if (!laneCollapsed(status.id)) {
-            <div class="lane-cards" animate.enter="lane-cards-enter" animate.leave="lane-cards-leave"
-              cdkDropList [cdkDropListData]="status.id" [cdkDropListSortingDisabled]="true"
-              (cdkDropListEntered)="appendLanePlaceholder($event)" (cdkDropListDropped)="drop($event)">
+            <div class="lane-cards" animate.enter="lane-cards-enter" animate.leave="lane-cards-leave">
             @for(item of column(status.id);track item.id){
             <article
               class="item-card"
+              [attr.data-board-card-id]="item.id"
               [class.codex-card-working]="codexWorking(item.id)"
               [class.codex-card-waiting]="codexWaiting(item.id)"
               cdkDrag
+              cdkDragPreviewClass="board-card-drag-preview"
               [cdkDragData]="item"
               [cdkDragDisabled]="store.busy()"
               [cdkDragStartDelay]="{touch:250,mouse:0}"
               (cdkDragStarted)="boardDragStarted = true"
+              (cdkDragMoved)="updateCollapsedDropLane($event)"
+              (cdkDragReleased)="prepareBoardCardLanding($event.source.getPlaceholderElement(), $event.source.dropContainer.element.nativeElement, $event.event)"
+              (cdkDragEnded)="hoveredCollapsedDropLane.set(null)"
             >
               <div role="button" tabindex="0"
                 class="card-open"
@@ -419,6 +429,11 @@
             }
           </div>
         </section>
+        }
+        @if (openPanelItem(); as movingStory) {
+          <article class="item-card board-status-motion-template" hidden inert aria-hidden="true">
+            <div class="card-open"><dp-board-card-content [item]="movingStory" [preview]="true" /></div>
+          </article>
         }
       </div>
       }@else{
@@ -521,7 +536,7 @@
 </dp-item-panel>}
 }
 } @loading (after 100ms) {
-  <div class="toast" role="status"><span>Loading story editor<span class="loading-dots" aria-hidden="true">…</span></span></div>
+  <div class="toast" role="status"><span>Loading story editor<dp-loading-dots /></span></div>
 } @error {
   @if (panel()) {
   <div class="toast"><dp-error-notice error="The story editor could not load. Reload the page and try again." /><button type="button" class="secondary" (click)="closeItem()">Close story editor</button></div>
@@ -591,7 +606,7 @@
           [disabled]="store.busy() || (mode !== 'create' && !projectFormTarget()) || (mode==='delete' ? deleteName!==projectFormTarget()?.name : !projectName.trim())"
         >
           @if (store.busy()) {
-            <span>Saving<span class="loading-dots" aria-hidden="true">…</span></span>
+            <span>Saving<dp-loading-dots /></span>
           } @else {
             {{ mode === 'delete' ? 'Delete project' : mode === 'create' ? 'Create project' : 'Save name' }}
           }

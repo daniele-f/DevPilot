@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs';
-import { git } from './card-worktrees.mjs';
+import { dirtyMergeWorktree, git } from './card-worktrees.mjs';
 import { fail } from './workspace.mjs';
 
 export const mainRef = 'refs/heads/main';
@@ -39,8 +39,8 @@ export function checkoutOf(root, ref) {
 }
 
 export function checkCheckout(checkout, base, head) {
-  if (git(checkout, 'status', '--porcelain'))
-    fail(409, 'The target worktree has uncommitted changes. Commit or stash them before continuing.');
+  if (git(checkout, 'status', '--porcelain', '--untracked-files=normal'))
+    dirtyMergeWorktree(checkout, 'The target worktree has uncommitted changes. Commit or stash them before continuing.');
   checkIgnoredCollisions(checkout, base, head);
 }
 

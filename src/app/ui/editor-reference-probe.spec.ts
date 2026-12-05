@@ -12,8 +12,9 @@ function mount(content: string) {
   editor = new Editor({ element, extensions: richMarkdownExtensions(), content, contentType: 'markdown' });
   vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({ pos: 3, inside: 0, affinity: 0 });
   const createRange = document.createRange.bind(document);
-  vi.spyOn(document, 'createRange').mockImplementation(() => Object.assign(createRange(), {
-    getClientRects: () => [new DOMRect(10, 10, 100, 20)] as unknown as DOMRectList,
+  // Define an own method even if another spec installed a read-only prototype stub.
+  vi.spyOn(document, 'createRange').mockImplementation(() => Object.defineProperty(createRange(), 'getClientRects', {
+    value: () => [new DOMRect(10, 10, 100, 20)] as unknown as DOMRectList,
   }));
   return editor;
 }

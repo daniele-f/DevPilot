@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { SettingsPreferences } from '../core/settings-preferences';
 import { BreakpointObserver } from '@angular/cdk/layout';
@@ -22,7 +23,7 @@ export function collapsedRemainingPercent(value: number): number {
 
 @Component({
   selector: 'dp-codex-stats',
-  imports: [DatePipe, DecimalPipe, NgTemplateOutlet, OverlayModule],
+  imports: [LoadingDots, DatePipe, DecimalPipe, NgTemplateOutlet, OverlayModule],
   template: `
       @let ring = ringReading();
       <button #trigger type="button" class="stats-trigger" [class.is-collapsed]="collapsed()" cdkOverlayOrigin #origin="cdkOverlayOrigin"
@@ -57,7 +58,7 @@ export function collapsedRemainingPercent(value: number): number {
               </span>
             }
           } @else {
-            <span>Limits @if (limits === undefined) { <span class="loading-dots" aria-hidden="true">…</span> } @else { — }</span>
+            <span>Limits @if (limits === undefined) { <dp-loading-dots /> } @else { — }</span>
           }
         } @else { <span>Stats</span> }
       </button>
@@ -107,7 +108,7 @@ export function collapsedRemainingPercent(value: number): number {
           <div class="stat-reading">
             <dt>Codex CPU</dt>
             <dd>
-              @if (host === undefined) { <span class="muted">Loading<span class="loading-dots" aria-hidden="true">…</span></span> }
+              @if (host === undefined) { <span class="muted">Loading<dp-loading-dots /></span> }
               @else if (cpu == null) { <span class="muted">Unavailable</span> }
               @else { <strong>{{ cpu | number:'1.0-1' }}%</strong>&nbsp;<span class="muted">of host capacity</span> }
             </dd>
@@ -117,7 +118,7 @@ export function collapsedRemainingPercent(value: number): number {
           <div class="stat-reading">
             <dt title="Estimated RAM in use. Shared memory can be counted more than once.">Codex memory</dt>
             <dd>
-              @if (host === undefined) { <span class="muted">Loading<span class="loading-dots" aria-hidden="true">…</span></span> }
+              @if (host === undefined) { <span class="muted">Loading<dp-loading-dots /></span> }
               @else if (memory == null) { <span class="muted">Unavailable</span> }
               @else if (memory >= 1_000_000_000) {
                 <strong>{{ memory / 1_000_000_000 | number:'1.0-1' }} GB</strong>

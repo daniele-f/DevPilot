@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
@@ -6,7 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { STATUSES } from '../core/models';
 import { REPOSITORY } from '../core/repository';
 import { message } from '../core/store';
-import type { CurrentPlanningStory, Milestone, ProjectPlanningState, ProjectRelease, ReleasePreview } from '../core/project-planning';
+import type { CurrentPlanningStory, Milestone, ProjectPlanningState, ProjectRelease, ReleaseCi, ReleasePreview } from '../core/project-planning';
 import { ConfirmationOptions } from './confirmation-options';
 import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
@@ -19,7 +20,7 @@ const confirmed = (story: CurrentPlanningStory) => story.status !== 'ideas' && s
 
 @Component({
   selector: 'dp-project-planning',
-  imports: [A11yModule, ConfirmationOptions, DatePipe, ErrorNotice, FormsModule, Icon, NgTemplateOutlet],
+  imports: [LoadingDots, A11yModule, ConfirmationOptions, DatePipe, ErrorNotice, FormsModule, Icon, NgTemplateOutlet],
   templateUrl: './project-planning.html',
   styleUrl: './project-planning.css',
 })
@@ -56,6 +57,12 @@ export class ProjectPlanningPanel implements OnChanges {
   readonly cancelingRecovery = signal(false);
   readonly filter = signal<DoneFilter>(defaultDoneFilter);
   readonly commit = signal<{ subject: string; summary: string } | null>(null);
+  readonly ciDetails = signal(false);
+  readonly ciFixing = signal(false);
+  readonly ciLabels: Record<ReleaseCi['status'], string> = {
+    waiting: 'Waiting for CI', running: 'CI running', passed: 'CI passed', failed: 'CI failed',
+    missing: 'No CI run found', unavailable: 'CI status unavailable',
+  };
   readonly statuses = STATUSES;
   name = '';
   goal = '';
@@ -115,6 +122,8 @@ export class ProjectPlanningPanel implements OnChanges {
         if (this.loading() && result.draft && this.canPublish()) {
           this.setPreview(result.draft);
           this.notes = result.draft.notes;
+        } else if (result.draft && result.draft.token === this.preview()?.token) {
+          this.preview.update(draft => draft ? { ...draft, ci: result.draft?.ci, ci_required: result.draft?.ci_required } : draft);
         }
       }
     } catch (error) {
@@ -146,10 +155,40 @@ export class ProjectPlanningPanel implements OnChanges {
     return `Release ${record.version ?? record.number}`;
   }
 
-  openRelease(id: string): void {
+  openRelease(id: string, showCi = false): void {
     this.releaseId.set(id);
     this.commit.set(null);
+    this.ciDetails.set(showCi);
     this.showView.emit('releases');
+  }
+
+  showCi(record: ProjectRelease, detail: boolean): void {
+    if (!detail) this.openRelease(record.id, true);
+    else this.ciDetails.update(open => !open);
+  }
+
+  ciLabel(status: ReleaseCi['status']): string {
+    return this.ciLabels[status];
+  }
+
+  async fixCi(record: ProjectRelease): Promise<void> {
+    if (!this.canPublish() || this.busy()) return;
+    this.ciFixing.set(true);
+    try {
+      await this.perform(async () => {
+        const { item_id } = await this.api.fixReleaseCi(this.projectId(), record.id);
+        await this.refresh();
+        this.openStory.emit(item_id);
+      });
+    } finally { this.ciFixing.set(false); }
+  }
+
+  async recheckCi(record: ProjectRelease): Promise<void> {
+    if (!this.canPublish()) return;
+    await this.perform(async () => {
+      await this.api.recheckReleaseCi(this.projectId(), record.id);
+      await this.refresh();
+    });
   }
 
   editMilestone(milestone?: Milestone): void {
@@ -247,7 +286,7 @@ export class ProjectPlanningPanel implements OnChanges {
 
   async publish(): Promise<void> {
     const draft = this.preview();
-    if (!draft?.ready || !draft.commit || this.versionChanged()) return;
+    if (!draft?.ready || !draft.commit || this.versionChanged() || (draft.ci_required && draft.ci?.status !== 'passed')) return;
     await this.perform(async () => {
       const release = await this.api.publish(this.projectId(), draft.token, this.notes);
       this.previewOpen.set(false);
@@ -255,6 +294,17 @@ export class ProjectPlanningPanel implements OnChanges {
       await this.refresh();
       this.openRelease(release.id);
       this.published.emit();
+    }, this.previewProblem);
+  }
+
+  async runCandidateCi(): Promise<void> {
+    const draft = this.preview();
+    if (!this.canPublish() || !draft?.ci_required || !draft.commit || this.versionChanged()) return;
+    await this.perform(async () => {
+      const checked = await this.api.runCandidateCi(this.projectId(), draft.token);
+      if (this.preview()?.token === draft.token)
+        this.preview.update(current => current ? { ...current, ci: checked.ci } : current);
+      await this.refresh();
     }, this.previewProblem);
   }
 

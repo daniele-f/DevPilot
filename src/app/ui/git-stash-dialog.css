@@ -1,0 +1,52 @@
+.project-modal {
+  width: min(670px, calc(100vw - 32px));
+}
+
+.project-modal.with-diff {
+  width: min(90rem, calc(100vw - 32px));
+}
+
+.stash-summary {
+  overflow-wrap: anywhere;
+}
+
+label:not(.untracked-option) {
+  display: block;
+  margin-block: 12px 4px;
+}
+
+select,
+input[type='text'] {
+  width: 100%;
+}
+
+.untracked-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.untracked-option input {
+  width: auto;
+  accent-color: var(--accent);
+}
+
+.worktree-path {
+  overflow-wrap: anywhere;
+}
+
+pre {
+  max-height: 36vh;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+footer {
+  flex-wrap: wrap;
+}

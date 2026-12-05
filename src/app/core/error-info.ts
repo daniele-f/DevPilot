@@ -41,7 +41,11 @@ export function requestFailure(path: string, method: string, status: number, rea
     reply: 'Couldn’t send your reply to Codex.', 'start-preview': 'Couldn’t start this story’s preview.',
     'stop-preview': 'Couldn’t stop this story’s preview.', stop: 'Couldn’t stop Codex work.',
   };
-  const title = codexAction ? actionTitles[codexAction] : `Couldn’t ${method === 'GET' ? 'load' : method === 'DELETE' ? 'remove' : 'complete'} ${action}.`;
+  const title = codexAction ? actionTitles[codexAction]
+    : /\/git-stashes\/.+\/apply$/.test(cleanPath) ? 'Couldn’t apply the stash.'
+    : /\/git-stashes$/.test(cleanPath) && method === 'POST' ? 'Couldn’t create the stash.'
+    : /\/git-stashes/.test(cleanPath) ? (cleanPath.endsWith('/git-stashes') ? 'Couldn’t load stashes.' : 'Couldn’t inspect the stash.')
+    : `Couldn’t ${method === 'GET' ? 'load' : method === 'DELETE' ? 'remove' : 'complete'} ${action}.`;
   let explanation: string;
   let recovery: string;
   if (status === 0) {
@@ -75,10 +79,12 @@ export function requestFailure(path: string, method: string, status: number, rea
     explanation = 'The server returned an unexpected response. The exact cause is unknown.';
     recovery = 'Reload the page and try again. Keep a copy of unfinished text. If it continues, copy the technical details and report the problem.';
   }
-  return `${title}\n${explanation}\n\nWhat to do: ${recovery}${DETAILS_SEPARATOR}${safeErrorText(`${method} /api${cleanPath}\nStatus: ${status || 'No response'}\nMessage: ${reason}`)}`;
+  return `${title}\n${explanation}${recovery ? '\n\nWhat to do: ' + recovery : ''}${DETAILS_SEPARATOR}${safeErrorText(`${method} /api${cleanPath}\nStatus: ${status || 'No response'}\nMessage: ${reason}`)}`;
 }
 
 function conflictRecovery(reason: string): string {
+  if (/uncommitted changes.+commit or stash/i.test(reason)) return 'Use Stash blocking changes if offered, or commit or stash your changes in Git. Then follow the story’s review steps.';
+  if (/stash (was kept|is no longer)/i.test(reason) || /no (tracked|stashable) changes/i.test(reason)) return '';
   if (/target folder has uncommitted work/i.test(reason)) return 'The main project folder has changes that haven’t been committed. Commit or stash those changes in Git, then retry the merge. Prepare for testing can still use the latest committed version of main. Your story input is not the problem; DevPilot is protecting existing work.';
   if (/tested source or target changed/i.test(reason)) return 'Choose Prepare for testing again, test the new result, then approve that version.';
   if (/no longer waiting|not waiting|no active|no open brainstorm/i.test(reason)) return 'Open the story’s current state. This request has ended or changed, so use the actions currently offered there.';

@@ -1,8 +1,8 @@
+import { LoadingDots } from './loading-dots';
 import { DOCUMENT } from '@angular/common';
 import type { GitGraphHistory, GitLogFilters } from '../core/git-graph';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
-import { AUTH } from '../core/auth';
 import { REPOSITORY } from '../core/repository';
 import { PRIORITIES, STATUSES, TYPES, visibleItems } from '../core/models';
 import type { Activity, Item } from '../core/models';
@@ -27,6 +27,8 @@ import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
 import { IconToggle } from './icon-toggle';
 import { GitGraph } from './git-graph';
+import { GitStashes } from './git-stash-dialog';
+import type { StashEntry, StashWorktree } from '../core/git-stashes';
 import { MarkdownField } from './markdown-field';
 import { RichMarkdownEditor } from './rich-markdown-editor';
 import { NoteContent, jumpToNote } from './note-content';
@@ -40,6 +42,7 @@ import { TimelineFilter } from './timeline-filter';
 import { TimelineEmptyState } from './timeline-empty-state';
 import { WorkflowSummary } from './workflow-summary';
 import { StoryWorkEntryCard, type StoryWorkEntry } from './story-workspace';
+import { StoryChangesView } from './story-changes-view';
 
 function createDemoTimelinePreferences() {
   const notes = signal(true);
@@ -55,21 +58,37 @@ function createDemoTimelinePreferences() {
 @Component({
   selector: 'app-root',
   imports: [
-    ActivityTooltip, BoardCardContent, BrandLoader, CardScrollControls, CardTimestamp,
+    ActivityTooltip, BoardCardContent, BrandLoader, CardScrollControls, CardTimestamp, LoadingDots,
     CodexMessageField, CodexModelPicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice,
-    GitGraph, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProfileDetails, ProjectSummary, RichMarkdownEditor,
+    GitGraph, GitStashes, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProfileDetails, ProjectSummary, RichMarkdownEditor,
     ReopenLastStoryButton, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
-    StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard,
+    StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard, StoryChangesView,
   ],
   providers: [
-    { provide: AUTH, useValue: { user: signal(null) } },
     { provide: REPOSITORY, useValue: {} },
     { provide: TimelinePreferences, useFactory: createDemoTimelinePreferences },
     { provide: CODEX_RUNS, useFactory: () => {
       const selected: Record<'projects' | 'items', string | null> = { projects: 'sample-model', items: null };
+      const sampleTrees: StashWorktree[] = [
+        { path: '/projects/devpilot', branch: 'main', head: 'a'.repeat(40) },
+        { path: '/projects/devpilot/worktrees/card-42', branch: 'card-42', head: 'b'.repeat(40) },
+      ];
+      let sampleEntries: StashEntry[] = [{ hash: 'c'.repeat(40), subject: 'On card-42: Saved board edits', date: '2026-01-15T12:00:00Z' }];
       return {
+        stashes: {
+          list: async () => ({ entries: sampleEntries, worktrees: sampleTrees }),
+          inspect: async () => ({ files: [
+            { path: 'src/board.ts', status: 'M', patch: '@@ -1 +1 @@\n-const list = [];\n+const board = [];\n' },
+            { path: 'docs/board.md', status: 'A', patch: '@@ -0,0 +1 @@\n+The board shows all active stories grouped by status.\n' },
+          ] }),
+          create: async (_projectId, tree, _includeUntracked, message) => {
+            sampleEntries = [{ hash: String(Date.now()).padStart(40, '1'), subject: `On ${tree.branch}: ${message || 'Saved changes'}`,
+              date: new Date().toISOString() }, ...sampleEntries];
+          },
+          apply: async () => {},
+        },
         models: async () => [
           { id: 'sample-model', label: 'Example Codex model' },
           { id: 'sample-override', label: 'Another Codex model' },
@@ -78,13 +97,21 @@ function createDemoTimelinePreferences() {
           if (model !== undefined) selected[scope] = model;
           return { model: selected[scope] };
         },
-      } satisfies Pick<CodexClient, 'models' | 'modelPreference'>;
+      } satisfies Pick<CodexClient, 'models' | 'modelPreference' | 'stashes'>;
     } },
   ],
   templateUrl: './ui-showcase.html',
   styleUrl: './ui-showcase.css',
 })
 export class UiShowcase {
+  readonly sampleChangedFiles = [
+    { path: 'src/app/title.ts', status: 'M' },
+    { path: 'src/styles.css', status: 'A' },
+  ];
+  readonly readSampleFileDiff = async (_source: string, path: string) => ({
+    patch: path.endsWith('.css') ? '@@ -0,0 +1 @@\n+:root { color-scheme: light dark; }\n'
+      : '@@ -1 +1 @@\n-export const title = "Workspace";\n+export const title = "Stories";\n',
+  });
   readonly sampleDraftModel = signal<string | null>(null);
   readonly sampleDisplayName = signal('Alex Quinn');
   readonly samplePasswordChange = async (): Promise<void> => {};

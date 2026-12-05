@@ -54,6 +54,21 @@ button.text-button {
   flex: 1 1 16rem;
 }
 
+.release-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.release-ci-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.release-ci-icon.ci-passed { color: light-dark(#157347, #70d7a2); }
+.release-ci-icon.ci-failed { color: light-dark(#b42318, #ff897d); }
+
 .release-preview {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;

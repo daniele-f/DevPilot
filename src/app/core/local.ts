@@ -5,6 +5,7 @@ import { Repository, StoryView } from "./repository";
 import { NoteEvent } from "./note-events";
 import { CardImage, NoteImageUpload } from './note-images';
 import type { ProjectPlanning } from './project-planning';
+import { parseStashWorktree, type StashWorktree } from './git-stashes';
 import {
   Item,
   Activity,
@@ -16,7 +17,7 @@ import {
 } from "./models";
 
 export class LocalApiError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly stashWorktree?: StashWorktree) { super(message); }
 }
 
 export class LocalApi {
@@ -46,7 +47,8 @@ export class LocalApi {
     }
     if (!response.ok)
       throw new LocalApiError(response.status, requestFailure(path, method, response.status,
-        data && typeof data === 'object' && 'message' in data && typeof data.message === 'string' ? data.message : 'The server did not provide an explanation.'));
+        data && typeof data === 'object' && 'message' in data && typeof data.message === 'string' ? data.message : 'The server did not provide an explanation.'),
+        data && typeof data === 'object' && 'stashWorktree' in data ? parseStashWorktree(data.stashWorktree) : undefined);
     return data as T;
   }
 }
@@ -139,7 +141,10 @@ export class LocalRepository implements Repository {
       this.api.call(this.planningPath(projectId) + '/resolve/' + encodeURIComponent(token), 'POST', undefined, signal),
     cancelRecovery: (projectId, token) => this.api.call(this.planningPath(projectId) + '/resolve/' + encodeURIComponent(token), 'DELETE'),
     publish: (projectId, token, notes) => this.api.call(this.planningPath(projectId) + '/publish', 'POST', { token, notes }),
+    runCandidateCi: (projectId, token) => this.api.call(this.planningPath(projectId) + '/candidate-ci/' + encodeURIComponent(token), 'POST'),
     commit: (projectId, releaseId) => this.api.call(this.planningPath(projectId) + '/commits/' + encodeURIComponent(releaseId)),
+    fixReleaseCi: (projectId, releaseId) => this.api.call(this.planningPath(projectId) + '/ci-fix/' + encodeURIComponent(releaseId), 'POST'),
+    recheckReleaseCi: (projectId, releaseId) => this.api.call(this.planningPath(projectId) + '/ci-recheck/' + encodeURIComponent(releaseId), 'POST'),
   };
   setContextStory(itemId: string, contextItemId: string, linked: boolean): Promise<Item> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/context-stories/${encodeURIComponent(contextItemId)}`,

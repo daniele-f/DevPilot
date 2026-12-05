@@ -24,7 +24,7 @@
 <button type="button" class="story-open" (click)="openStory.emit(run)" [disabled]="busy()" title="Unavailable while the activity is updating">Open story <dp-icon name="arrow" /></button>
                 <div class="story-extra-actions">
                   @if (group.key === 'preview' && run.preview?.url) { <a class="preview-action" [href]="run.preview?.url" target="_blank" rel="noopener noreferrer" aria-label="Open preview">Open preview <dp-icon name="expand" /></a> }
-                  @if (group.key === 'review') { <button type="button" class="approve-action" (click)="approve.emit(run)" [disabled]="!!approving() || !canApprove()(run)" [title]="reviewHint(run)"><dp-icon name="check" />@if (approving() === run.item.id) { <span>Accepting<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Mark Done }</button> }
+                  @if (group.key === 'review') { <button type="button" class="approve-action" (click)="approve.emit(run)" [disabled]="!!approving() || !canApprove()(run)" [title]="reviewHint(run)"><dp-icon name="check" />@if (approving() === run.item.id) { <span>Accepting<dp-loading-dots /></span> } @else { Mark Done }</button> }
                   <button type="button" class="detail-action" [attr.aria-label]="'Show details for #' + run.item.card_number" (click)="showDetails(run, group.key, entry)"><dp-icon name="note" /><span class="sr-only">Details</span></button>
                 </div>
               </div>

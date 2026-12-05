@@ -46,6 +46,7 @@ export function activityAction(event: Activity): string {
       : event.field === 'failed' ? 'reported a preview failure' : 'stopped the preview';
   }
   if (event.kind === 'created') return 'created this story';
+  if (event.kind === 'brainstorm_started') return 'started a brainstorm thread';
   if (event.kind === 'note_edited') return 'edited a note';
   if (event.kind === 'note_deleted') return 'removed a note';
   if (event.field === 'archived_at') return `${event.new_value ? 'archived' : 'restored'} this story`;
@@ -146,7 +147,7 @@ export interface ActivityDiffLine {
 /** Plain text only: activity values can contain user-authored Markdown or HTML. */
 export function activityDetails(event: Activity): { summary: string; lines: ActivityDiffLine[] } {
   const summary = `${activityAuthor(event)} ${activityAction(event)}`;
-  if (event.kind === 'created') return { summary, lines: [] };
+  if (event.kind === 'created' || event.kind === 'brainstorm_started') return { summary, lines: [] };
   if (event.kind === 'preview') {
     return { summary, lines: activityValue(event.new_value, null).split(/\r?\n/).map(text => ({ kind: 'context', text })) };
   }

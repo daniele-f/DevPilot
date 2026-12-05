@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
@@ -17,11 +18,13 @@ import { CodexMessageField } from './codex-message-field';
 import { storyRunStage, type StoryWorkStage } from './story-workspace';
 import { StoryDisclosure } from './story-disclosure';
 import { SwitchControl } from './switch-control';
+import { GitStashDialog } from './git-stash-dialog';
+import type { StashWorktree } from '../core/git-stashes';
 import type { Note } from '../core/models';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, CardTimestamp, NgTemplateOutlet, NoteContent, CodexMessageField, StoryDisclosure, SwitchControl],
+  imports: [LoadingDots, BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, CardTimestamp, NgTemplateOutlet, NoteContent, CodexMessageField, StoryDisclosure, SwitchControl, GitStashDialog],
   template: `
     @if (client && !useWorkspace()) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -70,12 +73,16 @@ import type { Note } from '../core/models';
                 @if (threads().length > 1 || (!thread() && threads().length)) {
                   <details class="codex-stage-section" dpStoryDisclosure="past-discussions">
                     <summary>Past discussions</summary>
-                    @for (discussion of threads(); track discussion.id) {
-                      <button type="button" class="text-button" (click)="openThread(discussion.id, true)"
-                        [attr.aria-current]="discussion.id === thread()?.id ? 'true' : null">
-                        <dp-card-timestamp [timestamp]="discussion.created_at" />{{discussion.closed_at ? ' · Closed' : ' · Open'}}
-                      </button>
-                    }
+                    <ul class="codex-discussion-list" role="list">
+                      @for (discussion of threads(); track discussion.id) {
+                        <li>
+                          <button type="button" class="text-button" (click)="openThread(discussion.id, true)"
+                            [attr.aria-current]="discussion.id === thread()?.id ? 'true' : null">
+                            <span><dp-card-timestamp [timestamp]="discussion.created_at" />{{discussion.closed_at ? ' · Closed' : ' · Open'}}</span>
+                          </button>
+                        </li>
+                      }
+                    </ul>
                   </details>
                 }
               </div>
@@ -270,9 +277,9 @@ import type { Note } from '../core/models';
         @if (active()) {
           <p class="codex-current-activity">
             @if (run()?.status === 'starting') {
-              Connecting Codex to this story<span class="loading-dots" aria-hidden="true">…</span>
+              Connecting Codex to this story<dp-loading-dots />
             } @else if (run()?.status === 'running') {
-              Codex is working on this story<span class="loading-dots" aria-hidden="true">…</span>@if (!useWorkspace()) {&ngsp;Follow its progress in the notes above.}
+              Codex is working on this story<dp-loading-dots />@if (!useWorkspace()) {&ngsp;Follow its progress in the notes above.}
             } @else {
               <dp-card-text [compact]="true" [text]="waitingLabel()" />
             }
@@ -280,6 +287,19 @@ import type { Note } from '../core/models';
         }
         @if (loaded() && !configured()) { <p class="muted">Set up local Codex using the project’s <strong>Connect AI</strong> button before starting work.</p> }
         @if (error()) { <dp-error-notice context="Codex action failed." [error]="error()" /> }
+        @if (stashBlocker(); as worktree) {
+          <button type="button" class="secondary" [disabled]="working()" (click)="stashDialogOpen.set(true)">Stash blocking changes</button>
+          @if (stashDialogOpen()) {
+            <dp-git-stash-dialog [projectId]="item().project_id" [blocking]="worktree"
+              (closed)="stashDialogOpen.set(false)" (saved)="blockingStashSaved()" />
+          }
+        }
+        @if (stashSaved()) {
+          <p role="status">Stash saved in this repository.
+            @if (needsPreparationAgain()) { Prepare for testing again, then retest before approving the merge. }
+            @else { When the worktree is clean, retry the merge using the story’s merge action. }
+          </p>
+        }
         @if (drafts.storageFailed()) {
           <p class="error" role="status">Your Codex drafts are kept for this session, but browser storage is unavailable. Copy them before refreshing or leaving this page.</p>
         }
@@ -304,7 +324,7 @@ import type { Note } from '../core/models';
                   @if (run()?.preview?.status === 'running') {
                     <a [class.primary]="workspaceStage() === 'review'" [class.text-button]="workspaceStage() !== 'review'" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
                   } @else if (run()?.preview?.status === 'stopping') {
-                    <span role="status">Stopping preview<span class="loading-dots" aria-hidden="true">…</span></span>
+                    <span role="status">Stopping preview<dp-loading-dots /></span>
                   }
                   <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
                 } @else {
@@ -376,11 +396,11 @@ import type { Note } from '../core/models';
           @if (run()?.recovery_available) {
             <p class="muted">Start a new Codex conversation using this story and its saved notes.</p>
             <button type="button" class="primary" (click)="start(undefined, undefined, 'recover_session')"
-              [disabled]="!canStart()">@if (working()) { <span>Recovering<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Recover Codex session }</button>
+              [disabled]="!canStart()">@if (working()) { <span>Recovering<dp-loading-dots /></span> } @else { Recover Codex session }</button>
           }
         }
         @if (run()?.recovery_status === 'starting') {
-          <p role="status">Recovering the Codex session<span class="loading-dots" aria-hidden="true">…</span></p>
+          <p role="status">Recovering the Codex session<dp-loading-dots /></p>
         } @else if (run()?.recovery_status === 'recovered') {
           <p role="status">Session recovered. A new Codex conversation started successfully.</p>
         } @else if (run()?.recovery_status === 'failed') {
@@ -503,7 +523,7 @@ import type { Note } from '../core/models';
           @if (brainstorming()) {
           <button type="button" class="secondary" (click)="start(undefined, 'implementation')" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at" title="Load and configure Codex, then finish blocked edits before starting">Start working on this</button>
           }
-          <button type="button" class="primary" (click)="start()" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at || item().status === 'done'" title="Load and configure Codex, then finish blocked edits before starting">@if (working()) { <span>Starting<span class="loading-dots" aria-hidden="true">…</span></span> } @else { {{ brainstorming() ? 'Brainstorm' : run() ? 'Continue work on this story' : 'Work on this story' }} }</button>
+          <button type="button" class="primary" (click)="start()" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at || item().status === 'done'" title="Load and configure Codex, then finish blocked edits before starting">@if (working()) { <span>Starting<dp-loading-dots /></span> } @else { {{ brainstorming() ? 'Brainstorm' : run() ? 'Continue work on this story' : 'Work on this story' }} }</button>
           </div>
         }
         @if (!composer() && item().status === 'testing') {
@@ -720,6 +740,17 @@ export class CodexRunPanel implements OnChanges {
   readonly loaded = signal(false);
   readonly configured = signal(false);
   readonly error = signal('');
+  protected readonly stashBlocker = signal<StashWorktree | undefined>(undefined);
+  protected readonly stashDialogOpen = signal(false);
+  protected readonly stashSaved = signal(false);
+
+  protected blockingStashSaved(): void {
+    this.stashDialogOpen.set(false);
+    this.stashBlocker.set(undefined);
+    this.error.set('');
+    this.stashSaved.set(true);
+    afterNextRender(() => this.workHeading()?.nativeElement.focus(), { injector: this.injector });
+  }
   readonly active = computed(() => ['starting', 'running', 'waiting'].includes(this.run()?.status ?? ''));
   readonly canStart = computed(() => !!this.client && this.loaded() && this.configured() && !this.imagePending() && !this.blocked() && !this.active() && !this.working() && !this.modelSaving() && !this.item().archived_at && this.item().status !== 'done');
   readonly attentionHeading = computed(() => this.run()?.attention?.kind === 'proposal' ? 'Review the proposal'
@@ -764,6 +795,7 @@ export class CodexRunPanel implements OnChanges {
     if (!this.client || !changes['item'] || changes['item'].previousValue?.id === this.item().id) return;
     clearTimeout(this.timer);
     this.generation++;
+    this.resetStashRecovery();
     this.rewriteProposal.set(null); this.rewriteNotice.set(''); this.rewriteAvailable.set(true);
     this.previewStartPending.set(false);
     this.launchPending.set(false);
@@ -889,6 +921,7 @@ export class CodexRunPanel implements OnChanges {
   }
   async workspaceAction(action: CardWorkspaceAction): Promise<void> {
     if (!this.client?.workspaceAction || this.working() || (action === 'start-preview' && this.previewStarting())) return;
+    if (action === 'merge' || action === 'prepare' || action === 'destination') this.resetStashRecovery();
     if (action === 'prepare' || action === 'destination') this.tested.set('');
     const generation = this.generation;
     const wait = action === 'prepare' || action === 'start-preview' || action === 'merge' ? action : null;
@@ -903,6 +936,8 @@ export class CodexRunPanel implements OnChanges {
         this.run.set(run);
         if (action === 'prepare' && run.worktree?.status === 'prepared') this.needsPreparationAgain.set(false);
       }, error => {
+        if (action === 'merge' && this.client?.stashes && error instanceof LocalApiError && error.status === 409)
+          this.stashBlocker.set(error.stashWorktree);
         if (action === 'merge' && error instanceof LocalApiError && error.status === 409 &&
           /tested source or target changed|prepared version changed|previously accepted work changed/i.test(error.message)) {
           this.tested.set('');
@@ -922,7 +957,13 @@ export class CodexRunPanel implements OnChanges {
       control.checked = (control.value === 'source') === !!this.run()?.worktree?.target_item_id;
     });
     if (this.working() || this.active() || !this.client?.workspaceAction) return;
+    this.resetStashRecovery();
     await this.act(item => this.client!.workspaceAction!(item.id, 'destination', { destination }), run => this.run.set(run));
+  }
+  private resetStashRecovery(): void {
+    this.stashDialogOpen.set(false);
+    this.stashBlocker.set(undefined);
+    this.stashSaved.set(false);
   }
   answerKey(request: CodexRequest, id: string): string { return JSON.stringify([this.run()?.id, request.id, id]); }
   answerPurpose(request: CodexRequest, id: string): string { return `codex:answer:${this.answerKey(request, id)}`; }
