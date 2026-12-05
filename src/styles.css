@@ -208,11 +208,34 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
 }
 @layer components {
   .loading-dots { display: inline-block; }
+  .loading-dots--staggered > span { display: inline-block; }
+
   @media (prefers-reduced-motion: no-preference) {
-    .loading-dots { animation: loading-dots-reveal 1.2s steps(3, end) infinite; }
+    .loading-dots:not(.loading-dots--staggered) { animation: loading-dots-reveal 1.2s steps(3, end) infinite; }
+    .loading-dots--fade { --loading-dot-motion: loading-dot-fade; }
+    .loading-dots--pulse { --loading-dot-motion: loading-dot-pulse; }
+    .loading-dots--wave { --loading-dot-motion: loading-dot-wave; }
+    .loading-dots--staggered > span {
+      animation: var(--loading-dot-motion) 1.2s ease-in-out infinite;
+    }
+    .loading-dots--staggered > span:nth-child(2) { animation-delay: 150ms; }
+    .loading-dots--staggered > span:nth-child(3) { animation-delay: 300ms; }
+
     @keyframes loading-dots-reveal {
       from { clip-path: inset(0 100% 0 0); }
       75%, to { clip-path: inset(0); }
+    }
+    @keyframes loading-dot-fade {
+      0%, 60%, 100% { opacity: 0.35; }
+      25% { opacity: 1; }
+    }
+    @keyframes loading-dot-pulse {
+      0%, 60%, 100% { transform: scale(1); }
+      25% { transform: scale(1.5); }
+    }
+    @keyframes loading-dot-wave {
+      0%, 60%, 100% { transform: translateY(0); }
+      25% { transform: translateY(-0.2em); }
     }
   }
 

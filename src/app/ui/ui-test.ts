@@ -14,9 +14,33 @@ type ExampleColumn = 'first' | 'second';
       <a href="/ui-showcase#showcase-fields">Back to UI Showcase</a>
       <h1>UI Test</h1>
       <nav class="test-links" aria-label="UI Test sections">
+        <a href="#loading-dots">Loading dots</a>
         <a href="#lane-animations">Lane animations</a>
         <a href="#on-off-controls">On/off controls</a>
       </nav>
+      <section id="loading-dots" class="dots-comparison" [class.dots-paused]="dotsPaused()" aria-labelledby="loading-dots-title">
+        <h2 id="loading-dots-title">Loading dots</h2>
+        <p>Compare the current reveal with three alternatives using the same loading message.</p>
+        <button type="button" class="secondary dots-playback" (click)="dotsPaused.set(!dotsPaused())">
+          {{ dotsPaused() ? 'Resume animations' : 'Pause animations' }}
+        </button>
+        <p class="dots-reduced-motion">The examples stay still when reduced motion is enabled.</p>
+        <dl class="dots-examples">
+          @for (example of dotExamples; track example.id) {
+            <div class="dots-example">
+              <dt>{{ example.label }}</dt>
+              <dd>
+                @if (example.id === 'current') {
+                  Loading changes<span class="loading-dots" aria-hidden="true">&hellip;</span>
+                } @else {
+                  Loading changes<span class="loading-dots loading-dots--staggered"
+                    [class]="'loading-dots--' + example.id" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+                }
+              </dd>
+            </div>
+          }
+        </dl>
+      </section>
       <dp-ui-test-lane-motion />
       <section id="on-off-controls" class="control-comparison" aria-labelledby="on-off-title">
       <h2 id="on-off-title">On/off controls</h2>
@@ -87,6 +111,18 @@ type ExampleColumn = 'first' | 'second';
     main { width: min(100%, 64rem); margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
     h1 { margin-block: 1.25rem 0.5rem; font-size: clamp(1.75rem, 5vw, 2.75rem); }
     .test-links { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-block-end: 2rem; }
+    .dots-comparison { margin-block-end: 2.5rem; }
+    .dots-playback { display: none; }
+    .dots-reduced-motion { color: var(--muted); }
+    .dots-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin-block: 1rem 0; }
+    .dots-example { padding: 0.75rem 1rem; border-block-end: 1px solid var(--border); background: var(--panel); }
+    .dots-example dt { font-weight: 600; }
+    .dots-example dd { margin: 0.25rem 0 0; }
+    @media (prefers-reduced-motion: no-preference) {
+      .dots-playback { display: inline-flex; }
+      .dots-reduced-motion { display: none; }
+      .dots-paused .loading-dots, .dots-paused .loading-dots > span { animation-play-state: paused; }
+    }
     .control-comparison { margin-block-start: 2.5rem; }
     .examples { width: 100%; table-layout: fixed; border-collapse: collapse; margin-block-start: 1.5rem; }
     th, td {
@@ -117,6 +153,13 @@ type ExampleColumn = 'first' | 'second';
   `],
 })
 export class UiTest {
+  protected readonly dotsPaused = signal(false);
+  protected readonly dotExamples = [
+    { id: 'current', label: 'Current reveal' },
+    { id: 'fade', label: 'Staggered fade' },
+    { id: 'pulse', label: 'Scaling pulse' },
+    { id: 'wave', label: 'Rising wave' },
+  ] as const;
   protected readonly columns = ['first', 'second'] as const;
   protected readonly onColumn = signal<ExampleColumn>('first');
   protected readonly examples = [
