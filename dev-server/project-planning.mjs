@@ -426,7 +426,8 @@ export class ProjectPlanning {
     const { draft, remote } = JSON.parse(row.snapshot);
     const ci = row.ci_status ? JSON.parse(row.ci_result) : {};
     return { version: null, ...draft, ci_required: !!remote?.github,
-      ci: row.ci_status ? { status: row.ci_status, url: ci.url, detail: ci.detail, jobs: ci.jobs } : null };
+      ci: row.ci_status ? { status: row.ci_status, url: ci.url, detail: ci.detail, jobs: ci.jobs,
+        story_failures: ci.story_failures } : null };
   }
 
   requireCandidateCi(row, remote) {

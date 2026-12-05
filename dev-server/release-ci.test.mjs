@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { candidateWorkflow, diagnosticExcerpt, inspectReleaseCi } from './release-ci.mjs';
+import { git } from './card-worktrees.mjs';
+import { ProjectPlanning } from './project-planning.mjs';
+import { ReleaseCi, candidateWorkflow, diagnosticExcerpt, failedFiles, inspectReleaseCi, matchFailedStories } from './release-ci.mjs';
 import { githubRepository } from './release-remote.mjs';
 import { previewWorkspaceMutation } from './preview-guard.mjs';
 
@@ -54,6 +60,25 @@ test('CI logs redact common credentials and preview routes cannot start or reche
     assert.equal(previewWorkspaceMutation('POST', '/api/projects/a/planning/' + action + '/b'), true);
 });
 
+test('candidate diagnostics flag only stories with a unique matching changed file', () => {
+  const files = failedFiles(diagnosticExcerpt([
+    '2026-12-05T14:17:58Z \x1b[31mFAIL\x1b[0m devpilot src/app/profile.spec.ts > edits the display name',
+    '2026-12-05T14:17:58Z  ❯ src/app/shared.spec.ts:12:8',
+    '2026-12-05T14:17:58Z src/app/unknown.ts(1,2): error TS1234',
+    '2026-12-05T14:17:58Z sh: src/app/not-a-diagnostic.ts: no such file',
+  ].join('\n')));
+  assert.deepEqual(files, ['src/app/profile.spec.ts', 'src/app/shared.spec.ts', 'src/app/unknown.ts']);
+  const stories = [
+    { id: 'profile', head: 'a', files: [files[0], files[1]] },
+    { id: 'shared', head: 'b', files: [files[1]] },
+    { id: 'unrelated', head: 'c', files: ['src/app/unrelated.ts'] },
+    { id: 'no-code', head: null, files },
+  ];
+  assert.deepEqual(matchFailedStories(stories, files, story => story.files), { story_ids: ['profile'], unmatched: true });
+  assert.deepEqual(matchFailedStories(stories, files.slice(0, 1), story => story.files), { story_ids: ['profile'], unmatched: false });
+  assert.deepEqual(matchFailedStories(stories, [], story => story.files), { story_ids: [], unmatched: true });
+});
+
 test('candidate CI ignores a green unrelated workflow, commit or branch and requires all jobs to pass', async () => {
   const candidate = { ...row, branch: 'devpilot-ci/attempt', workflow: candidateWorkflow };
   const wanted = run({ head_branch: candidate.branch, path: candidateWorkflow });
@@ -65,4 +90,50 @@ test('candidate CI ignores a green unrelated workflow, commit or branch and requ
   for (const jobs of [[], [{ conclusion: 'skipped' }], [{ conclusion: 'success' }, { conclusion: 'skipped' }]])
     assert.equal((await inspectCandidate([wanted], jobs)).status, 'unavailable');
   assert.equal((await inspectCandidate([wanted, ...other], [{ conclusion: 'success' }])).status, 'passed');
+});
+
+test('a stored failed candidate gains story markers without starting another run', async t => {
+  const repo = await mkdtemp(join(tmpdir(), 'devpilot-ci-story-'));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  git(repo, 'init', '-b', 'main');
+  git(repo, 'config', 'user.name', 'DevPilot Test');
+  git(repo, 'config', 'user.email', 'test@example.invalid');
+  git(repo, 'commit', '--allow-empty', '-m', 'Base');
+  const base = git(repo, 'rev-parse', 'HEAD');
+  await mkdir(join(repo, 'src'));
+  await writeFile(join(repo, 'src', 'feature.spec.ts'), 'test');
+  git(repo, 'add', '--', 'src');
+  git(repo, 'commit', '-m', 'Feature tests');
+  const head = git(repo, 'rev-parse', 'HEAD');
+  const stories = [{ id: 'needs-fix', head, dependencies: [base] }, { id: 'no-code', head: null }];
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec('create table projects(id text primary key,owner_id text); create table card_revisions(project_id text primary key,user_id text,revision integer);');
+  db.exec('create table release_drafts(project_id text primary key,token text,root text,head text,snapshot text);');
+  db.exec('create table release_ci(release_id text,repository text,status text,started_at integer,result text);');
+  db.exec('create table project_releases(id text,branch text,commit_hash text);');
+  db.exec(await readFile(new URL('./migrations/044_release_candidate_ci.sql', import.meta.url), 'utf8'));
+  db.prepare('insert into release_drafts values(?,?,?,?,?)').run('project', 'failed-draft', repo, head,
+    JSON.stringify({ draft: { stories }, remote: { github: 'example/repo' } }));
+  db.prepare(`insert into release_candidate_ci(project_id,token,commit_hash,repository,branch,started_at,status,result)
+    values(?,?,?,?,?,?,'failed',?)`)
+    .run('project', 'failed-draft', head, 'example/repo', 'devpilot-ci/example', 0,
+      JSON.stringify({ jobs: [{ id: 504, steps: ['npm test'] }] }));
+  let runs = 0, logs = 0;
+  const watcher = new ReleaseCi(db, {}, {}, { api: {
+    runs: async () => { runs++; return []; },
+    log: async (_row, job, _signal, summarize) => {
+      assert.equal(job.id, 504);
+      logs++;
+      return summarize('FAIL devpilot src/feature.spec.ts > renders the feature');
+    },
+  } });
+  const planning = new ProjectPlanning(db, {}, {});
+  await watcher.tick();
+  const draft = planning.presentDraft(planning.draft('project'));
+  assert.equal(draft.ci.status, 'failed');
+  assert.deepEqual(draft.ci.story_failures, { story_ids: ['needs-fix'], unmatched: false });
+  await watcher.tick();
+  assert.equal(runs, 0);
+  assert.equal(logs, 1);
 });

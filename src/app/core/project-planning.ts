@@ -57,7 +57,9 @@ export interface ReleasePreview {
   commit?: string | null;
   candidate_ref?: string | null;
   ci_required?: boolean;
-  ci?: Pick<ReleaseCi, 'status' | 'url' | 'detail' | 'jobs'> | null;
+  ci?: (Pick<ReleaseCi, 'status' | 'url' | 'detail' | 'jobs'> & {
+    story_failures?: { story_ids: string[]; unmatched: boolean };
+  }) | null;
   reconciliation_path?: string | null;
   conflict: {
     story_id: string;
