@@ -32,9 +32,13 @@ test('previews read live login while auth mutations remain in main and project d
   for (const api of [main, preview, second]) assert.equal((await session(api, liveCookie))?.id, 'local-dev');
   await fetch(preview.url+'/api/projects', { method:'POST', headers:{ ...headers, Cookie:liveCookie }, body:JSON.stringify({name:'Preview only'}) });
   for (const api of [main, second]) assert.equal((await (await fetch(api.url+'/api/projects', {headers:{...headers,Cookie:liveCookie}})).json()).length,0);
-  for (const action of ['login', 'logout']) {
-    const denied = await fetch(preview.url + '/api/auth/' + action, { method: 'POST',
-      headers: { ...headers, Cookie: liveCookie }, body: JSON.stringify({ username: 'dev', password: 'dev' }) });
+  for (const [action, method, data] of [
+    ['login', 'POST', { username: 'dev', password: 'dev' }],
+    ['logout', 'POST', {}],
+    ['password', 'PATCH', { currentPassword: 'dev', newPassword: 'PreviewChange42!' }],
+  ]) {
+    const denied = await fetch(preview.url + '/api/auth/' + action, { method,
+      headers: { ...headers, Cookie: liveCookie }, body: JSON.stringify(data) });
     assert.equal(denied.status, 403);
     assert.equal(denied.headers.get('set-cookie'), null);
     assert.equal((await session(main, liveCookie))?.id, 'local-dev');

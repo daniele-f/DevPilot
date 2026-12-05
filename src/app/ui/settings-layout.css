@@ -1,0 +1,22 @@
+:host { display: block; min-height: 100%; }
+
+.settings-options {
+  min-width: 0;
+  width: 100%;
+  max-width: 1902px;
+  padding: calc(var(--settings-top-spacing, 37px) + 2px) 8px 2px 2px;
+}
+
+.settings-section {
+  padding: 24px;
+  margin-bottom: 24px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.settings-section > h2 { margin: 0 0 16px; font-size: 20px; }
+
+@media (max-width: 600px) {
+  .settings-section { padding: 12px; }
+}

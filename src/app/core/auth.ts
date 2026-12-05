@@ -5,6 +5,10 @@ export interface Account {
   id: string;
   email?: string;
 }
+export interface AccountDisplayName {
+  name: string | null;
+  readOnly: boolean;
+}
 export interface AccountAuth {
   readonly local: boolean;
   readonly user: Signal<Account | null>;
@@ -15,6 +19,9 @@ export interface AccountAuth {
   signOut(): Promise<void>;
   resetPassword(email: string): Promise<void>;
   updatePassword(password: string): Promise<void>;
+  changePassword(currentPassword: string, newPassword: string): Promise<void>;
+  readDisplayName(accountId: string): Promise<AccountDisplayName>;
+  writeDisplayName(accountId: string, name: string, importOnly?: boolean): Promise<AccountDisplayName>;
 }
 export const AUTH = new InjectionToken<AccountAuth>("DevPilot auth");
 export class Auth implements AccountAuth {
@@ -94,5 +101,39 @@ export class Auth implements AccountAuth {
     const { error } = await this.client.auth.updateUser({ password });
     if (error) throw error;
     this.recovery.set(false);
+  }
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const account = this.user();
+    if (!account?.email || this.recovery()) throw new Error("Sign in again to change your password.");
+    // Verify by signing in even when the hosted project does not enforce current_password.
+    // Unlike signIn(), this leaves the user's existing remember-me choice in place.
+    const { data, error } = await this.client.auth.signInWithPassword({ email: account.email, password: currentPassword });
+    if (error?.code === "invalid_credentials") throw new Error("The current password is incorrect.");
+    if (error) throw error;
+    const { data: active, error: sessionError } = await this.client.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (data.user?.id !== account.id || active.session?.access_token !== data.session?.access_token || !active.session)
+      throw new Error("Your session changed. Sign in again and retry.");
+    const { error: updateError } = await this.client.auth.updateUser({ password: newPassword, current_password: currentPassword });
+    if (updateError?.code === "current_password_mismatch") throw new Error("The current password is incorrect.");
+    if (updateError) throw updateError;
+  }
+  async readDisplayName(accountId: string): Promise<AccountDisplayName> {
+    const { data, error } = await this.client.from('account_display_names')
+      .select('display_name').eq('user_id', accountId).maybeSingle();
+    if (error) throw error;
+    return { name: data?.display_name ?? null, readOnly: false };
+  }
+  async writeDisplayName(accountId: string, name: string, importOnly = false): Promise<AccountDisplayName> {
+    const write = this.client.from('account_display_names').upsert({ user_id: accountId, display_name: name },
+      { onConflict: 'user_id', ignoreDuplicates: importOnly });
+    if (importOnly) {
+      const { error } = await write;
+      if (error) throw error;
+      return this.readDisplayName(accountId);
+    }
+    const { data, error } = await write.select('display_name').single();
+    if (error) throw error;
+    return { name: data.display_name, readOnly: false };
   }
 }

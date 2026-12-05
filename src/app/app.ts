@@ -36,6 +36,8 @@ import { Icon } from "./ui/icon";
 import { AuthPanel } from "./ui/auth-panel";
 import { ItemPanel, type ItemPanelContent, type ItemPanelPosition } from "./ui/item-panel";
 import { SettingsPage } from "./ui/settings-page";
+import { ProfileDetails } from './ui/profile-details';
+import { AccountDisplayNames } from './core/account-display-names';
 import { SettingsPreferences } from './core/settings-preferences';
 import { WorkflowSummary } from "./ui/workflow-summary";
 import { PreviewStatus } from './ui/preview-status';
@@ -79,6 +81,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     ItemPanel,
     GitGraph,
     SettingsPage,
+    ProfileDetails,
     WorkflowSummary,
     PreviewStatus,
     PreviewChecklist,
@@ -121,7 +124,7 @@ export class App {
       else if (this.projectForm()) { event.preventDefault(); if (!this.store.busy()) this.projectForm.set(null); }
       else if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
       else if (this.panel()) { this.itemPanel()?.onEscape(event); }
-      else if (this.mobileNav() && !this.settingsOpen()) {
+      else if (this.mobileNav() && !this.accountPageOpen()) {
         event.preventDefault(); this.mobileNav.set(false);
       } else this.historyGraph()?.dismissSelection(event);
       return;
@@ -232,6 +235,9 @@ export class App {
     computation: () => 'stories',
   });
   private readonly accountId = computed(() => this.auth?.user()?.id ?? null);
+  protected readonly displayNames = inject(AccountDisplayNames);
+  protected readonly changeAccountPassword = (currentPassword: string, newPassword: string): Promise<void> =>
+    this.auth.changePassword(currentPassword, newPassword);
   private readonly connections = inject(AI_CONNECTIONS, { optional: true });
   private readonly hasAiConnection = linkedSignal({
     source: () => ({ accountId: this.accountId(), projectId: this.store.projectId() }),
@@ -366,7 +372,7 @@ export class App {
   }
   readonly mobileNav = signal(false);
   readonly sidebarCollapsed = signal(false);
-  protected readonly sidebarIsCollapsed = computed(() => this.sidebarCollapsed() && !this.settingsOpen());
+  protected readonly sidebarIsCollapsed = computed(() => this.sidebarCollapsed() && !this.accountPageOpen());
   readonly collapsedLanes = signal<Readonly<Record<string, readonly Status[]>>>({});
   protected readonly expandedLaneCount = computed(() => this.statuses.filter(status => !this.laneCollapsed(status.id)).length);
   readonly boardColumns = computed(() => this.statuses.map(status =>
@@ -374,7 +380,11 @@ export class App {
   ).join(' '));
   readonly appVersion = appVersion;
   readonly accountMenuOpen = signal(false);
+  readonly profileOpen = signal(false);
   readonly settingsOpen = signal(false);
+  readonly accountPageOpen = computed(() => this.profileOpen() || this.settingsOpen());
+  // Keep the outgoing sidebar content mounted while its shared transition finishes.
+  protected readonly sidebarShowsProfile = signal(false);
   readonly settingsSection = signal<SettingsSection>('appearance');
   readonly settingsInitialSection = signal<SettingsSection>('appearance');
   readonly settingsProjectId = signal<string | null>(null);
@@ -420,6 +430,26 @@ export class App {
     this.closeAccountMenu();
     this.shortcutsOpen.set(true);
   }
+
+  openProfile(): void {
+    if (!this.auth?.user() || this.auth.recovery()) return;
+    this.closeAccountMenu(false);
+    if (!this.accountPageOpen()) this.captureProjectScroll();
+    if (this.settingsOpen()) this.clearSettingsLink();
+    this.settingsOpen.set(false);
+    this.sidebarShowsProfile.set(true);
+    this.profileOpen.set(true);
+    this.focusAccountPageBack(true);
+  }
+
+  closeAccountPage(): void {
+    if (this.settingsOpen()) this.closeSettings();
+    else if (this.profileOpen()) {
+      this.profileOpen.set(false);
+      this.restoreProjectView(null);
+    }
+  }
+
   async openToolPermissionsSettings(projectId: string, current: () => boolean = () => true): Promise<void> {
     if (!this.store.projects().some(project => project.id === projectId)) return;
     const userId = this.accountId();
@@ -449,19 +479,31 @@ export class App {
       this.scrollSettings(section);
       return;
     }
-    if (!this.settingsOpen()) {
-      this.projectScroll = { x: window.scrollX, y: window.scrollY, content: document.querySelector('.workspace-content')?.scrollTop ?? 0 };
-      this.projectScrollElements = Array.from(document.querySelectorAll<HTMLElement>('.project-view, .project-view *'))
-        .filter(element => element.scrollTop !== 0 || element.scrollLeft !== 0)
-        .map(element => ({ element, top: element.scrollTop, left: element.scrollLeft }));
-      this.wasSidebarCollapsed = this.sidebarCollapsed();
-    }
+    if (!this.accountPageOpen()) this.captureProjectScroll();
+    this.profileOpen.set(false);
+    this.sidebarShowsProfile.set(false);
     this.settingsProjectId.set(projectId);
     this.settingsInitialSection.set(section);
     this.settingsSection.set(section);
     this.settingsOpen.set(true);
+    this.focusAccountPageBack();
+  }
+
+  private captureProjectScroll(): void {
+    this.projectScroll = { x: window.scrollX, y: window.scrollY, content: document.querySelector('.workspace-content')?.scrollTop ?? 0 };
+    this.projectScrollElements = Array.from(document.querySelectorAll<HTMLElement>('.project-view, .project-view *'))
+      .filter(element => element.scrollTop !== 0 || element.scrollLeft !== 0)
+      .map(element => ({ element, top: element.scrollTop, left: element.scrollLeft }));
+    this.wasSidebarCollapsed = this.sidebarCollapsed();
+  }
+
+  private focusAccountPageBack(resetScroll = false): void {
     // Keep the sidebar available on mobile so Go back and section links remain reachable.
     afterNextRender(() => {
+      if (resetScroll && this.profileOpen()) {
+        document.querySelector('.workspace-content')?.scrollTo({ top: 0, behavior: 'instant' });
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
       document.getElementById('settings-back')?.focus({ preventScroll: true });
     }, { injector: this.injector });
   }
@@ -487,6 +529,10 @@ export class App {
     const projectId = this.settingsProjectId();
     this.settingsOpen.set(false);
     this.clearSettingsLink();
+    this.restoreProjectView(projectId);
+  }
+
+  private restoreProjectView(projectId: string | null): void {
     this.mobileNav.set(false);
     this.sidebarCollapsed.set(this.wasSidebarCollapsed);
     afterNextRender(() => {
@@ -648,7 +694,7 @@ export class App {
       const settingsProject = this.settingsProject();
       const title = this.settingsOpen()
         ? settingsProject ? `${settingsProject.name} - ${this.settingsTitle()}` : this.settingsTitle()
-        : project?.name;
+        : this.profileOpen() ? 'My profile' : project?.name;
       this.title.setTitle(`${prefix}DevPilot${title ? ` - ${title}` : ''}`);
     });
     effect(onCleanup => {
@@ -740,6 +786,7 @@ export class App {
       this.shortcutsOpen.set(false);
       this.view.set('board');
       this.archived.set(false);
+      this.profileOpen.set(false);
       this.settingsOpen.set(false);
       this.settingsProjectId.set(null);
       this.clearReferenceNavigation();
@@ -825,6 +872,7 @@ export class App {
       this.historyBranchesOpen.set(false);
     }
     if (!fromReference) this.clearReferenceNavigation();
+    this.profileOpen.set(false);
     if (this.settingsOpen()) this.clearSettingsLink();
     this.settingsOpen.set(false);
     this.settingsProjectId.set(null);
@@ -948,6 +996,7 @@ export class App {
     }
     if (this.settingsOpen()) this.clearSettingsLink();
     this.settingsOpen.set(false);
+    this.profileOpen.set(false);
     this.clearReferenceNavigation();
     this.panelOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.panelLane = this.panelOpener?.closest('.board-column')?.querySelector('.lane-toggle')?.getAttribute('aria-controls') ?? null;
@@ -1005,6 +1054,7 @@ export class App {
   private showReference(item: Item, position: ItemPanelPosition | null, entering: boolean, content: ItemPanelContent | null = null): void {
     if (this.settingsOpen()) this.clearSettingsLink();
     this.settingsOpen.set(false);
+    this.profileOpen.set(false);
     this.activityOpen.set(false);
     this.panelError.set('');
     this.referenceEntry.set(entering);

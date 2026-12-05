@@ -11,6 +11,7 @@
     <a [href]="sectionLinkBase + '#showcase-stories'">Story workflow</a>
     <a [href]="sectionLinkBase + '#showcase-timeline'">Notes and activities</a>
     <a [href]="sectionLinkBase + '#showcase-feedback'">Feedback</a>
+    <a [href]="sectionLinkBase + '#showcase-profile'">Profile</a>
   </nav>
 
   <section aria-labelledby="showcase-buttons">
@@ -479,6 +480,9 @@
       </div>
     </dl>
   </section>
+
+  <dp-profile-details id="showcase-profile" [local]="false" identity="alex@example.com"
+    [displayName]="sampleDisplayName()" [saveDisplayName]="saveSampleDisplayName" [changePassword]="samplePasswordChange" />
 
   @if (confirmationOpen()) {
     <dp-confirmation-dialog

@@ -20,6 +20,9 @@ export function requestFailure(path: string, method: string, status: number, rea
   if (cleanPath === '/auth/login' && method === 'POST' && status === 401 && reason === INCORRECT_SIGN_IN_CREDENTIALS) {
     return INCORRECT_SIGN_IN_CREDENTIALS;
   }
+  if (cleanPath === '/auth/password' && method === 'PATCH' && status === 403 && reason === 'The current password is incorrect.') {
+    return reason;
+  }
   const action = /\/codex\/permissions$/.test(cleanPath) ? 'tool-permission settings'
     : /\/codex\/reply$/.test(cleanPath) ? 'your reply to Codex'
     : /\/codex/.test(cleanPath) ? 'Codex work'
@@ -28,6 +31,7 @@ export function requestFailure(path: string, method: string, status: number, rea
     : /\/activity/.test(cleanPath) ? 'story activity'
     : /\/connections/.test(cleanPath) ? 'AI connections'
     : /\/auth\/login$/.test(cleanPath) ? 'sign-in'
+    : /\/auth\/password$/.test(cleanPath) ? 'the password change'
     : /\/auth/.test(cleanPath) ? 'your session'
     : /\/items/.test(cleanPath) ? 'stories'
     : /\/projects/.test(cleanPath) ? 'projects' : 'the requested action';

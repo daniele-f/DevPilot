@@ -132,12 +132,9 @@ import { PREVIEW_CONTEXT } from '../core/preview-context';
     }
     </div>
   `,
+  styleUrl: './settings-layout.css',
   styles: [`
-    :host { display: block; min-height: 100%; }
-    h2 { margin: 0 0 16px; font-size: 20px; }
-    .settings-options { min-width: 0; width: 100%; max-width: 1902px; padding: calc(var(--settings-top-spacing, 37px) + 2px) 8px 2px 2px; }
     .project-settings-heading { margin-block-end: 24px; overflow-wrap: anywhere; }
-    .settings-section { padding: 24px; margin-bottom: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
     p { line-height: 1.7; margin-bottom: 18px; overflow-wrap: anywhere; }
     fieldset { display: flex; flex-wrap: wrap; gap: 24px; border: 0; padding: 0; margin: 20px 0 0; }
     .codex-stat-options { flex-flow: column nowrap; align-items: flex-start; gap: 8px; }
@@ -169,9 +166,6 @@ import { PREVIEW_CONTEXT } from '../core/preview-context';
     .settings-subsection summary { cursor: pointer; }
     .settings-subsection summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
     .settings-subsection-content { padding-top: 20px; }
-    @media (max-width: 600px) {
-      .settings-section { padding: 12px; }
-    }
   `],
 })
 export class SettingsPage {

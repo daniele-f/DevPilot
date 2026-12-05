@@ -10,7 +10,10 @@ describe("email authentication lifecycle", () => {
         event = handler;
       }),
       getSession: vi.fn(async () => ({ data: { session: null as { user: { id: string }; access_token: string } | null }, error: null })),
-      signInWithPassword: vi.fn(async () => ({ error: null })),
+      signInWithPassword: vi.fn(async (): Promise<{
+        error: { code: string } | null;
+        data?: { user: { id: string }; session: { access_token: string } };
+      }> => ({ error: null })),
       signUp: vi.fn(async () => ({ data: { session: null }, error: null })),
       resetPasswordForEmail: vi.fn(async () => ({ error: null })),
       updateUser: vi.fn(async () => ({ error: null })),
@@ -90,6 +93,23 @@ describe("email authentication lifecycle", () => {
       await auth.signUp("qa@example.invalid", "Strong test password"),
     ).toBe(false);
     expect(auth.user()).toBeNull();
+  });
+  it("verifies the existing password before updating a hosted account", async () => {
+    const { auth, api, event } = setup();
+    await Promise.resolve();
+    const user = { id: "u1", email: "qa@example.invalid" };
+    event("SIGNED_IN", { user });
+    api.signInWithPassword.mockResolvedValueOnce({ error: { code: "invalid_credentials" } });
+    await expect(auth.changePassword("wrong", "new password")).rejects.toThrow("current password is incorrect");
+    expect(api.updateUser).not.toHaveBeenCalled();
+
+    const session = { user, access_token: "verified-token" };
+    api.signInWithPassword.mockResolvedValueOnce({ error: null, data: { user, session } });
+    api.getSession.mockResolvedValueOnce({ error: null, data: { session } });
+    await auth.changePassword("current password", "new password");
+    expect(api.signInWithPassword).toHaveBeenLastCalledWith({ email: user.email, password: "current password" });
+    expect(api.updateUser).toHaveBeenCalledWith({ password: "new password", current_password: "current password" });
+    expect(auth.recovery()).toBe(false);
   });
   it("continues to reject short passwords for new accounts", async () => {
     const { auth, api } = setup();

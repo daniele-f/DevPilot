@@ -64,6 +64,8 @@ afterEach(() => {
   localStorage.removeItem('devpilot-story-sections');
   localStorage.removeItem('devpilot-panels:u1');
   localStorage.removeItem('devpilot-panels:u2');
+  localStorage.removeItem('devpilot-display-name:hosted:u1');
+  localStorage.removeItem('devpilot-display-name:local:u1');
 });
 const item: Item = {
   id: "i1",
@@ -77,8 +79,8 @@ const item: Item = {
   created_at: "2026-11-11",
   updated_at: "2026-11-11",
 };
-async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient, waitForLoad = true) {
-  const user = signal({ id: "u1", email: "test@example.invalid" });
+async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient, waitForLoad = true, local = false) {
+  const user = signal<{ id: string; email: string } | null>({ id: "u1", email: local ? "local-user" : "test@example.invalid" });
   const repo = {
     projects: async () => [
       { id: "p1", owner_id: "u1", name: "DevPilot", created_at: "" },
@@ -93,7 +95,7 @@ async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient, w
       provideZonelessChangeDetection(),
       {
         provide: AUTH,
-        useValue: { user, ready: signal(true), recovery: signal(false) },
+        useValue: { user, local, ready: signal(true), recovery: signal(false) },
       },
       { provide: REPOSITORY, useValue: repo },
       { provide: AI_CONNECTIONS, useValue: { list: async () => [], serverUrl: async () => 'http://localhost/mcp' } },
@@ -130,6 +132,87 @@ async function openNoteActions(note: HTMLElement): Promise<HTMLButtonElement[]> 
     return Array.from(menu!.querySelectorAll<HTMLButtonElement>('button'));
   });
 }
+
+describe('My profile', () => {
+  it.each([
+    { local: false, label: 'Email address', identity: 'test@example.invalid' },
+    { local: true, label: 'Username', identity: 'local-user' },
+  ])('edits the display name without changing the read-only $label', async ({ local, label, identity }) => {
+    const { fixture, user } = await setup({}, undefined, true, local);
+    const host = fixture.nativeElement as HTMLElement;
+    const account = host.querySelector<HTMLButtonElement>('#account-trigger')!;
+    const openProfile = async () => {
+      account.click();
+      await fixture.whenStable();
+      const actions = Array.from(host.querySelectorAll<HTMLButtonElement>('#account-menu [role="menuitem"]'));
+      actions.find(action => action.textContent?.trim() === 'View profile')!.click();
+      await fixture.whenStable();
+    };
+
+    await openProfile();
+    const details = host.querySelector('dp-profile-details')!;
+    expect(host.querySelector('.sidebar.show-settings h1')?.textContent?.trim()).toBe('My profile');
+    expect(host.querySelector('main.settings-workspace')?.contains(details)).toBe(true);
+    const signIn = details.querySelector('.sign-in-details')!;
+    expect(signIn.querySelector('dt')?.textContent?.trim()).toBe(label);
+    expect(signIn.querySelector('dd')?.textContent?.trim()).toBe(identity);
+    expect(signIn.querySelector('input, textarea, [contenteditable]')).toBeNull();
+
+    const profileName = () => host.querySelector('.current-display-name')?.textContent?.trim();
+    const field = () => host.querySelector<HTMLInputElement>('input[name="displayName"]');
+    const accountLabel = () => account.querySelector('strong')?.textContent?.trim();
+    const startEditing = async () => {
+      host.querySelector<HTMLButtonElement>('[aria-label="Edit display name"]')!.click();
+      await fixture.whenStable();
+    };
+    const saveName = async (value: string) => {
+      const name = field()!;
+      name.value = value;
+      name.dispatchEvent(new Event('input'));
+      name.form!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      await fixture.whenStable();
+    };
+    const originalName = local ? 'local-user' : 'test';
+    expect(profileName()).toBe(originalName);
+    expect(field()).toBeNull();
+    await startEditing();
+    expect(field()?.value).toBe(originalName);
+    for (const invalid of ['', '   ']) {
+      await saveName(invalid);
+      expect(field()?.getAttribute('aria-invalid')).toBe('true');
+      expect(accountLabel()).toBe(originalName);
+    }
+    await saveName('  Alex Quinn  ');
+    expect(accountLabel()).toBe('Alex Quinn');
+    expect(profileName()).toBe('Alex Quinn');
+    expect(field()).toBeNull();
+    expect(signIn.querySelector('dd')?.textContent?.trim()).toBe(identity);
+
+    host.querySelector<HTMLButtonElement>('#settings-back')!.click();
+    await fixture.whenStable();
+    expect(host.querySelector('dp-profile-details')).toBeNull();
+    expect(host.querySelector('.sidebar.show-settings')).toBeNull();
+    expect(host.querySelector<HTMLElement>('.project-view')?.hidden).toBe(false);
+
+    await openProfile();
+    expect(profileName()).toBe('Alex Quinn');
+    await startEditing();
+    expect(field()?.value).toBe('Alex Quinn');
+    field()!.value = 'Unsaved name';
+    field()!.form!.querySelector<HTMLButtonElement>('button[type="button"]')!.click();
+    await fixture.whenStable();
+    expect(profileName()).toBe('Alex Quinn');
+
+    user.set({ id: 'u2', email: 'other@example.invalid' });
+    await fixture.whenStable();
+    expect(accountLabel()).toBe('other');
+
+    user.set(null);
+    await fixture.whenStable();
+    expect(host.querySelector('dp-profile-details')).toBeNull();
+    expect(host.querySelector('#account-trigger')).toBeNull();
+  });
+});
 
 describe('story panel Escape dismissal', () => {
   it.each([

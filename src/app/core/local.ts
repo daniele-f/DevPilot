@@ -1,6 +1,6 @@
 import { signal } from "@angular/core";
 import { errorText, requestFailure } from './error-info';
-import { Account, AccountAuth } from "./auth";
+import { Account, AccountAuth, AccountDisplayName } from "./auth";
 import { Repository, StoryView } from "./repository";
 import { NoteEvent } from "./note-events";
 import { CardImage, NoteImageUpload } from './note-images';
@@ -109,6 +109,17 @@ export class LocalAuth implements AccountAuth {
   }
   async updatePassword(): Promise<void> {
     throw new Error("Password changes are available in production.");
+  }
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    await this.api.call('/auth/password', 'PATCH', { currentPassword, newPassword });
+  }
+  async readDisplayName(accountId: string): Promise<AccountDisplayName> {
+    const profile = await this.api.call<AccountDisplayName & { accountId: string }>('/auth/display-name');
+    if (profile.accountId !== accountId) throw new Error('Your signed-in account changed. Reload and retry.');
+    return profile;
+  }
+  writeDisplayName(accountId: string, name: string, importOnly = false): Promise<AccountDisplayName> {
+    return this.api.call('/auth/display-name', 'PATCH', { accountId, name, importOnly });
   }
 }
 
