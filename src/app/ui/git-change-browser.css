@@ -38,7 +38,7 @@
 
 :host(.panel-variant) { container: change-browser / inline-size; }
 :host(.panel-variant) .change-browser-layout {
-  --review-height: clamp(24rem, 67dvh, 60rem);
+  --review-height: var(--git-change-browser-height, clamp(24rem, 67dvh, 60rem));
   display: grid;
   grid-template-columns: clamp(10rem, 19%, 16rem) minmax(0, 1fr);
   align-items: start;

@@ -2,6 +2,18 @@
   width: min(670px, calc(100vw - 32px));
 }
 
+.project-modal.with-diff {
+  width: min(1050px, calc(100vw - 32px));
+}
+
+dp-git-change-browser {
+  --git-change-browser-height: clamp(18rem, 43dvh, 32rem);
+}
+
+.stash-summary {
+  overflow-wrap: anywhere;
+}
+
 label:not(.untracked-option) {
   display: block;
   margin-block: 12px 4px;
@@ -35,6 +47,8 @@ pre {
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 footer {

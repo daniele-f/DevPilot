@@ -79,7 +79,10 @@ function createDemoTimelinePreferences() {
       return {
         stashes: {
           list: async () => ({ entries: sampleEntries, worktrees: sampleTrees }),
-          inspect: async () => ({ patch: 'diff --git a/board.ts b/board.ts\n@@ -1 +1 @@\n-const list = [];\n+const board = [];' }),
+          inspect: async () => ({ files: [
+            { path: 'src/board.ts', status: 'M', patch: '@@ -1 +1 @@\n-const list = [];\n+const board = [];\n' },
+            { path: 'docs/board.md', status: 'A', patch: '@@ -0,0 +1 @@\n+The board shows all active stories grouped by status.\n' },
+          ] }),
           create: async (_projectId, tree, _includeUntracked, message) => {
             sampleEntries = [{ hash: String(Date.now()).padStart(40, '1'), subject: `On ${tree.branch}: ${message || 'Saved changes'}`,
               date: new Date().toISOString() }, ...sampleEntries];

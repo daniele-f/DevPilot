@@ -1,3 +1,5 @@
+import type { GitFileChange } from './git-graph';
+
 export interface StashWorktree {
   path: string;
   branch: string | null;
@@ -15,9 +17,14 @@ export interface StashList {
   worktrees: StashWorktree[];
 }
 
+export interface StashInspection {
+  files: (GitFileChange & { patch: string })[];
+  fallbackPatch?: string;
+}
+
 export interface StashClient {
   list(projectId: string): Promise<StashList>;
-  inspect(projectId: string, hash: string): Promise<{ patch: string }>;
+  inspect(projectId: string, hash: string): Promise<StashInspection>;
   create(projectId: string, worktree: StashWorktree, includeUntracked: boolean, message: string): Promise<unknown>;
   apply(projectId: string, worktree: StashWorktree, hash: string): Promise<unknown>;
 }

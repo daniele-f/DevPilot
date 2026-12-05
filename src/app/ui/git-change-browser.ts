@@ -27,6 +27,8 @@ export class GitChangeBrowser {
   readonly projectName = input('Repository');
   readonly matchWords = input<readonly string[]>([]);
   readonly disabled = input(false);
+  readonly supportsFullFile = input(true);
+  readonly wrapByDefault = input<boolean>();
   readonly sourceKey = input.required<string>();
   readonly beforeLabel = input('');
   readonly afterLabel = input('');
@@ -34,14 +36,15 @@ export class GitChangeBrowser {
   protected readonly titleId = 'file-diff-title-' + (++nextDiffTitle);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly diffFile = signal('');
-  protected readonly fullFile = signal(readFullFilePreference());
+  private readonly fullFilePreference = signal(readFullFilePreference());
+  protected readonly fullFile = computed(() => this.supportsFullFile() && this.fullFilePreference());
   private readonly compactPatch = signal<string | null>(null);
   private readonly fullPatch = signal<string | null>(null);
   protected readonly diffPatch = computed(() => (this.fullFile() ? this.fullPatch() : this.compactPatch()) ?? '');
   protected readonly diffSections = computed(() => parseFileDiff(this.diffPatch()));
   protected readonly sideBySide = signal(readSideBySidePreference());
   private readonly wrapPreference = signal(readDiffWrapPreference());
-  protected readonly wrapText = computed(() => this.wrapPreference() ?? this.sideBySide());
+  protected readonly wrapText = computed(() => this.wrapPreference() ?? this.wrapByDefault() ?? this.sideBySide());
   protected readonly linkedSplit = computed(() => this.sideBySide() && !this.wrapText() && !!this.diffSections().length);
   protected toggleWrapText(): void {
     const wrap = !this.wrapText();
@@ -91,7 +94,7 @@ export class GitChangeBrowser {
     this.activeChange.set(-1);
     this.diffRequest?.abort();
     this.diffLoading.set(false);
-    this.fullFile.update(full => !full);
+    this.fullFilePreference.update(full => !full);
     saveFullFilePreference(this.fullFile());
     this.restoreDiffFolds();
     this.diffStatus.set('');

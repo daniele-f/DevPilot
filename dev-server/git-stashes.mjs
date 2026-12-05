@@ -29,14 +29,27 @@ function worktrees(root) {
   });
 }
 
+function inspectStash(root, hash) {
+  const args = ['stash', 'show', '--include-untracked', '--no-renames', '--no-ext-diff',
+    '--no-textconv', '--no-color', '--submodule=short'];
+  // Use Git's NUL-delimited paths, not the quoted paths in patch headers.
+  // With the same options and no rename pairing, both outputs use the same file order.
+  const fields = gitOutput(root, ...args, '--name-status', '-z', hash, '--').split('\0');
+  fields.pop();
+  const patch = gitOutput(root, ...args, '--patch', hash, '--');
+  const patches = patch ? patch.split(/(?=^diff --git )/m) : [];
+  if (fields.length !== patches.length * 2 || patches.some(part => !part.startsWith('diff --git ')))
+    return { files: [], fallbackPatch: patch };
+  return { files: patches.map((patch, index) => ({ status: fields[index * 2], path: fields[index * 2 + 1], patch })) };
+}
+
 export function projectStashes(folder, method, hash, action, value, assertIdle) {
   if (!folder) fail(409, 'Set the project’s local Git folder before managing stashes.');
   const root = realpathSync(git(folder, 'rev-parse', '--show-toplevel'));
   if (method === 'GET' && !hash) return { entries: entries(root), worktrees: worktrees(root) };
   if (hash && (!hashPattern.test(hash) || !entries(root).some(entry => entry.hash === hash)))
     fail(404, 'This stash is no longer in the repository’s stash list. Refresh and try again.');
-  if (method === 'GET')
-    return { patch: gitOutput(root, 'stash', 'show', '--include-untracked', '--patch', '--no-ext-diff', '--no-textconv', '--no-color', hash, '--') };
+  if (method === 'GET') return inspectStash(root, hash);
 
   const requested = value?.worktree;
   const target = requested && worktrees(root).find(tree => tree.path === requested.path &&

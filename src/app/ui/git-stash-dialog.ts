@@ -1,17 +1,18 @@
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { CODEX_RUNS } from '../core/codex-runs';
-import type { StashEntry, StashList, StashWorktree } from '../core/git-stashes';
+import type { StashEntry, StashInspection, StashList, StashWorktree } from '../core/git-stashes';
 import { message } from '../core/store';
 import { ErrorNotice } from './error-notice';
 import { ModalDialog } from './modal-dialog';
 import { CardTimestamp } from './card-timestamp';
+import { GitChangeBrowser } from './git-change-browser';
 
 @Component({
   selector: 'dp-git-stash-dialog',
-  imports: [ErrorNotice, ModalDialog, CardTimestamp],
+  imports: [ErrorNotice, ModalDialog, CardTimestamp, GitChangeBrowser],
   styleUrl: './git-stash-dialog.css',
   template: `
-    <dialog dpModalDialog class="project-modal" aria-labelledby="git-stash-title"
+    <dialog dpModalDialog class="project-modal" aria-labelledby="git-stash-title" [class.with-diff]="inspection()?.files?.length"
       [attr.closedby]="busy() ? 'none' : 'closerequest'"
       (cancel)="$event.stopPropagation(); busy() && $event.preventDefault()"
       (close)="closed.emit()">
@@ -35,10 +36,21 @@ import { CardTimestamp } from './card-timestamp';
               }
             </select>
             @if (selectedEntry(); as entry) {
-              <p class="muted">Saved <dp-card-timestamp [timestamp]="entry.date" /></p>
-              @if (patch() !== null) {
-                @if (patch()) { <pre tabindex="0" aria-label="Stashed changes">{{patch()}}</pre> }
-                @else { <p>No changes to show.</p> }
+              <p class="stash-summary"><strong>{{ entry.subject }}</strong><br />
+                <span class="muted">Saved <dp-card-timestamp [timestamp]="entry.date" /></span></p>
+              @if (inspection(); as result) {
+                @if (result.files.length) {
+                  @defer (on immediate) {
+                    <dp-git-change-browser variant="panel" [files]="result.files" [sourceKey]="'stash:' + entry.hash"
+                      [readDiff]="readStashFile" [supportsFullFile]="false" [wrapByDefault]="true" [disabled]="!!busy()" />
+                  } @loading (after 100ms) {
+                    <p role="status">Loading diff viewer…</p>
+                  } @error {
+                    <dp-error-notice error="The diff viewer could not load. Reload the page and try again." />
+                  }
+                } @else if (result.fallbackPatch) {
+                  <pre tabindex="0" role="region" aria-label="Stashed changes">{{result.fallbackPatch}}</pre>
+                } @else { <p>No changes to show.</p> }
               }
             }
           } @else { <p class="muted">This repository has no stashes.</p> }
@@ -85,7 +97,12 @@ export class GitStashDialog implements OnInit {
   protected readonly data = signal<StashList | null>(null);
   protected readonly selectedPath = signal('');
   protected readonly selectedEntry = signal<StashEntry | null>(null);
-  protected readonly patch = signal<string | null>(null);
+  protected readonly inspection = signal<StashInspection | null>(null);
+  protected readonly readStashFile = async (_source: string, path: string) => {
+    const file = this.inspection()?.files.find(file => file.path === path);
+    if (!file) throw new Error('File diff unavailable.');
+    return { patch: file.patch };
+  };
   protected readonly includeUntracked = signal(false);
   protected readonly description = signal('');
   protected readonly busy = signal('');
@@ -106,7 +123,7 @@ export class GitStashDialog implements OnInit {
       this.selectedPath.set('');
     if (!list.entries.some(entry => entry.hash === this.selectedEntry()?.hash)) {
       this.selectedEntry.set(null);
-      this.patch.set(null);
+      this.inspection.set(null);
     }
   }
 
@@ -115,9 +132,9 @@ export class GitStashDialog implements OnInit {
   protected async inspect(hash: string): Promise<void> {
     const entry = this.data()?.entries.find(stash => stash.hash === hash) ?? null;
     this.selectedEntry.set(entry);
-    this.patch.set(null);
+    this.inspection.set(null);
     if (entry) await this.perform('Loading stashed changes…', async () => {
-      this.patch.set((await this.client!.inspect(this.projectId(), entry.hash)).patch);
+      this.inspection.set(await this.client!.inspect(this.projectId(), entry.hash));
     });
   }
 

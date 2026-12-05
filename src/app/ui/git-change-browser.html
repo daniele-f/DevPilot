@@ -72,7 +72,7 @@
     <span class="diff-counter" role="status">{{ index + 1 }}/{{ diffPaths().length }}</span>
     <button type="button" class="icon-button" aria-label="Next changed file" aria-keyshortcuts="ArrowRight" title="Next changed file (→)"
       [disabled]="index < 0 || index + 1 >= diffPaths().length" (click)="moveDiffFile(1)"><dp-icon name="arrow" /></button>
-  @if (diffSections().length || fullFile()) {
+  @if (supportsFullFile() && (diffSections().length || fullFile())) {
     @let foldLabel = fullFile() ? 'Show changed sections' : 'Show entire file';
     <button type="button" class="icon-button" [attr.aria-label]="foldLabel" [title]="foldLabel" (click)="toggleFileContext()">
       <dp-icon [name]="fullFile() ? 'collapse-all' : 'expand-all'" />

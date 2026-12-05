@@ -76,10 +76,21 @@ test('project stashes are shared, but create and apply affect only the selected 
   const { entries } = await list();
   assert.equal(entries.length, 2);
   assert.equal(entries[1].hash, tracked.hash);
-  const inspect = async hash => (await (await call(stashPath + '/' + hash)).json()).patch;
+  const inspect = async hash => (await (await call(stashPath + '/' + hash)).json()).files.map(file => file.patch).join('');
   assert.match(await inspect(tracked.hash), /saved in linked/);
   assert.doesNotMatch(await inspect(tracked.hash), /new\.txt/);
   assert.match(await inspect(entries[0].hash), /\+untracked content  \r?\n$/);
+  writeFileSync(join(linked, 'tracked.txt'), 'tracked in mixed stash\n');
+  writeFileSync(join(linked, 'new file.txt'), 'untracked in mixed stash\n');
+  assert.equal((await create(source, true)).status, 200);
+  const mixed = (await list()).entries[0];
+  const { files } = await (await call(stashPath + '/' + mixed.hash)).json();
+  assert.deepEqual(files.map(({ path, status }) => ({ path, status })), [
+    { path: 'new file.txt', status: 'A' }, { path: 'tracked.txt', status: 'M' },
+  ]);
+  assert.match(files[0].patch, /\+untracked in mixed stash/);
+  assert.match(files[1].patch, /\+tracked in mixed stash/);
+  assert.doesNotMatch(files[1].patch, /new file\.txt/);
   assert.equal((await call(stashPath + '/' + target.head)).status, 404);
   const apply = (entry, worktree) => call(stashPath + '/' + entry.hash + '/apply', 'POST', { worktree });
   assert.equal((await apply(entries[0], target)).status, 200);
@@ -95,7 +106,7 @@ test('project stashes are shared, but create and apply affect only the selected 
   assert.equal(conflict.status, 409);
   assert.match((await conflict.json()).message, /conflict.*other/i);
   assert.equal(git(linked, 'diff', '--name-only', '--diff-filter=U'), 'tracked.txt');
-  assert.deepEqual((await list()).entries, entries);
+  assert.deepEqual((await list()).entries, [mixed, ...entries]);
 });
 
 test('previews cannot access live repository stashes', () => {
