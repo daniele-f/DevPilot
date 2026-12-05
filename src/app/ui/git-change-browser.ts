@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { NgTemplateOutlet } from '@angular/common';
 import { afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { gitChangeTree, type GitFileChange } from '../core/git-graph';
@@ -11,7 +12,7 @@ let nextDiffTitle = 0;
 
 @Component({
   selector: 'dp-git-change-browser',
-  imports: [NgTemplateOutlet, HistoryMatchText, DiffMinimap, Icon, ModalDialog],
+  imports: [LoadingDots, NgTemplateOutlet, HistoryMatchText, DiffMinimap, Icon, ModalDialog],
   templateUrl: './git-change-browser.html',
   styleUrl: './git-change-browser.css',
   host: { '[class.panel-variant]': 'variant() === "panel"' },

@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
@@ -19,7 +20,7 @@ const confirmed = (story: CurrentPlanningStory) => story.status !== 'ideas' && s
 
 @Component({
   selector: 'dp-project-planning',
-  imports: [A11yModule, ConfirmationOptions, DatePipe, ErrorNotice, FormsModule, Icon, NgTemplateOutlet],
+  imports: [LoadingDots, A11yModule, ConfirmationOptions, DatePipe, ErrorNotice, FormsModule, Icon, NgTemplateOutlet],
   templateUrl: './project-planning.html',
   styleUrl: './project-planning.css',
 })

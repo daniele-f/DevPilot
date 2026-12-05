@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { Component, input } from '@angular/core';
 import { BrandLoader, type BrandLoaderSize } from './brand-loader';
 
@@ -5,7 +6,7 @@ export type LoadingPhase = 'idle' | 'pending' | 'success';
 
 @Component({
   selector: 'dp-brand-loading-status',
-  imports: [BrandLoader],
+  imports: [LoadingDots, BrandLoader],
   host: { '[class.loading-visible]': "phase() === 'pending'" },
   styles: `
     :host { display: contents; pointer-events: none; }
@@ -27,7 +28,7 @@ export type LoadingPhase = 'idle' | 'pending' | 'success';
       @for (contextId of [context()]; track contextId) {
         <div class="loading-status" aria-hidden="true">
           <dp-brand-loader [size]="size()" />
-          <span class="loading-label">{{ label() }}@if (showDots()) { <span class="loading-dots" aria-hidden="true">…</span> }</span>
+          <span class="loading-label">{{ label() }}@if (showDots()) { <dp-loading-dots /> }</span>
         </div>
       }
     }

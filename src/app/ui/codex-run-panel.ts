@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
@@ -23,7 +24,7 @@ import type { Note } from '../core/models';
 
 @Component({
   selector: 'dp-codex-run-panel',
-  imports: [BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, CardTimestamp, NgTemplateOutlet, NoteContent, CodexMessageField, StoryDisclosure, SwitchControl, GitStashDialog],
+  imports: [LoadingDots, BrandLoadingStatus, CardText, MarkdownLabel, ErrorNotice, CardTimestamp, NgTemplateOutlet, NoteContent, CodexMessageField, StoryDisclosure, SwitchControl, GitStashDialog],
   template: `
     @if (client && !useWorkspace()) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
@@ -272,9 +273,9 @@ import type { Note } from '../core/models';
         @if (active()) {
           <p class="codex-current-activity">
             @if (run()?.status === 'starting') {
-              Connecting Codex to this story<span class="loading-dots" aria-hidden="true">…</span>
+              Connecting Codex to this story<dp-loading-dots />
             } @else if (run()?.status === 'running') {
-              Codex is working on this story<span class="loading-dots" aria-hidden="true">…</span>@if (!useWorkspace()) {&ngsp;Follow its progress in the notes above.}
+              Codex is working on this story<dp-loading-dots />@if (!useWorkspace()) {&ngsp;Follow its progress in the notes above.}
             } @else {
               <dp-card-text [compact]="true" [text]="waitingLabel()" />
             }
@@ -319,7 +320,7 @@ import type { Note } from '../core/models';
                   @if (run()?.preview?.status === 'running') {
                     <a [class.primary]="workspaceStage() === 'review'" [class.text-button]="workspaceStage() !== 'review'" [href]="run()?.preview?.url" target="_blank" rel="noopener noreferrer">Open preview</a>
                   } @else if (run()?.preview?.status === 'stopping') {
-                    <span role="status">Stopping preview<span class="loading-dots" aria-hidden="true">…</span></span>
+                    <span role="status">Stopping preview<dp-loading-dots /></span>
                   }
                   <button type="button" class="secondary" (click)="workspaceAction('stop-preview')" [disabled]="working()">Stop preview</button>
                 } @else {
@@ -391,11 +392,11 @@ import type { Note } from '../core/models';
           @if (run()?.recovery_available) {
             <p class="muted">Start a new Codex conversation using this story and its saved notes.</p>
             <button type="button" class="primary" (click)="start(undefined, undefined, 'recover_session')"
-              [disabled]="!canStart()">@if (working()) { <span>Recovering<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Recover Codex session }</button>
+              [disabled]="!canStart()">@if (working()) { <span>Recovering<dp-loading-dots /></span> } @else { Recover Codex session }</button>
           }
         }
         @if (run()?.recovery_status === 'starting') {
-          <p role="status">Recovering the Codex session<span class="loading-dots" aria-hidden="true">…</span></p>
+          <p role="status">Recovering the Codex session<dp-loading-dots /></p>
         } @else if (run()?.recovery_status === 'recovered') {
           <p role="status">Session recovered. A new Codex conversation started successfully.</p>
         } @else if (run()?.recovery_status === 'failed') {
@@ -518,7 +519,7 @@ import type { Note } from '../core/models';
           @if (brainstorming()) {
           <button type="button" class="secondary" (click)="start(undefined, 'implementation')" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at" title="Load and configure Codex, then finish blocked edits before starting">Start working on this</button>
           }
-          <button type="button" class="primary" (click)="start()" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at || item().status === 'done'" title="Load and configure Codex, then finish blocked edits before starting">@if (working()) { <span>Starting<span class="loading-dots" aria-hidden="true">…</span></span> } @else { {{ brainstorming() ? 'Brainstorm' : run() ? 'Continue work on this story' : 'Work on this story' }} }</button>
+          <button type="button" class="primary" (click)="start()" [disabled]="!loaded() || working() || blocked() || !configured() || !!item().archived_at || item().status === 'done'" title="Load and configure Codex, then finish blocked edits before starting">@if (working()) { <span>Starting<dp-loading-dots /></span> } @else { {{ brainstorming() ? 'Brainstorm' : run() ? 'Continue work on this story' : 'Work on this story' }} }</button>
           </div>
         }
         @if (!composer() && item().status === 'testing') {

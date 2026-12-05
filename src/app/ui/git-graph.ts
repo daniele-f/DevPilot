@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { DatePipe, formatDate, NgTemplateOutlet } from '@angular/common';
 import { afterRenderEffect, Component, computed, effect, DestroyRef, ElementRef, inject, input, linkedSignal, LOCALE_ID, model, output, signal, viewChild } from '@angular/core';
 import { copyTextToClipboard } from '../core/clipboard';
@@ -150,7 +151,7 @@ export type GitGraphPanelState = GitGraphHistory | { state: 'loading' } | { stat
 
 @Component({
   selector: 'dp-git-graph',
-  imports: [BrandLoadingStatus, DatePipe, NgTemplateOutlet, ErrorNotice, Icon, StorySearch, HistoryMatchText, GitChangeBrowser],
+  imports: [LoadingDots, BrandLoadingStatus, DatePipe, NgTemplateOutlet, ErrorNotice, Icon, StorySearch, HistoryMatchText, GitChangeBrowser],
   template: `
     <section aria-label="Local Git history">
       @let result = history();
@@ -327,7 +328,7 @@ export type GitGraphPanelState = GitGraphHistory | { state: 'loading' } | { stat
             <div class="changes">
               <h3 class="sr-only">Changed files</h3>
 
-                @if (fileMessage() === null) { <p role="status">Loading files<span class="loading-dots" aria-hidden="true">…</span></p> }
+                @if (fileMessage() === null) { <p role="status">Loading files<dp-loading-dots /></p> }
                 @else if (fileMessage()) { <p role="status">{{ fileMessage() }}</p> }
                 <dp-git-change-browser [files]="files()" [projectName]="projectName()" [matchWords]="inspectorWords()"
                   [disabled]="loadingMore()" [sourceKey]="selection()!.hash"

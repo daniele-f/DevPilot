@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { ErrorNotice } from './error-notice';
 import { CardText } from './card-references';
 import {
@@ -25,7 +26,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
 
 @Component({
   selector: "dp-connections",
-  imports: [CardText, ErrorNotice, DatePipe, A11yModule, Icon, CodexConnectionSetup],
+  imports: [LoadingDots, CardText, ErrorNotice, DatePipe, A11yModule, Icon, CodexConnectionSetup],
   template: `
     @if (!inline()) {
     <div class="sheet-backdrop" (click)="!busy() && closed.emit()"></div>
@@ -122,7 +123,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
             </button>
           </header>
           @if (loading()) {
-            <p class="muted" role="status">Loading connections<span class="loading-dots" aria-hidden="true">…</span></p>
+            <p class="muted" role="status">Loading connections<dp-loading-dots /></p>
           }
           @for (connection of connections(); track connection.id) {
             <article class="connection-row">

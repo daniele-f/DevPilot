@@ -85,7 +85,7 @@
     </div>
   </div>
   @if (diffLoading()) {
-    <p role="status">Loading diff<span class="loading-dots" aria-hidden="true">...</span></p>
+    <p role="status">Loading diff<dp-loading-dots /></p>
   } @else if (diffStatus()) { <p role="status">{{ diffStatus() }}</p> }
   @else {
     <div class="diff-body">

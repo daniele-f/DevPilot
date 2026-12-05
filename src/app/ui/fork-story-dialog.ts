@@ -1,3 +1,4 @@
+import { LoadingDots } from './loading-dots';
 import { Component, DestroyRef, ElementRef, afterNextRender, inject, input, output, signal, viewChild, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CODEX_RUNS, ForkOptions } from '../core/codex-runs';
@@ -9,7 +10,7 @@ import { RichMarkdownEditor } from './rich-markdown-editor';
 
 @Component({
   selector: 'dp-fork-story-dialog',
-  imports: [FormsModule, ErrorNotice, MarkdownField, RichMarkdownEditor],
+  imports: [LoadingDots, FormsModule, ErrorNotice, MarkdownField, RichMarkdownEditor],
   template: `
     <dialog #dialog aria-labelledby="fork-title" (cancel)="cancel($event)" (close)="cancelled.emit()">
       <form (ngSubmit)="submit()" aria-labelledby="fork-title" ngNativeValidate>
@@ -21,7 +22,7 @@ import { RichMarkdownEditor } from './rich-markdown-editor';
         <dp-markdown-field label="Description">
           <textarea dpRichMarkdown [richMarkdownKey]="'fork:' + source().id" id="fork-description" name="description" [(ngModel)]="description" maxlength="20000" rows="5" [disabled]="busy() || loading() || !options()"></textarea>
         </dp-markdown-field>
-        @if (loading()) { <p class="muted" role="status">Checking starting code<span class="loading-dots" aria-hidden="true">…</span></p> }
+        @if (loading()) { <p class="muted" role="status">Checking starting code<dp-loading-dots /></p> }
         @if (options()?.ask) {
           <fieldset [disabled]="busy() || loading()">
             <legend>Include changes made since the latest commit?</legend>
@@ -36,7 +37,7 @@ import { RichMarkdownEditor } from './rich-markdown-editor';
           <button type="button" class="secondary" [disabled]="busy() || loading()" title="Unavailable while starting-code options are loading" (click)="loadOptions()">Reload starting-code options</button>
         }
         <footer><button type="button" class="secondary" [disabled]="busy()" title="Unavailable while the fork is being created" (click)="dialog.close()">Cancel</button>
-          <button type="submit" class="primary" [disabled]="busy() || loading() || !options()" title="Load starting-code options before creating the fork">@if (busy()) { <span>Forking<span class="loading-dots" aria-hidden="true">…</span></span> } @else { Create fork }</button></footer>
+          <button type="submit" class="primary" [disabled]="busy() || loading() || !options()" title="Load starting-code options before creating the fork">@if (busy()) { <span>Forking<dp-loading-dots /></span> } @else { Create fork }</button></footer>
       </form>
     </dialog>`,
   styles: `

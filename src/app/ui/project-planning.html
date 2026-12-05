@@ -5,7 +5,7 @@
   </div>
 }
 @if (loading()) {
-  <p class="muted" role="status">Loading project planning<span class="loading-dots" aria-hidden="true">…</span></p>
+  <p class="muted" role="status">Loading project planning<dp-loading-dots /></p>
 } @else if (view() === 'milestones') {
   @if (milestone(); as current) {
     <section class="planning-section" aria-labelledby="milestone-heading">
@@ -432,7 +432,7 @@
           <label class="release-notes">Release notes<textarea name="releaseNotes" rows="5" maxlength="20000"
             [(ngModel)]="notes" [disabled]="busy()"></textarea></label>
         } @else if (busy()) {
-          <p role="status">Checking the release batch<span class="loading-dots" aria-hidden="true">…</span></p>
+          <p role="status">Checking the release batch<dp-loading-dots /></p>
         }
       </div>
       <footer [dpConfirmationOptions]="true">
