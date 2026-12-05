@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { provideZonelessChangeDetection, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { App } from "./app";
-import { AUTH } from "./core/auth";
+import { AUTH, type AccountAuth } from "./core/auth";
 import { AI_CONNECTIONS } from './core/connections';
 import { REPOSITORY, Repository } from "./core/repository";
 import { Item, ItemDraft } from "./core/models";
@@ -81,6 +81,15 @@ const item: Item = {
 };
 async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient, waitForLoad = true, local = false) {
   const user = signal<{ id: string; email: string } | null>({ id: "u1", email: local ? "local-user" : "test@example.invalid" });
+  const displayNames = new Map<string, string>();
+  const auth = {
+    user, local, ready: signal(true), recovery: signal(false),
+    readDisplayName: async accountId => ({ name: displayNames.get(accountId) ?? null, readOnly: false }),
+    writeDisplayName: async (accountId, name, importOnly) => {
+      if (!importOnly || !displayNames.has(accountId)) displayNames.set(accountId, name);
+      return { name: displayNames.get(accountId) ?? null, readOnly: false };
+    },
+  } satisfies Pick<AccountAuth, 'user' | 'local' | 'ready' | 'recovery' | 'readDisplayName' | 'writeDisplayName'>;
   const repo = {
     projects: async () => [
       { id: "p1", owner_id: "u1", name: "DevPilot", created_at: "" },
@@ -93,10 +102,7 @@ async function setup(overrides: Partial<Repository> = {}, codex?: CodexClient, w
     imports: [App],
     providers: [
       provideZonelessChangeDetection(),
-      {
-        provide: AUTH,
-        useValue: { user, local, ready: signal(true), recovery: signal(false) },
-      },
+      { provide: AUTH, useValue: auth },
       { provide: REPOSITORY, useValue: repo },
       { provide: AI_CONNECTIONS, useValue: { list: async () => [], serverUrl: async () => 'http://localhost/mcp' } },
       ...(codex ? [{ provide: CODEX_RUNS, useValue: codex }] : []),
@@ -162,7 +168,12 @@ describe('My profile', () => {
     const field = () => host.querySelector<HTMLInputElement>('input[name="displayName"]');
     const accountLabel = () => account.querySelector('strong')?.textContent?.trim();
     const startEditing = async () => {
-      host.querySelector<HTMLButtonElement>('[aria-label="Edit display name"]')!.click();
+      const edit = await vi.waitFor(() => {
+        const button = host.querySelector<HTMLButtonElement>('[aria-label="Edit display name"]');
+        expect(button).not.toBeNull();
+        return button!;
+      });
+      edit.click();
       await fixture.whenStable();
     };
     const saveName = async (value: string) => {
