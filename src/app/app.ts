@@ -1,5 +1,7 @@
 import { LoadingDots } from './ui/loading-dots';
 import { BrandLoadingStatus, LoadingPhase } from './ui/brand-loading-status';
+import { ConnectionsPanel } from './ui/connections-panel';
+import { InlineNotice } from './ui/inline-notice';
 import { ErrorNotice } from './ui/error-notice';
 import { version as appVersion } from '../../package.json';
 import { ActivityDrawer } from './ui/activity-drawer';
@@ -70,7 +72,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
 
 @Component({
   selector: "app-root",
-  imports: [LoadingDots, ModalDialog, CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard, BoardStatusMotion, GitStashes,
+  imports: [LoadingDots, ModalDialog, CardText, MarkdownLabel, CardReferencePreview, BoardCardContent, ErrorNotice, InlineNotice, ConnectionsPanel, ActivityDrawer, ConfirmationOptions, QuickAccept, BoardKeyboard, BoardStatusMotion, GitStashes,
     FormsModule,
     DatePipe,
     TitleCasePipe,
@@ -122,7 +124,7 @@ export class App {
       if (event.target instanceof Element && event.target.closest('dialog[open]')) return;
       if (this.accountMenuOpen()) { event.preventDefault(); this.closeAccountMenu(); return; }
       if (this.shortcutsOpen()) { event.preventDefault(); this.shortcutsOpen.set(false); }
-      else if (this.projectForm()) { event.preventDefault(); if (!this.store.busy()) this.projectForm.set(null); }
+      else if (this.projectForm()) { event.preventDefault(); if (!this.store.busy()) this.cancelProjectForm(); }
       else if (this.activityOpen()) { event.preventDefault(); this.activityOpen.set(false); }
       else if (this.panel()) { this.itemPanel()?.onEscape(event); }
       else if (this.mobileNav() && !this.accountPageOpen()) {
@@ -239,13 +241,13 @@ export class App {
   protected readonly displayNames = inject(AccountDisplayNames);
   protected readonly changeAccountPassword = (currentPassword: string, newPassword: string): Promise<void> =>
     this.auth.changePassword(currentPassword, newPassword);
-  private readonly connections = inject(AI_CONNECTIONS, { optional: true });
+  protected readonly connections = inject(AI_CONNECTIONS, { optional: true });
   private readonly hasAiConnection = linkedSignal({
     source: () => ({ accountId: this.accountId(), projectId: this.store.projectId() }),
     computation: (): boolean | null => null,
   });
   protected readonly showAiSetupShortcut = computed(() =>
-    !!this.connections && (this.previewContext() !== null || this.hasAiConnection() === false));
+    !!this.connections && (this.store.project()?.onboarding === 'locked' || this.previewContext() !== null || this.hasAiConnection() === false));
   readonly signInPhase = signal<LoadingPhase>('idle');
   protected readonly gitGraphAvailable = !!this.codex?.gitGraph;
   protected readonly historyView = linkedSignal({
@@ -328,14 +330,14 @@ export class App {
   private async refreshStoryViews(userId: string, projectId: string): Promise<StoryView[]> {
     const version = ++this.historyVersion;
     await this.historyWrites;
-    const events = await this.repo.storyViews?.(projectId) ?? [];
+    const events = this.store.project()?.onboarding ? [] : await this.repo.storyViews?.(projectId) ?? [];
     if (version === this.historyVersion && this.accountId() === userId && this.store.projectId() === projectId)
       this.storyViews.set({ userId, projectId, events });
     return events;
   }
   async reopenLastStory(): Promise<void> {
     const userId = this.accountId(), projectId = this.store.projectId();
-    if (!userId || !projectId || this.reopening() || this.store.busy()) return;
+    if (this.store.project()?.onboarding || !userId || !projectId || this.reopening() || this.store.busy()) return;
     this.reopening.set(true);
     try {
       const events = await this.refreshStoryViews(userId, projectId);
@@ -568,7 +570,35 @@ export class App {
     const selected = this.panel()?.item;
     return Boolean(selected && !this.store.loading() && !this.store.items().some(card => card.id === selected.id));
   });
-  readonly projectForm = signal<"create" | "rename" | "delete" | null>(null);
+  private readonly setupConnections = viewChild(ConnectionsPanel);
+  protected readonly setupBusy = computed(() => this.store.busy() || !!this.setupConnections()?.busy());
+  protected readonly installingConnection = computed(() => this.setupConnections()?.installing() ?? false);
+  readonly setupDismissed = linkedSignal({ source: this.store.projectId, computation: (): boolean => false });
+  readonly setupError = linkedSignal({ source: this.store.projectId, computation: () => '' });
+  async continueSetup(id: string): Promise<void> {
+    this.setupError.set('');
+    try { await this.store.continueOnboarding(id); }
+    catch (error) { this.setupError.set(message(error)); }
+  }
+  protected async backSetup(): Promise<void> {
+    if (this.setupBusy()) return;
+    this.setupError.set('');
+    if (this.installingConnection()) return this.setupConnections()?.backToAccess();
+    const project = this.store.project();
+    const from = project?.onboarding;
+    if (!project || (from !== 'codex' && from !== 'connect')) return;
+    try { await this.store.continueOnboarding(project.id, { direction: 'back', from }); }
+    catch (error) { this.setupError.set(message(error)); }
+  }
+  protected cancelProjectForm(): void {
+    if (this.projectForm() === 'details') this.setupDismissed.set(true);
+    this.projectForm.set(null);
+    this.projectName = '';
+    this.projectFolder = '';
+    this.error.set('');
+  }
+  private savedDetails?: { id: string; previousName: string; previousFolder: string | null };
+  readonly projectForm = signal<"create" | "details" | "rename" | "delete" | null>(null);
   private readonly projectFormId = signal<string | null>(null);
   readonly projectFormTarget = computed(() => this.store.projects().find(project => project.id === this.projectFormId()) ?? null);
   readonly error = signal("");
@@ -598,12 +628,75 @@ export class App {
       : 0,
   );
   projectName = "";
+  projectFolder = "";
+  readonly pickingFolder = signal(false);
+  readonly useProjectFolder = computed(() => this.auth.local && !this.previewContext());
+  protected readonly cleanupStatus = signal('');
+  protected readonly cleanupHeaders = linkedSignal((): string[] => {
+    const id = this.accountId();
+    if (!id) return [];
+    try {
+      const saved = JSON.parse(localStorage.getItem('devpilot-config-cleanup:' + id) ?? '[]');
+      return Array.isArray(saved) ? saved.filter(h => typeof h === 'string' && /^\[mcp_servers\.devpilot_[a-f0-9_]+\]$/.test(h)) : [];
+    } catch { return []; }
+  });
+  protected saveCleanup(headers: string[]): void {
+    this.cleanupStatus.set('');
+    this.cleanupHeaders.set(headers);
+    try {
+      const key = 'devpilot-config-cleanup:' + this.accountId();
+      if (headers.length) localStorage.setItem(key, JSON.stringify(headers));
+      else localStorage.removeItem(key);
+    } catch { /* The reminder remains visible for this session. */ }
+  }
+  protected async openCleanupConfig(): Promise<void> {
+    this.cleanupStatus.set('');
+    try { await this.connections?.openPersonalConfig?.(); }
+    catch { this.cleanupStatus.set('Open %USERPROFILE%\\.codex\\config.toml in your text editor.'); }
+  }
+  readonly canBrowseFolder = ['http://127.0.0.1:14243', 'http://127.0.0.1:14244'].includes(window.location.origin);
+
+  async browseProjectFolder(): Promise<void> {
+    if (!this.repo.pickProjectFolder || this.pickingFolder()) return;
+    this.error.set('');
+    this.pickingFolder.set(true);
+    try {
+      const path = await this.repo.pickProjectFolder();
+      if (path && (this.projectForm() === 'create' || this.projectForm() === 'details')) {
+        this.projectFolder = path;
+        if (!this.projectName.trim())
+          this.projectName = path.split(/[\\/]/).pop() ?? '';
+      }
+    } catch (error) { this.error.set(message(error)); }
+    finally { this.pickingFolder.set(false); }
+  }
   deleteName = "";
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   constructor() {
+    effect(() => {
+      const project = this.store.project();
+      const editing = this.projectForm() === 'details';
+      if (project?.onboarding !== 'details' || this.setupDismissed() || this.accountPageOpen() || this.previewContext()) {
+        if (editing) this.projectForm.set(null);
+        return;
+      }
+      if (this.store.loading() || (this.projectForm() && !editing) || (editing && this.savedDetails?.id === project.id)) return;
+      this.savedDetails = { id: project.id, previousName: project.name, previousFolder: project.setup_folder ?? null };
+      this.projectFormId.set(project.id);
+      this.projectName = project.name;
+      this.projectFolder = project.setup_folder ?? '';
+      this.error.set('');
+      this.projectForm.set('details');
+    });
+    effect(onCleanup => {
+      const step = this.store.project()?.onboarding;
+      if ((step !== 'connect' && step !== 'locked') || this.previewContext()) return;
+      const timer = setInterval(() => void this.store.refreshWorkspace(), 3000);
+      onCleanup(() => clearInterval(timer));
+    });
     effect(onCleanup => {
       const projectId = this.store.projectId();
-      if (!this.historyOpen() || !projectId || !this.codex?.gitGraph) return;
+      if (this.store.project()?.onboarding || !this.historyOpen() || !projectId || !this.codex?.gitGraph) return;
       const { page, reload } = this.gitGraphRequest();
       const previous = page ? untracked(this.gitGraphHistory) : null;
       const controller = new AbortController();
@@ -998,6 +1091,7 @@ export class App {
   }
 
   openItem(item: Item | null = null, status: Status = "ideas", milestoneId?: string): void {
+    if (this.store.project()?.onboarding) return;
     if (this.referenceNavigating()) return;
     if (this.panel()) {
       if (this.panel()?.item?.id === item?.id) return;
@@ -1039,6 +1133,7 @@ export class App {
     this.openItem(item);
   }
   private async openReference(item: Item): Promise<void> {
+    if (this.store.projects().some(p => p.id === item.project_id && p.onboarding)) return;
     if (this.referenceNavigating() || this.panel()?.item?.id === item.id) return;
     if (this.panel()) {
       this.itemPanel()?.requestReferenceNavigation(() => void this.navigateReference(item));
@@ -1170,6 +1265,7 @@ export class App {
     const project = this.store.projects().find(entry => entry.id === projectId);
     if (mode !== "create" && !project) return;
     this.error.set("");
+    this.projectFolder = '';
     this.projectFormId.set(project?.id ?? null);
     this.projectName = mode === "rename" ? project?.name ?? "" : "";
     this.deleteName = "";
@@ -1181,16 +1277,39 @@ export class App {
     try {
       const mode = this.projectForm();
       const project = this.projectFormTarget();
-      if (mode === "create") await this.store.createProject(this.projectName);
+      if (mode === 'details') {
+        const saved = this.savedDetails;
+        if (!saved || saved.id !== project?.id || project.onboarding !== 'details' ||
+            this.pickingFolder() || !this.projectFolder.trim() || !this.projectName.trim()) return;
+        await this.store.continueOnboarding(saved.id, {
+          direction: 'save', name: this.projectName.trim(), path: this.projectFolder.trim(),
+          previousName: saved.previousName, previousFolder: saved.previousFolder,
+        });
+        this.projectForm.set(null);
+        return;
+      }
+      if (mode === "create") {
+        if (this.pickingFolder() || (this.useProjectFolder() && !this.projectFolder.trim())) return;
+        await this.store.createProject(this.projectName, this.useProjectFolder()
+          ? { mode: 'existing', path: this.projectFolder.trim() } : undefined);
+      }
       else if (mode === "rename" && project)
         await this.store.renameProject(project.id, this.projectName);
       else if (mode === "delete" && project && this.deleteName === project.name) {
-        await this.store.deleteProject(project.id);
+        const headers = await this.store.deleteProject(project.id);
+        if (headers.length) this.saveCleanup([...new Set([...this.cleanupHeaders(), ...headers])]);
         if (this.settingsOpen() && this.settingsProjectId() === project.id) this.closeSettings();
       }
       else return;
       this.projectForm.set(null);
-      this.notify(mode === "delete" ? "Project deleted" : "Project saved");
+      if (mode === "create" && this.store.project()?.onboarding) {
+        this.panel.set(null);
+        this.mobileNav.set(false);
+        if (this.settingsOpen()) this.closeSettings();
+        this.profileOpen.set(false);
+        return;
+      }
+      if (mode !== "delete") this.notify("Project saved");
     } catch (e) {
       this.error.set(message(e));
     }

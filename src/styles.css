@@ -945,11 +945,13 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   .heading-actions > .primary {
     margin-left: 12px;
   }
-  .ai-setup-shortcut-hint {
-    margin-top: 8px;
-    text-align: end;
-    font-size: 13px;
-  }
+  .ai-setup-strip { margin-bottom: 16px; }
+  .ai-setup-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+  .config-cleanup { margin-bottom: 16px; }
+  .config-cleanup .cleanup-header { display: block; overflow-wrap: anywhere; user-select: text; }
+  .config-cleanup .cleanup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+  .project-modal.setup-modal { width: min(620px, 100%); }
+  .setup-modal dp-inline-notice { margin-block: 12px; }
   .danger-hover:not(:disabled):hover {
     color: var(--error);
   }
@@ -2411,12 +2413,17 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     margin: 9px 0 24px;
     line-height: 1.7;
   }
+  .project-modal .project-location { display: block; margin-top: 14px; }
+  .project-folder-input { display: flex; gap: 8px; margin-top: 6px; }
+  .project-folder-input input { min-width: 0; flex: 1; }
+
   .project-modal form > label {
     font-size: 14px;
   }
   .project-modal form > .error {
     margin-top: 13px;
   }
+  .project-modal footer .wizard-start { margin-inline-end: auto; }
   .project-modal footer {
     display: flex;
     justify-content: flex-end;

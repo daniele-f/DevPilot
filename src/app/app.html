@@ -179,6 +179,20 @@
     <div class="workspace-frame">
     <div class="workspace-scroll">
     <div id="workspace-content" class="workspace-content" tabindex="-1">
+      @if (cleanupHeaders().length) {
+        <dp-inline-notice type="warning" class="config-cleanup">
+          <strong>Project deleted. Check your Codex settings.</strong>
+          <p>DevPilot couldn’t confirm cleanup. In <code>~/.codex/config.toml</code>, remove only the sections below if present, including their settings up to the next section. Keep other settings and comments, then save.</p>
+          @for (header of cleanupHeaders(); track header) { <code class="cleanup-header">{{header}}</code> }
+          <div class="cleanup-actions">
+            @if (canBrowseFolder && connections?.openPersonalConfig) {
+              <button type="button" class="secondary" (click)="openCleanupConfig()">Open config.toml</button>
+            }
+            <button type="button" class="text-button" (click)="saveCleanup([])">Dismiss</button>
+          </div>
+          <span role="status">{{cleanupStatus()}}</span>
+        </dp-inline-notice>
+      }
       @if(error() && !projectForm()){
       <div class="error-banner">
         <dp-error-notice [error]="error()" /><button
@@ -217,18 +231,56 @@
       }
       <div class="project-view" [hidden]="accountPageOpen()">
       @if(store.project();as project){
+      @let resumeWizard = project.onboarding === 'details' || project.onboarding === 'codex' || project.onboarding === 'connect';
+      @if (showAiSetupShortcut() || resumeWizard) {
+        <dp-inline-notice class="ai-setup-strip">
+          <span class="ai-setup-row">
+            {{previewContext() ? 'Connect AI from the main workspace.' : 'Connect Codex to work with stories in this project.'}}
+            <button type="button" class="secondary" (click)="resumeWizard ? setupDismissed.set(false) : openAiSetup(project.id)" [disabled]="store.busy() || store.loading()">
+              <dp-icon name="link" /> Connect AI
+            </button>
+          </span>
+        </dp-inline-notice>
+      }
+      @if (project.onboarding) {
+        <div class="welcome-empty">
+          <h1>{{project.name}}</h1>
+          <p>Your board unlocks after the first successful AI connection.</p>
+        </div>
+        @if (resumeWizard && project.onboarding !== 'details' && !setupDismissed() && !accountPageOpen() && !projectForm() && !store.loading()) {
+          <dialog dpModalDialog class="project-modal setup-modal" aria-labelledby="setup-title"
+            (close)="setupDismissed.set(true)" (cancel)="setupBusy() && $event.preventDefault()">
+            <header>
+              <span class="eyebrow">STEP {{project.onboarding === 'codex' ? 2 : installingConnection() ? 4 : 3}} OF {{canBrowseFolder ? 4 : 3}}</span>
+              <button class="icon-button" aria-label="Finish setup later" [disabled]="setupBusy()" (click)="setupDismissed.set(true)"><dp-icon name="close" /></button>
+            </header>
+            @if (project.onboarding === 'codex') {
+              <h2 id="setup-title">Open {{project.name}} in Codex</h2>
+              <dp-inline-notice type="info"><strong>Recommended</strong> · Opening the project folder adds it to the Codex sidebar.</dp-inline-notice>
+              <p>Open Codex and press <kbd>Ctrl+O</kbd>. Select the same project folder you chose in DevPilot, then click <strong>Open</strong>.</p>
+              <p>Return to DevPilot and click <strong>Continue</strong>. You can also continue now and open the folder later.</p>
+            } @else {
+              <h2 id="setup-title">{{installingConnection() ? 'Finish connecting Codex' : 'Connect AI'}}</h2>
+              <dp-connections [inline]="true" [onboarding]="true" [project]="project" />
+            }
+            @if (setupError()) { <dp-error-notice [error]="setupError()" /> }
+            <footer>
+              <button type="button" class="secondary wizard-start" [disabled]="setupBusy()" (click)="backSetup()">
+                <dp-icon name="arrow-left" /> Back
+              </button>
+              @if (project.onboarding === 'codex') {
+                <button type="button" class="primary" [disabled]="setupBusy()" (click)="continueSetup(project.id)">Continue</button>
+              }
+            </footer>
+          </dialog>
+        }
+      } @else {
       <div class="page-heading">
         <div>
           <div class="eyebrow">PROJECT WORKSPACE</div>
           <h1><dp-card-text [text]="project.name" /><span class="project-badge">PROJECT</span></h1>
         </div>
         <div class="heading-actions">
-          @if (showAiSetupShortcut()) {
-            <button type="button" class="secondary" aria-describedby="ai-setup-shortcut-hint"
-              (click)="openAiSetup(project.id)" [disabled]="store.busy() || store.loading()">
-              <dp-icon name="link" /> Connect AI
-            </button>
-          }
           <button
             class="primary"
             (click)="openItem()"
@@ -238,11 +290,6 @@
           </button>
         </div>
       </div>
-      @if (showAiSetupShortcut()) {
-        <p id="ai-setup-shortcut-hint" class="muted ai-setup-shortcut-hint">
-          {{previewContext() ? 'Connect AI from the main workspace.' : 'After connecting, manage AI connections in Project Settings.'}}
-        </p>
-      }
       <div dpProjectSummary [activeCount]="active().length" [completedCount]="done()" [progress]="progress()"></div>
       @if(planningAvailable) {
         <nav class="view-toolbar" aria-label="Project views">
@@ -484,7 +531,7 @@
         </div>
         }
       </div>
-      } } }@else if(!store.loading()){
+      } } } }@else if(!store.loading()){
       <div class="welcome-empty">
         <span class="welcome-graphic"><dp-icon name="folder" /><i>✧</i></span
         ><span class="eyebrow">A FRESH START</span>
@@ -493,9 +540,9 @@
           Create a project to collect related ideas, bugs, and tasks.
         </p>
         <button class="primary" (click)="showProjectForm('create')">
-          <dp-icon name="plus" /> Create your first project</button
+          <dp-icon name="plus" /> Create Project</button
         ><span class="welcome-hint"
-          >Just a name is enough. You can figure out the rest as you go.</span
+          >{{useProjectFolder() ? 'Choose a folder, then connect AI to open your board.' : 'Give your project a name to get started.'}}</span
         >
       </div>
       }
@@ -507,7 +554,7 @@
 </div>
 @defer (when panel()) {
 @for (visit of [referencePanelKey()]; track visit) {
-@if(panel();as current){<dp-item-panel #itemPanel
+@if(!store.project()?.onboarding && panel();as current){<dp-item-panel #itemPanel
   [canGoBack]="referenceHistory().length > 0"
   [navigationBusy]="referenceNavigating()"
   [referenceEntry]="referenceEntry()"
@@ -544,33 +591,35 @@
   }
 }
 @if(projectForm();as mode){
+  @let firstStep = (mode === 'create' || mode === 'details') && useProjectFolder();
   <dialog dpModalDialog
     class="project-modal"
     aria-labelledby="project-dialog-title"
     aria-describedby="project-dialog-description"
     [attr.closedby]="store.busy() ? 'none' : 'closerequest'"
     (cancel)="$event.stopPropagation(); store.busy() && $event.preventDefault()"
-    (close)="projectForm.set(null)"
+    (close)="cancelProjectForm()"
   >
     <header>
       <span class="modal-icon"><dp-icon name="folder" /></span
       ><button
         class="icon-button"
         aria-label="Close project dialog"
-        (click)="projectForm.set(null)"
+        (click)="cancelProjectForm()"
         [disabled]="store.busy()"
       >
         <dp-icon name="close" />
       </button>
     </header>
+    @if (firstStep) { <span class="eyebrow">STEP 1 OF {{canBrowseFolder ? 4 : 3}}</span> }
     <h2 id="project-dialog-title">
-      {{mode==='create'?'A new place to build.':mode==='rename'?'Rename project':'Delete this project?'}}
+      {{mode==='details'?'Project details':mode==='create'?'Create Project':mode==='rename'?'Rename project':'Delete this project?'}}
     </h2>
     <p id="project-dialog-description">
       {{mode==='delete'?'This permanently deletes the project, all its stories,
-      and all notes. This cannot be undone.':mode==='rename'?'Choose a new name. Renaming keeps its existing stories and notes.':'Give your project a name. You can rename it later.'}}
+      and all notes. It revokes AI connections and attempts to remove their Codex settings. Project files stay in place. This cannot be undone.':mode==='rename'?'Choose a new name. Renaming keeps its existing stories and notes.':useProjectFolder() ? 'Name your project and choose its folder.' : 'Give your project a name.'}}
     </p>
-    <form dpQuickAccept (ngSubmit)="saveProject()">
+    <form autocomplete="off" dpQuickAccept (ngSubmit)="saveProject()">
       @if(mode==='delete'){<label
         >Type “{{projectFormTarget()?.name}}” to confirm<span class="quick-accept-field"><input
           name="confirm"
@@ -583,33 +632,49 @@
           /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
       >}@else{<label
         >Project name<span class="quick-accept-field"><input
-          name="name"
+          name="projectTitle" autocomplete="off"
           [(ngModel)]="projectName"
           maxlength="80"
           required
           placeholder="e.g. My next big thing"
           [disabled]="store.busy()"
           autofocus /><span class="quick-accept-hint">Ctrl + Enter to confirm</span></span></label
-      >}@if(error()){
+      >}
+      @if (firstStep) {
+        <label class="project-location" for="project-folder">Project location</label>
+        <div class="project-folder-input">
+          <input id="project-folder" name="projectFolder" autocomplete="off" spellcheck="false"
+            [(ngModel)]="projectFolder" required placeholder="Absolute folder path"
+            [disabled]="store.busy() || pickingFolder()" />
+          @if (canBrowseFolder) {
+            <button type="button" class="secondary" (click)="browseProjectFolder()" [disabled]="store.busy() || pickingFolder()">
+              <dp-icon name="folder" /> Browse
+            </button>
+          }
+        </div>
+
+      }
+      @if(error()){
       <dp-error-notice [error]="error()" />
       }
       <footer [dpConfirmationOptions]="mode === 'delete'">
         <button
           type="button"
           class="secondary"
+          [class.wizard-start]="firstStep"
           [attr.autofocus]="mode === 'delete' ? '' : null"
-          (click)="projectForm.set(null)"
+          (click)="cancelProjectForm()"
           [disabled]="store.busy()"
         >
           Cancel</button
         ><button
           [class]="mode==='delete'?'danger':'primary'"
-          [disabled]="store.busy() || (mode !== 'create' && !projectFormTarget()) || (mode==='delete' ? deleteName!==projectFormTarget()?.name : !projectName.trim())"
+          [disabled]="store.busy() || (firstStep && (pickingFolder() || !projectFolder.trim())) || (mode !== 'create' && !projectFormTarget()) || (mode==='delete' ? deleteName!==projectFormTarget()?.name : !projectName.trim())"
         >
           @if (store.busy()) {
-            <span>Saving<dp-loading-dots /></span>
+            <span role="status">{{mode === 'delete' ? 'Deleting project' : 'Saving'}}<dp-loading-dots /></span>
           } @else {
-            {{ mode === 'delete' ? 'Delete project' : mode === 'create' ? 'Create project' : 'Save name' }}
+            {{ mode === 'delete' ? 'Delete project' : firstStep ? 'Continue' : mode === 'create' ? 'Create project' : 'Save name' }}
           }
         </button>
       </footer>
