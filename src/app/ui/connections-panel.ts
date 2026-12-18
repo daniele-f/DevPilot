@@ -165,18 +165,11 @@ import { CodexConnectionSetup } from './codex-connection-setup';
         }
         @if (!onboarding()) {
         <section class="connection-list">
-          <header>
-            <h3>Project connections</h3>
-            <button
-              type="button"
-              class="icon-button"
-              aria-label="Refresh connections"
-              (click)="load()"
-              [disabled]="loading() || busy()"
-            >
-              <dp-icon name="refresh" />
-            </button>
-          </header>
+          <h3>Project connections</h3>
+          @if (listError()) {
+            <dp-error-notice context="Couldn’t refresh project connections." [error]="listError()" />
+            <button type="button" class="secondary" (click)="load()" [disabled]="loading() || busy()">Retry</button>
+          }
           @if (loading()) {
             <p class="muted" role="status">Loading connections<dp-loading-dots /></p>
           }
@@ -232,7 +225,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
               }
             </article>
           }
-          @if (!loading() && !error() && usedConnections().length === 0) {
+          @if (!loading() && !error() && !listError() && usedConnections().length === 0) {
             <p class="muted">Connections appear here after their first request.</p>
           }
           <button type="button" class="secondary add-connection" [disabled]="busy() || loading() || !!changing()"
@@ -376,12 +369,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
         margin-top: 32px;
         padding-top: 22px;
       }
-      .connection-list > header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 14px;
-      }
+      .connection-list > h3 { margin-bottom: 14px; }
       .connection-list h3,
       .connection-setup h3 {
         font-size: 16px;
@@ -799,6 +787,7 @@ export class ConnectionsPanel implements OnInit, OnChanges {
   readonly serverUrl = signal("");
   readonly busy = signal(false);
   readonly loading = signal(false);
+  readonly listError = signal('');
   readonly error = signal("");
   readonly copied = signal(false);
   private initialized = false;
@@ -834,20 +823,23 @@ export class ConnectionsPanel implements OnInit, OnChanges {
   async load(background = false): Promise<void> {
     if (this.desktop && this.onboarding()) return;
     const request = ++this.request;
-    if (!background) { this.loading.set(true); this.error.set(""); }
+    if (!background) { this.loading.set(true); this.error.set(""); this.listError.set(''); }
     try {
       const [connections, url] = await Promise.all([
-        this.client.list(this.project().id), this.client.serverUrl(),
+        this.client.list(this.project().id), background && this.serverUrl() ? this.serverUrl() : this.client.serverUrl(),
       ]);
       if (this.destroyed || request !== this.request) return;
       const pending = this.changing();
       if (pending && !connections.some(row => row.id === pending.id && row.last_used_at && !row.revoked_at && row.permission === pending.permission))
         this.changing.set(null);
 
+      this.listError.set('');
       this.connections.set(connections);
       this.serverUrl.set(url);
     } catch (e) {
-      if (!this.destroyed && request === this.request && !background) this.error.set(message(e));
+      if (this.destroyed || request !== this.request) return;
+      if (!this.onboarding()) this.listError.set(message(e));
+      else if (!background) this.error.set(message(e));
     } finally {
       if (!this.destroyed && request === this.request) this.loading.set(false);
     }

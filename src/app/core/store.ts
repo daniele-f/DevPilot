@@ -9,6 +9,7 @@ export class WorkspaceStore {
   readonly projects = signal<Project[]>([]);
   readonly items = signal<Item[]>([]);
   readonly refreshVersion = signal(0);
+  readonly workspaceRefreshVersion = signal(0);
   readonly noteSyncVersion = signal(0);
   readonly noteEvents = signal<NoteEvent[]>([]);
   readonly projectId = signal<string | null>(null);
@@ -130,6 +131,8 @@ export class WorkspaceStore {
     const account = this.accountEpoch;
     const mutation = this.mutationEpoch;
     const refresh = ++this.workspaceRefreshEpoch;
+    // Settings can refresh independently of the project list and selected board.
+    this.workspaceRefreshVersion.update(version => version + 1);
     try {
       const projects = await this.repo.projects();
       if (account !== this.accountEpoch) return;
