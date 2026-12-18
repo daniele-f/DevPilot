@@ -1,3 +1,4 @@
+import { connectBoard } from './fixtures/connected-board.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -41,6 +42,7 @@ async function setup(t, persistent = false, releaseCiOptions) {
   };
   await request('/auth/login', 'POST', { username: 'dev', password: 'dev' });
   const project = await request('/projects', 'POST', { name: 'Planning test' });
+  await connectBoard(request, project);
   const projectPath = '/projects/' + project.id;
   await request(projectPath + '/codex', 'PUT', { cwd: repo });
   const item = (title, status, milestone_id) => request(projectPath + '/items', 'POST',
@@ -99,6 +101,7 @@ test('recorded GitHub release CI resumes, stops at failure, and opens one repair
   git(repo, 'commit', '--allow-empty', '-m', 'Local main advanced');
   const newer = git(repo, 'rev-parse', 'main');
   const otherProject = await request('/projects', 'POST', { name: 'Different project' });
+  await connectBoard(request, otherProject);
   await request('/projects/' + otherProject.id + '/planning/ci-fix/' + release.id, 'POST', undefined, 404);
   const path = planning + '/ci-fix/' + release.id;
   const [first, second] = await Promise.all([request(path, 'POST'), request(path, 'POST')]);

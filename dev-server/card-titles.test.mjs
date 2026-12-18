@@ -1,3 +1,4 @@
+import { seedBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -12,7 +13,7 @@ test('card title saves capitalise the initial letter and preserve unrelated lega
       db.exec(await readFile(new URL(file, directory), 'utf8'));
     db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
     const workspace = new Workspace(db);
-    const project = workspace.createProject('owner', 'Project');
+    const project = seedBoard(workspace, 'owner', 'Project');
     const draft = { title: '  fix API login  ', description: '', type: 'task', priority: 'medium', status: 'todo' };
     const item = workspace.saveItem('owner', project.id, draft);
     assert.equal(item.title, 'Fix API login');

@@ -1,3 +1,4 @@
+import { seedBoard, connectBoard } from './fixtures/connected-board.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +28,7 @@ test('run overview spans owned projects and excludes archived, superseded or fin
     const workspace = new Workspace(db);
     const runs = new CodexRuns(db, workspace, command);
     const add = (owner, status, archived = false) => {
-      const project = workspace.createProject(owner, 'Project');
+      const project = seedBoard(workspace, owner, 'Project');
       const item = workspace.saveItem(owner, project.id, { title: 'Story', description: '', type: 'task', priority: 'medium', status: 'in_progress' });
       if (archived) workspace.archiveItem(owner, item.id, true);
       db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values(?,?,?,?,?,?,?)')
@@ -92,6 +93,7 @@ async function setup(t, databasePath = ':memory:', codexCommand = command) {
   };
   await request('/auth/login', 'POST', { username: 'dev', password: 'dev' });
   const project = (await request('/projects', 'POST', { name: 'Run project' })).body;
+  await connectBoard(request, project);
   const item = async mode => (await request(`/projects/${project.id}/items`, 'POST', { title: 'Run story', description: `MODE:${mode}`, type: 'feature', priority: 'medium', status: 'todo', acceptance_criteria: [{ text: 'Acceptance example', completed: false }] })).body;
   const wait = async (id, predicate) => {
     for (let i = 0; i < 150; i++) {
@@ -183,6 +185,7 @@ test('Codex model preferences persist and apply on implementation and brainstorm
   t.after(() => rm(directory, { recursive: true, force: true }));
   const projectPath = `/projects/${project.id}/codex`;
   const other = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  await connectBoard(request, other);
   const story = await item('modelselection');
   const storyPath = `/items/${story.id}/codex`;
   assert.deepEqual(await request(projectPath + '/model'), { status: 200, body: { model: null } });
@@ -250,6 +253,7 @@ test('context links are unique, same-project, shared, and leave story workflow i
   const first = await updateStory(firstDraft, { status: 'in_progress', next_actor: 'codex' });
   const background = await updateStory(backgroundDraft, { status: 'testing', next_actor: 'user' });
   const otherProject = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  await connectBoard(request, otherProject);
   const otherStory = (await request(`/projects/${otherProject.id}/items`, 'POST', {
     title: 'Elsewhere', description: '', type: 'feature', priority: 'medium', status: 'todo',
   })).body;
@@ -285,6 +289,7 @@ test('story creation saves context links atomically and deduplicates selections'
   const first = await item('first');
   const second = await item('second');
   const otherProject = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  await connectBoard(request, otherProject);
   const draft = { title: 'New story', description: '', type: 'task', priority: 'medium', status: 'todo' };
   const other = (await request(`/projects/${otherProject.id}/items`, 'POST', draft)).body;
   const path = `/projects/${project.id}/items`;
@@ -345,6 +350,7 @@ test('automatic text settings validate, persist across restarts and isolate proj
     assert.equal((await request(path, 'PUT', { automatic_rewriting })).status, 400);
   assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: false })).body, { automatic_rewriting: false, require_approval: false });
   const other = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  await connectBoard(request, other);
   assert.deepEqual((await request(`/projects/${other.id}/codex/text-settings`)).body, { automatic_rewriting: false, require_approval: false });
   assert.equal((await request('/projects/missing/codex/text-settings', 'PUT', { automatic_rewriting: false })).status, 404);
   await restart();
@@ -413,6 +419,7 @@ test('tool permissions default off, persist, enforce project precedence and isol
   assert.deepEqual((await request(`/items/${future.id}/codex/permissions`)).body,
     { auto_approve: false, project_auto_approve: true, effective_auto_approve: true });
   const other = (await request('/projects', 'POST', { name: 'Separate project' })).body;
+  await connectBoard(request, other);
   assert.deepEqual((await request(`/projects/${other.id}/codex/permissions`)).body, { auto_approve: false });
   await restart();
   assert.equal((await request(projectPath)).body.auto_approve, true);
@@ -474,7 +481,7 @@ test('auto-approval only grants supported tool decisions and does not create rem
     db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
     const workspace = new Workspace(db);
     const runs = new CodexRuns(db, workspace, command);
-    const project = workspace.createProject('owner', 'Automatic grants');
+    const project = seedBoard(workspace, 'owner', 'Automatic grants');
     runs.projectPermissions('owner', project.id, { auto_approve: true });
     const cases = [
       { method: 'item/commandExecution/requestApproval', params: { command: 'command', networkApprovalContext: { host: 'example.com' } }, auto: true },
@@ -891,7 +898,7 @@ test('Brainstorm upgrade preserves existing cards, notes, history, run records a
   }
   db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
   const workspace = new Workspace(db);
-  const project = workspace.createProject('owner', 'Existing project');
+  const project = seedBoard(workspace, 'owner', 'Existing project');
   const story = { id: 'existing-story' };
   workspace.asActor('user', () => {
     db.prepare(`insert into items(id,project_id,title,description,status,type,priority,created_at,updated_at)
@@ -1135,7 +1142,7 @@ test('acceptance stops only its own preview and rejected approval preserves it',
   const runs = new CodexRuns(db, workspace, command, { command: (card, port) =>
     [process.execPath, fileURLToPath(new URL('./fixtures/preview-server.mjs', import.meta.url)), String(port)] });
   t.after(async () => { await runs.close(); db.close(); });
-  const project = workspace.createProject('owner', 'Project');
+  const project = seedBoard(workspace, 'owner', 'Project');
   const story = workspace.saveItem('owner', project.id, { title: 'Story', description: '', type: 'task', priority: 'medium', status: 'testing', next_actor: 'user' });
   const card = runs.ensureWorktree('owner', story, cwd);
   await runs.integrate('owner', story.id, 'prepare');
@@ -1200,9 +1207,9 @@ test('remembered approvals isolate exact command, folder, project and user and r
     for (const id of ['owner', 'other']) db.prepare('insert into users values(?,?,?,?)').run(id, id, 'salt', 'hash');
     const workspace = new Workspace(db);
     const runs = new CodexRuns(db, workspace, command);
-    const project = workspace.createProject('owner', 'Approval project');
-    const secondProject = workspace.createProject('owner', 'Other project');
-    const otherProject = workspace.createProject('other', 'Other account project');
+    const project = seedBoard(workspace, 'owner', 'Approval project');
+    const secondProject = seedBoard(workspace, 'owner', 'Other project');
+    const otherProject = seedBoard(workspace, 'other', 'Other account project');
     const method = 'item/commandExecution/requestApproval';
     const params = { threadId: 'thread', itemId: 'command', cwd, command: 'npm run build' };
     db.prepare('insert into codex_command_approvals values(?,?,?,?,?)').run('owner', project.id, cwd, params.command, 'now');
@@ -1299,6 +1306,7 @@ test('pending approvals and questions require an explicit validated reply on the
 test('ownership and per-card locks protect concurrent isolated sessions', async t => {
   const { request, project, item, wait } = await setup(t);
   const otherProject = (await request('/projects', 'POST', { name: 'Other project' })).body;
+  await connectBoard(request, otherProject);
   await request(`/projects/${otherProject.id}/codex`, 'PUT', { cwd });
   const otherStory = (await request(`/projects/${otherProject.id}/items`, 'POST', { title: 'Other story', description: '', type: 'feature', priority: 'medium', status: 'todo' })).body;
   assert.equal((await request(`/projects/${project.id}/codex`, 'PUT', { cwd: 'relative' })).status, 400);
@@ -1404,7 +1412,7 @@ test('a start awaiting folder validation cannot launch after shutdown begins', a
     db.exec(await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8'));
   db.prepare('insert into users values (?,?,?,?)').run('owner', 'owner', 'unused', 'unused');
   const workspace = new Workspace(db);
-  const project = workspace.createProject('owner', 'Shutdown project');
+  const project = seedBoard(workspace, 'owner', 'Shutdown project');
   const story = workspace.saveItem('owner', project.id, { title: 'Shutdown story', description: '', status: 'todo', type: 'task', priority: 'medium' });
   const runs = new CodexRuns(db, workspace, command);
   t.after(async () => { await runs.close(); db.close(); });
@@ -1683,7 +1691,7 @@ test('superseded recovery failure cannot hand a newer active run back to the use
   db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
   const workspace = new Workspace(db), runs = new CodexRuns(db, workspace, command);
   t.after(async () => { runs.live.clear(); await runs.close(); db.close(); });
-  const project = workspace.createProject('owner', 'Project');
+  const project = seedBoard(workspace, 'owner', 'Project');
   const story = workspace.saveItem('owner', project.id, { title: 'Story', description: '', type: 'task', priority: 'medium', status: 'in_progress', next_actor: 'codex' });
   const card = runs.ensureWorktree('owner', story, cwd);
   const insert = (id, status) => db.prepare('insert into codex_runs(id,item_id,project_id,cwd,status,created_at,updated_at) values(?,?,?,?,?,?,?)')

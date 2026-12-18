@@ -1,3 +1,4 @@
+import { seedBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -11,7 +12,7 @@ test('lane arrivals append, persist across reads, and ordinary edits retain posi
       db.exec(await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8'));
     db.prepare('insert into users values(?,?,?,?)').run('owner', 'dev', 'salt', 'hash');
     const ws = new Workspace(db);
-    const p = ws.createProject('owner', 'Board');
+    const p = seedBoard(ws, 'owner', 'Board');
     const draft = { title: 'Old', description: '', type: 'task', priority: 'medium', status: 'todo' };
     const old = ws.saveItem('owner', p.id, draft);
     const first = ws.saveItem('owner', p.id, { ...draft, title: 'First', status: 'testing' });

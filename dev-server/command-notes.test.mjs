@@ -1,3 +1,4 @@
+import { seedBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -13,7 +14,7 @@ async function setup(t) {
     db.exec(await readFile(new URL(file, directory), 'utf8'));
   db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
   const workspace = new Workspace(db);
-  const project = workspace.createProject('owner', 'Command notes');
+  const project = seedBoard(workspace, 'owner', 'Command notes');
   const item = workspace.saveItem('owner', project.id, { title: 'Commands', description: '', type: 'feature', priority: 'medium', status: 'in_progress' });
   return { db, workspace, project, item };
 }

@@ -1,3 +1,4 @@
+import { connectBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startLocalServer } from './server.mjs';
@@ -27,6 +28,7 @@ test('note images persist, require card access, reject invalid content and casca
   try {
     await api('/auth/login', 'POST', { username: 'dev', password: 'dev' });
     const project = (await api('/projects', 'POST', { name: 'Images' })).value;
+    await connectBoard(api, project);
     const item = (await api(`/projects/${project.id}/items`, 'POST', { title: 'Image card', description: '', type: 'feature', priority: 'medium', status: 'todo' })).value;
     const note = (await api(`/items/${item.id}/notes`, 'POST', { body: 'Compact rail', images: [{ name: 'Compact rail', mime_type: 'image/png', data_base64: png }] })).value;
     assert.match(note.body, /!\[Compact rail\]\(\/api\/note-images\/[a-f0-9-]+\)/);

@@ -460,7 +460,9 @@ export class CodexRuns {
   }
   overview(userId) {
     return this.db.prepare(`select i.id,p.name as project_name from items i join projects p on p.id=i.project_id
-      where p.owner_id=? and i.archived_at is null order by i.created_at,i.id`).all(userId).map(row => {
+      where p.owner_id=? and i.archived_at is null
+      and not exists(select 1 from project_onboarding o where o.project_id=p.id)
+      order by i.created_at,i.id`).all(userId).map(row => {
       const item = this.workspace.item(row.id, userId), run = this.state(userId, row.id);
       const brainstormFinished = Boolean(run?.brainstorm_finished);
       return { item, project_name: row.project_name, status: run?.id && !brainstormFinished ? run.status : null,

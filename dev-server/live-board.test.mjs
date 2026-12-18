@@ -1,3 +1,4 @@
+import { connectBoard } from './fixtures/connected-board.mjs';
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { startLocalServer } from "./server.mjs";
@@ -108,6 +109,7 @@ test("authenticated project stream reports MCP creates, edits and browser archiv
     assert.equal(denied.status, 401);
     await api("/auth/login", "POST", { username: "dev", password: "dev" });
     const project = await api("/projects", "POST", { name: "Live board" });
+    await connectBoard(api, project);
     const missing = await fetch(`${server.url}/api/projects/missing/events`, { headers: { Cookie: cookie } });
     assert.equal(missing.status, 404);
     const stream = await fetch(`${server.url}/api/projects/${project.id}/events`, { headers: { Cookie: cookie } });

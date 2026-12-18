@@ -1,3 +1,4 @@
+import { seedBoard, connectBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -21,7 +22,7 @@ function setup(t) {
   git('init', '-b', 'main'); git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@local.invalid');
   writeFileSync(join(root, 'base.txt'), 'base'); git('add', '.'); git('commit', '-m', 'base');
   const workspace = new Workspace(db), runs = new CodexRuns(db, workspace, ['unused']);
-  const project = workspace.createProject('owner', 'Project');
+  const project = seedBoard(workspace, 'owner', 'Project');
   const source = workspace.saveItem('owner', project.id, { title: 'Source', description: 'Description', type: 'feature', priority: 'high', status: 'testing', acceptance_criteria: [{ text: 'Works', completed: true }] });
   const card = runs.ensureWorktree('owner', source, root);
   workspace.addNote('owner', source.id, 'Source-only note');
@@ -152,6 +153,7 @@ test('HTTP fork endpoint requires a session and returns a persisted independent 
   await api('/auth/login', 'POST', { username: 'dev', password: 'dev' });
   assert.equal((await api('/items/unknown/changed-files')).status, 404);
   const project = (await api('/projects', 'POST', { name: 'Fork API' })).body;
+  await connectBoard(api, project);
   const source = (await api(`/projects/${project.id}/items`, 'POST', { title: 'Source', description: '', type: 'task', priority: 'medium', status: 'todo' })).body;
   assert.deepEqual(await api(`/items/${source.id}/changed-files`), { status: 200, body: { files: null } });
   assert.equal((await api(`/items/${source.id}/fork`, 'POST', { include_uncommitted: false })).status, 409);

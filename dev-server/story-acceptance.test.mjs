@@ -1,3 +1,4 @@
+import { seedBoard } from './fixtures/connected-board.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,7 +29,7 @@ function setup(t, legacy = false) {
   const user = 'owner';
   db.prepare('insert into users values (?,?,?,?)').run(user, user, 'salt', 'hash');
   const workspace = new Workspace(db);
-  const project = workspace.createProject(user, 'Planning');
+  const project = seedBoard(workspace, user, 'Planning');
   const runs = new CodexRuns(db, workspace, ['unused']);
   const planning = new ProjectPlanning(db, workspace, runs);
   const title = 'Reviewed feature';

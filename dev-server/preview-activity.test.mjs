@@ -1,3 +1,4 @@
+import { seedBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -26,7 +27,7 @@ async function setup(beforeMigration = false) {
     db.exec(await readFile(new URL(name, directory), 'utf8'));
   db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
   const workspace = new Workspace(db);
-  const project = workspace.createProject('owner', 'Previews');
+  const project = seedBoard(workspace, 'owner', 'Previews');
   if (beforeMigration) {
     const item = { id: 'preview-story' };
     db.prepare(`insert into items(id,project_id,title,type,priority,status,created_at,updated_at)

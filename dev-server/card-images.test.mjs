@@ -1,3 +1,4 @@
+import { seedBoard, connectBoard } from './fixtures/connected-board.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startLocalServer } from './server.mjs';
@@ -19,7 +20,9 @@ test('independent card images validate uploads, preserve notes, authorize reads 
     assert.equal((await api('/projects/missing/images', 'POST', { images: [attachment] })).status, 401);
     await api('/auth/login', 'POST', { username: 'dev', password: 'dev' });
     const project = (await api('/projects', 'POST', { name: 'Images' })).value;
+    await connectBoard(api, project);
     const other = (await api('/projects', 'POST', { name: 'Other' })).value;
+    await connectBoard(api, other);
     const item = (await api(`/projects/${project.id}/items`, 'POST', draft)).value;
     const upload = (projectId, images = [attachment], item_id) => api(`/projects/${projectId}/images`, 'POST', { images, ...(item_id ? { item_id } : {}) });
     const result = await upload(project.id, [attachment], item.id);
@@ -71,7 +74,7 @@ test('image ownership checks hide other users images and reject batches atomical
       db.exec(await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8'));
     db.exec("insert into users values('alice','alice','salt','hash'),('bob','bob','salt','hash')");
     const workspace = new Workspace(db);
-    const project = workspace.createProject('alice', 'Private');
+    const project = seedBoard(workspace, 'alice', 'Private');
     const item = workspace.saveItem('alice', project.id, draft);
     const [image] = workspace.uploadImages('alice', project.id, { item_id: item.id, images: [attachment] });
     assert.throws(() => workspace.noteImage('bob', image.id), error => error.status === 404);

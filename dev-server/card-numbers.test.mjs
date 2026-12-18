@@ -1,3 +1,4 @@
+import { seedBoard } from './fixtures/connected-board.mjs';
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -12,7 +13,7 @@ test("numeric card IDs backfill existing cards, preserve links and allocate immu
       db.exec(await readFile(new URL(`./migrations/${name}`, import.meta.url), "utf8"));
     db.prepare("insert into users values(?,?,?,?)").run("owner", "dev", "salt", "hash");
     const workspace = new Workspace(db);
-    const project = workspace.createProject("owner", "Project");
+    const project = seedBoard(workspace, "owner", "Project");
     const draft = { title: "Existing", description: "Keep details", type: "idea", priority: "medium", status: "ideas" };
     // Populate the historical schema before using the current Workspace API.
     const insert = db.prepare(`insert into items(id,project_id,title,description,type,priority,status,archived_at,created_at,updated_at)

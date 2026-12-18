@@ -1,3 +1,4 @@
+import { seedBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checklistUpdate } from './acceptance-checklist.mjs';
@@ -56,7 +57,7 @@ test('saved checklist attribution survives reload, text edits and actor changes'
     for (const name of (await readdir(new URL('./migrations/', import.meta.url))).filter(n => n.endsWith('.sql')).sort()) db.exec(await readFile(new URL('./migrations/' + name, import.meta.url), 'utf8'));
     db.exec("insert into users values('local-dev','dev','salt','hash')");
     const workspace = new Workspace(db);
-    const project = workspace.createProject('local-dev', 'Checklist');
+    const project = seedBoard(workspace, 'local-dev', 'Checklist');
     let item = workspace.saveItem('local-dev', project.id, { title: 'Checks', description: '', type: 'task', priority: 'medium', status: 'testing', acceptance_criteria: [{ text: 'Result', completed: false }] });
     const save = (actor, entry) => workspace.asActor(actor, () => workspace.writeItem('local-dev', project.id, { acceptance_criteria: [entry] }, item.id));
     item = save('codex', { text: 'Result', completed: true });

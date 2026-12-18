@@ -1,3 +1,4 @@
+import { seedBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -13,7 +14,7 @@ test('preview checklist updates only the live source card with authenticated, co
   const main = await startLocalServer({ port: 0, databasePath: livePath });
   const db = new DatabaseSync(livePath);
   const workspace = new Workspace(db);
-  const project = workspace.createProject('local-dev', 'Main');
+  const project = seedBoard(workspace, 'local-dev', 'Main');
   const criteria = [{ text: 'First', completed: false }, { text: 'Second', completed: false }];
   const source = workspace.saveItem('local-dev', project.id, {
     title: 'Source', description: '', type: 'feature', priority: 'medium', status: 'testing', acceptance_criteria: criteria,

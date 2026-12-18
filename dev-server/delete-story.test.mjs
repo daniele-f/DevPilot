@@ -1,3 +1,4 @@
+import { seedBoard, connectBoard } from './fixtures/connected-board.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -15,7 +16,7 @@ test('permanent deletion checks ownership and archive state and clears related d
       db.exec(await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8'));
     db.exec("insert into users values('alice','alice','salt','hash'),('bob','bob','salt','hash')");
     const workspace = new Workspace(db);
-    const project = workspace.createProject('alice', 'Deletion');
+    const project = seedBoard(workspace, 'alice', 'Deletion');
     const item = workspace.saveItem('alice', project.id, draft);
     const kept = workspace.saveItem('alice', project.id, { ...draft, title: 'Keep me' });
     const note = workspace.addNote('alice', item.id, 'Private note');
@@ -55,6 +56,7 @@ test('delete story API requires login and archive state and cannot restore a del
     assert.equal((await request('/items/missing', 'DELETE')).status, 401);
     await request('/auth/login', 'POST', { username: 'dev', password: 'dev' });
     const project = (await request('/projects', 'POST', { name: 'Deletion' })).value;
+    await connectBoard(request, project);
     const item = (await request(`/projects/${project.id}/items`, 'POST', draft)).value;
     assert.equal((await request(`/items/${item.id}`, 'DELETE')).status, 400);
     await request(`/items/${item.id}/archive`, 'PATCH', { archived: true });

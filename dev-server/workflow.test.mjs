@@ -1,3 +1,4 @@
+import { connectBoard } from './fixtures/connected-board.mjs';
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { startLocalServer } from "./server.mjs";
@@ -15,6 +16,7 @@ test("workflow fields round-trip, preserve omitted edits and reject malformed ch
   try {
     await api("/auth/login", "POST", { username: "dev", password: "dev" });
     const project = (await api("/projects", "POST", { name: "Workflow QA" })).value;
+    await connectBoard(api, project);
     const base = { title: "Ready for review", description: "", type: "feature", priority: "medium", status: "testing" };
     const workflow = { next_actor: "user", next_action: "Try the mobile flow", acceptance_criteria: [{ text: "Works on mobile", completed: false }] };
     const created = await api(`/projects/${project.id}/items`, "POST", { ...base, ...workflow });

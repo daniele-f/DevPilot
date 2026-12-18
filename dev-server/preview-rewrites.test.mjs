@@ -1,3 +1,4 @@
+import { connectBoard } from './fixtures/connected-board.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -34,6 +35,7 @@ test('trusted preview rewriting authenticates live sessions and never executes t
     assert.equal(response.status, 200); return response.json();
   };
   const project = await live('/projects', 'POST', { name: 'Live source' });
+  await connectBoard(live, project);
   await live(`/projects/${project.id}/codex`, 'PUT', { cwd: directory });
   await live(`/projects/${project.id}/codex/model`, 'PUT', { model: 'fixture-project' });
   assert.equal((await fetch(guard.url + `/api/projects/${project.id}/codex/models`, { headers: { ...headers, Cookie } })).status, 403);

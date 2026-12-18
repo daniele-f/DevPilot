@@ -1,3 +1,4 @@
+import { connectBoard } from './fixtures/connected-board.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,7 @@ test('rewrite HTTP API requires access and leaves card data, notes and run state
     assert.equal((await request('/projects/unknown/codex/rewrite', 'POST', { field: 'title', text: 'Draft' })).status, 401);
     assert.equal((await request('/auth/login', 'POST', { username: 'dev', password: 'dev' })).status, 200);
     const project = (await request('/projects', 'POST', { name: 'Rewrite test' })).body;
+    await connectBoard(request, project);
     const item = (await request(`/projects/${project.id}/items`, 'POST', { title: 'Draft', description: 'Original', type: 'task', priority: 'medium', status: 'ideas' })).body;
     const path = `/projects/${project.id}/codex/rewrite`;
     assert.equal((await request(path, 'POST', { field: 'title', text: 'Draft' })).status, 409);
@@ -63,6 +65,7 @@ test('cancelling an HTTP rewrite confirms its Codex child has stopped before imm
     const login = await fetch(`${server.url}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-DevPilot-Local': '1' }, body: JSON.stringify({ username: 'dev', password: 'dev' }) });
     const headers = { 'Content-Type': 'application/json', 'X-DevPilot-Local': '1', Cookie: login.headers.get('set-cookie').split(';')[0] };
     const project = await (await fetch(`${server.url}/api/projects`, { method: 'POST', headers, body: JSON.stringify({ name: 'Cancellation test' }) })).json();
+    await connectBoard((path, method, body) => fetch(server.url + "/api" + path, { method, headers, body: JSON.stringify(body) }), project);
     const configured = await fetch(`${server.url}/api/projects/${project.id}/codex`, { method: 'PUT', headers, body: JSON.stringify({ cwd: process.cwd() }) });
     assert.equal(configured.status, 200);
     const url = `${server.url}/api/projects/${project.id}/codex/rewrite`;

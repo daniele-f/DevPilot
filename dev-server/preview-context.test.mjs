@@ -1,3 +1,4 @@
+import { seedBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startLocalServer } from './server.mjs';
@@ -13,7 +14,7 @@ test('preview status reads live source runs, isolates owners, and requires authe
   const main = await startLocalServer({ port: 0, databasePath: livePath });
   const db = new DatabaseSync(livePath);
   const workspace = new Workspace(db);
-  const project = workspace.createProject('local-dev', 'Source');
+  const project = seedBoard(workspace, 'local-dev', 'Source');
   const item = workspace.saveItem('local-dev', project.id, { title: 'Source card', description: '', type: 'task', priority: 'medium', status: 'in_progress' });
   const preview = await startLocalServer({ port: 0, databasePath: ':memory:', sessionDatabasePath: livePath,
     previewContext: { cardNumber: item.card_number, cardTitle: item.title, mainUrl: main.url } });

@@ -137,6 +137,8 @@ test("real MCP client discovers scoped tools, persists edits, denies cross-proje
     const other = (
       await api("/projects", "POST", { name: "Other private project" })
     ).data;
+    const privateGrant = await api(`/projects/${other.id}/connections`, 'POST', { name: 'Private', permission: 'read' });
+    await connect(privateGrant.data.token);
     const otherItem = (
       await api(`/projects/${other.id}/items`, "POST", {
         title: "Private task",
@@ -252,6 +254,18 @@ test("real MCP client discovers scoped tools, persists edits, denies cross-proje
       })
     ).data;
     const reader = await connect(readonly.token);
+    const accessPath = `/projects/${project.id}/connections/${readonly.id}`;
+    const upgrade = { expected: 'read', permission: 'edit' };
+    assert.equal((await api(`/projects/${other.id}/connections/${readonly.id}`, 'PATCH', upgrade)).status, 404);
+    assert.equal((await api(accessPath, 'PATCH', { ...upgrade, permission: 'admin' })).status, 400);
+    const changed = await api(accessPath, 'PATCH', upgrade);
+    assert.equal(changed.status, 200);
+    assert.equal(changed.data.permission, 'edit');
+    assert.equal('token' in changed.data || 'token_hash' in changed.data, false);
+    assert.equal((await api(accessPath, 'PATCH', upgrade)).status, 409);
+    assert.equal((await reader.listTools()).tools.length, 6);
+    assert.equal((await reader.callTool({ name: 'update_item', arguments: { id: item.id, title: 'Revised title' } })).isError, undefined);
+    assert.equal((await api(accessPath, 'PATCH', { expected: 'edit', permission: 'read' })).status, 200);
     assert.deepEqual(
       (await reader.listTools()).tools.map((t) => t.name).sort(),
       ["get_item", "get_project", "list_items"].sort(),
@@ -271,6 +285,8 @@ test("real MCP client discovers scoped tools, persists edits, denies cross-proje
       ).last_used_at !== null,
       true,
     );
+    assert.equal((await api(accessPath, 'DELETE')).status, 200);
+    assert.equal((await api(accessPath, 'PATCH', upgrade)).status, 404);
     for (const c of clients.splice(0)) await c.close();
     await server.close();
     server = await startLocalServer({ databasePath, port: 0 });

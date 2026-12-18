@@ -1,3 +1,4 @@
+import { connectBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -31,7 +32,9 @@ test('preview model pickers use sample choices and save only to the snapshot', a
   const login = await call(main, '/auth/login', 'POST', { username: 'dev', password: 'dev' });
   headers.Cookie = login.headers.get('set-cookie').split(';')[0];
   const project = await read(main, '/projects', 'POST', { name: 'Project' });
+  await connectBoard(read.bind(null, main), project);
   const other = await read(main, '/projects', 'POST', { name: 'Other project' });
+  await connectBoard(read.bind(null, main), other);
   const story = await read(main, `/projects/${project.id}/items`, 'POST', {
     title: 'Story', description: '', type: 'feature', priority: 'medium', status: 'todo',
   });

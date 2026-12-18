@@ -87,6 +87,15 @@ test("SQLite dev API persists projects, items and notes and requires a local ses
       ).status,
       200,
     );
+    async function initialize(id) {
+      const connection = await request(`/projects/${id}/connections`, 'POST', { name: 'Test', permission: 'read' });
+      const response = await fetch(server.url + '/mcp', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + connection.body.token,
+          'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+      });
+      assert.equal(response.status, 202);
+    }
     const project = (
       await request("/projects", "POST", { name: "SQLite project" })
     ).body;
@@ -94,6 +103,8 @@ test("SQLite dev API persists projects, items and notes and requires a local ses
       (await request("/projects", "POST", { name: "  " })).status,
       400,
     );
+    assert.equal(project.onboarding, 'locked');
+    await initialize(project.id);
     const item = (
       await request(`/projects/${project.id}/items`, "POST", {
         title: "First idea",
@@ -139,6 +150,7 @@ test("SQLite dev API persists projects, items and notes and requires a local ses
     const second = (
       await request("/projects", "POST", { name: "Second project" })
     ).body;
+    await initialize(second.id);
     assert.equal(
       (
         await request(`/projects/${second.id}/items/${item.id}`, "PATCH", {

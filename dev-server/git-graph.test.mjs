@@ -1,3 +1,4 @@
+import { connectBoard } from './fixtures/connected-board.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,6 +24,7 @@ test('local Git graph reports project history, card labels, and checkout states'
   const login = await request('/auth/login', 'POST', { username: 'dev', password: 'dev' });
   headers.Cookie = login.headers.get('set-cookie').split(';')[0];
   const project = await (await request('/projects', 'POST', { name: 'Graph' })).json();
+  await connectBoard(request, project);
   const projectPath = '/projects/' + project.id;
   const graphPath = projectPath + '/git-graph';
   const graph = async (query = '') => {

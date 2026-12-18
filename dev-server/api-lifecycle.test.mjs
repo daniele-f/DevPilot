@@ -1,3 +1,4 @@
+import { connectBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, writeFile, appendFile, rm } from 'node:fs/promises';
@@ -81,6 +82,7 @@ console.log(api.url);
   await new Promise(resolve => setTimeout(resolve, 400));
   assert.deepEqual(addresses(), [url], 'The API must ignore uncommitted changes');
   const project = await request('/projects', 'POST', { name: 'Stable runner' });
+  await connectBoard(request, project);
   await request(`/projects/${project.id}/codex`, 'PUT', { cwd: directory });
   const story = await request(`/projects/${project.id}/items`, 'POST', { title: 'Keep running', description: 'MODE:hang', type: 'task', priority: 'medium', status: 'todo' });
   await request(`/items/${story.id}/codex`, 'POST', {});

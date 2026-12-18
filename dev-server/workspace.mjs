@@ -64,6 +64,11 @@ const parseItem = row => ({
 });
 
 /** Shared persistence operations for browser requests and project-scoped MCP tools. */
+const projectQuery = `select p.*,
+  case when o.legacy then 'locked' when o.editing_details then 'details' else o.step end as onboarding,
+  case when o.editing_details then (select cwd from codex_projects where project_id=p.id) end as setup_folder
+  from projects p left join project_onboarding o on o.project_id=p.id`;
+
 export class Workspace {
   changes = new EventEmitter();
   constructor(db) {
@@ -120,7 +125,7 @@ export class Workspace {
   }
   project(id, userId) {
     const value = this.db
-      .prepare("select * from projects where id=? and owner_id=?")
+      .prepare(projectQuery + " where p.id=? and p.owner_id=?")
       .get(id, userId);
     if (!value) fail(404, "Project not found.");
     return value;
@@ -133,21 +138,31 @@ export class Workspace {
       )
       .get(id, userId);
     if (!value) fail(404, "Item not found.");
+    if (this.project(value.project_id, userId).onboarding) fail(409, 'Connect AI before opening stories.');
     return parseItem(value);
   }
   projects(userId) {
     return this.db
       .prepare(
-        "select * from projects where owner_id=? order by created_at,rowid",
+        projectQuery + " where p.owner_id=? order by p.created_at,p.rowid",
       )
       .all(userId);
   }
-  createProject(userId, name) {
+  createProject(userId, name, cwd) {
     const id = randomUUID();
-    this.db
-      .prepare("insert into projects values (?,?,?,?)")
-      .run(id, userId, text(name, 80), new Date().toISOString());
-    return this.project(id, userId);
+    this.db.exec('savepoint create_project');
+    try {
+      this.db.prepare("insert into projects values (?,?,?,?)")
+        .run(id, userId, text(name, 80), new Date().toISOString());
+      this.db.prepare("insert into project_onboarding(project_id,step,legacy) values (?,?,?)").run(id, cwd ? "codex" : "connect", cwd ? 0 : 1);
+      if (cwd) this.db.prepare('insert into codex_projects(project_id,cwd) values (?,?)').run(id, cwd);
+      const project = this.project(id, userId);
+      this.db.exec('release create_project');
+      return project;
+    } catch (error) {
+      this.db.exec('rollback to create_project; release create_project');
+      throw error;
+    }
   }
   renameProject(userId, id, name) {
     this.project(id, userId);
@@ -169,7 +184,7 @@ export class Workspace {
     }, userId);
   }
   items(userId, projectId, includeContext = false) {
-    this.project(projectId, userId);
+    if (this.project(projectId, userId).onboarding) return [];
     return this.db
       .prepare(
         `select i.*, ${itemPublicationFields}
@@ -223,7 +238,8 @@ export class Workspace {
     }, userId);
   }
   writeItem(userId, projectId, value, id, { reviewedCommit = false } = {}) {
-    this.project(projectId, userId);
+    const project = this.project(projectId, userId);
+    if (project.onboarding) fail(409, 'Finish Connect AI before adding stories.');
     const existing = id ? this.item(id, userId) : null;
     if (existing && existing.project_id !== projectId)
       fail(404, "Item not found in project.");

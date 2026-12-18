@@ -1,3 +1,4 @@
+import { connectBoard } from './fixtures/connected-board.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -30,6 +31,7 @@ test('project stashes are shared, but create and apply affect only the selected 
   const login = await call('/auth/login', 'POST', { username: 'dev', password: 'dev' });
   headers.Cookie = login.headers.get('set-cookie').split(';')[0];
   const project = await (await call('/projects', 'POST', { name: 'Stashes' })).json();
+  await connectBoard(call, project);
   const projectPath = '/projects/' + project.id;
   assert.equal((await call(projectPath + '/codex', 'PUT', { cwd: main })).status, 200);
   const stashPath = projectPath + '/git-stashes';

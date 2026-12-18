@@ -1,3 +1,4 @@
+import { seedBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -12,7 +13,7 @@ async function setup(t, automaticRewriting = true) {
     db.exec(await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8'));
   db.prepare('insert into users values(?,?,?,?)').run('owner', 'owner', 'salt', 'hash');
   const workspace = new Workspace(db), runs = new CodexRuns(db, workspace);
-  const project = workspace.createProject('owner', 'Project');
+  const project = seedBoard(workspace, 'owner', 'Project');
   if (automaticRewriting) runs.textSettings('owner', project.id, { automatic_rewriting: true });
   const item = workspace.saveItem('owner', project.id, { title: 'Description', description: 'Keep CSV export.', type: 'task', priority: 'medium', status: 'in_progress' });
   const run = { userId: 'owner', itemId: item.id, cardSnapshot: { title: item.title, description: item.description, type: item.type } };

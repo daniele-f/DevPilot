@@ -1,3 +1,4 @@
+import { seedBoard, connectBoard } from './fixtures/connected-board.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startLocalServer } from './server.mjs';
@@ -14,7 +15,7 @@ for (const missingPayload of [false, true]) test(`position migration avoids ambi
       db.exec(await readFile(new URL(file, directory), 'utf8'));
     db.prepare('insert into users values (?,?,?,?)').run('alice', 'alice', 'salt', 'hash');
     const workspace = new Workspace(db);
-    const project = workspace.createProject('alice', 'Migration');
+    const project = seedBoard(workspace, 'alice', 'Migration');
     const itemId = 'position-story';
     const originalTime = '2026-01-01T12:00:00.000Z';
     db.prepare(`insert into items(id,project_id,title,type,priority,status,created_at,updated_at)
@@ -51,7 +52,8 @@ test('history starts at rollout, rolls back atomically and restores writer attri
     db.prepare('insert into users values (?,?,?,?)').run('alice', 'alice', 'salt', 'hash');
     db.prepare('insert into users values (?,?,?,?)').run('bob', 'bob', 'salt', 'hash');
     const workspace = new Workspace(db);
-    const project = workspace.createProject('alice', 'History');
+    const project = seedBoard(workspace, 'alice', 'History');
+    db.prepare("insert into ai_connections values ('prior',?,'Codex','read','hash','2026','2026',null)").run(project.id);
     // Create legacy data before the new migration without using new writer context.
     db.prepare("insert into items(id,project_id,title,type,priority,status,created_at,updated_at) values(?,?,'Legacy','idea','medium','ideas','2026-01-01','2026-01-01')").run('legacy', project.id);
     db.exec(await readFile(new URL('012_story_activity.sql', directory), 'utf8'));
@@ -101,6 +103,7 @@ test('story activity records durable changes, not no-op saves, and guards owners
   try {
     await api('/auth/login', 'POST', { username: 'dev', password: 'dev' });
     const project = (await api('/projects', 'POST', { name: 'History' })).value;
+    await connectBoard(api, project);
     const item = (await api(`/projects/${project.id}/items`, 'POST', { title: 'History story', description: '', type: 'idea', priority: 'medium', status: 'ideas' })).value;
     const history = () => api(`/items/${item.id}/activity`);
     const created = await history();

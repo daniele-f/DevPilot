@@ -1,3 +1,4 @@
+import { connectBoard } from './fixtures/connected-board.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -54,6 +55,7 @@ test('account history is shared by separate authenticated API sessions', async (
     const login = async () => (await call('', '/auth/login', 'POST', { username: 'dev', password: 'dev' })).cookie;
     const a = await login(), b = await login();
     const project = (await call(a, '/projects', 'POST', { name: 'History' })).value;
+    await connectBoard(call.bind(null, a), project);
     const item = (await call(a, `/projects/${project.id}/items`, 'POST', { title: 'Viewed', description: '', type: 'task', priority: 'medium', status: 'todo' })).value;
     const path = `/projects/${project.id}/story-views`;
     assert.equal((await call('', path)).status, 401);

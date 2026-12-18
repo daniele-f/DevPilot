@@ -1,3 +1,6 @@
+export { personalMcpInstaller } from './mcp-config.mjs';
+import { openPersonalConfig } from './personal-config.mjs';
+import { createLocatedProject, navigateSetup, pickProjectFolder } from './project-location.mjs';
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
@@ -53,10 +56,15 @@ export async function startLocalServer({
   previewContext = null,
   codexCommand,
   releaseCiOptions,
+  desktopRequest,
+  installMcp,
+  migrateDesktopDrafts = false,
+  openConfig = openPersonalConfig,
 } = {}) {
   if (!/^[a-zA-Z0-9_]+$/.test(sessionCookie)) throw new Error('Invalid local session cookie name.');
   if (databasePath !== ":memory:")
     await mkdir(dirname(databasePath), { recursive: true });
+  const desktopInstaller = desktopRequest && !previewContext && !sessionDatabasePath ? installMcp : undefined;
   const db = new DatabaseSync(databasePath, { timeout: 5000 });
   db.exec(
     "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; create table if not exists schema_migrations(name text primary key);",
@@ -114,6 +122,7 @@ export async function startLocalServer({
     workspace,
     () => `http://127.0.0.1:${server.address().port}/mcp`,
   );
+  if (desktopInstaller && migrateDesktopDrafts) connections.migrateDesktopDrafts();
   const oauth = new LocalOAuth(db, workspace, connections, () => `http://127.0.0.1:${server.address().port}`);
   let oauthRouter;
   const account = (userId) => {
@@ -159,6 +168,7 @@ export async function startLocalServer({
           fail(403, "This workspace does not allow requests from that origin.");
       }
       const method = request.method;
+      if (desktopRequest && await desktopRequest(request, response, url)) return;
       if ((previewContext || sessionDatabasePath) && previewIntegrationRequest(path))
         fail(403, 'Integrations are disabled in previews. Use the main workspace.');
       if ((sessionDatabasePath && method !== 'GET' && path.startsWith('/api/auth/')) ||
@@ -172,11 +182,11 @@ export async function startLocalServer({
         return;
       }
       if (path === "/mcp") {
-        const authorize = () =>
+        const authorize = (handshake = false) =>
           request.headers.authorization?.startsWith("Bearer dpo_")
             ? oauth.authorizeAccess(request.headers.authorization)
-            : connections.authorize(request.headers.authorization);
-        authorize();
+            : connections.authorize(request.headers.authorization, handshake);
+        authorize(true);
         if (method !== "POST") {
           response.setHeader("Allow", "POST");
           fail(405, "Use MCP Streamable HTTP POST requests.");
@@ -187,8 +197,9 @@ export async function startLocalServer({
           response,
           parsedBody,
           workspace,
-          authorize(),
-          authorize,
+          authorize(['initialize','notifications/initialized'].includes(parsedBody?.method)),
+          () => authorize(),
+          () => connections.initialized(authorize(true)),
         );
         return;
       }
@@ -301,6 +312,10 @@ export async function startLocalServer({
         // the user's machine-wide integrations. Never execute it from previews.
         if ((previewContext || sessionDatabasePath) && previewWorkspaceMutation(method, path))
           fail(403, 'Agent and workspace actions are disabled in previews. Use the main workspace.');
+        const boardRoute = path.match(/^\/api\/projects\/([^/]+)\/(planning|git-stashes|git-graph|story-views|images|items|codex\/rewrite)(?:\/|$)/);
+        if (boardRoute && !(boardRoute[2] === 'items' && method === 'GET') &&
+            workspace.project(boardRoute[1], userId).onboarding)
+          fail(409, 'Connect AI to unlock the board.');
         if (path === '/api/auth/display-name' && ['GET', 'PATCH'].includes(method)) {
           const readOnly = Boolean(previewContext || sessionDatabasePath);
           if (method === 'PATCH') {
@@ -373,6 +388,13 @@ export async function startLocalServer({
           `).get(previewContext.cardNumber, userId) ?? null : null;
           if (result) result = { status: result.status, approval: result.status === 'waiting' &&
             JSON.parse(result.pending).some(request => request.kind === 'approval') };
+        }
+        else if (path === '/api/connections/open-config' && method === 'POST' && desktopRequest && !previewContext && !sessionDatabasePath) {
+          const value = await body(request, 128);
+          if (url.search || Object.keys(value).length) fail(400, 'This action takes no parameters.');
+          if (sessions.get(token)?.userId !== userId) fail(401, 'Sign in again to open your configuration.');
+          await openConfig();
+          result = null;
         }
         else if (path === "/api/connections/server" && method === "GET")
           result = { url: `http://127.0.0.1:${server.address().port}/mcp` };
@@ -500,7 +522,43 @@ export async function startLocalServer({
         else if (path === "/api/projects" && method === "GET")
           result = workspace.projects(userId);
         else if (path === "/api/projects" && method === "POST")
-          result = workspace.createProject(userId, (await body(request)).name);
+        {
+          const value = await body(request);
+          if (value.location !== undefined && (previewContext || sessionDatabasePath))
+            fail(403, 'Project folders cannot be changed in previews.');
+          result = value.location === undefined ? workspace.createProject(userId, value.name)
+            : await createLocatedProject(workspace, codex, userId, value);
+        }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/onboarding$/)) && method === 'POST') {
+          if (previewContext || sessionDatabasePath) fail(403, 'Continue setup in the main workspace.');
+          const action = await body(request);
+          const checkSession = () => {
+            if (sessions.get(token)?.userId !== userId) fail(401, 'Sign in again to continue setup.');
+          };
+          checkSession();
+          result = await navigateSetup(workspace, codex, userId, match[1], action, checkSession);
+        }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/connections\/([^/]+)\/install$/)) && method === 'POST') {
+          if (!desktopInstaller) fail(403, 'Desktop setup required.');
+          if (url.search) fail(400, 'Invalid setup request.');
+          const value = await body(request, 512);
+          if (sessions.get(token)?.userId !== userId) fail(401, 'Sign in again to continue setup.');
+          result = connections.installWizardConfig(userId, match[1], match[2], value, desktopInstaller);
+          if (result.discarded) response.statusCode = 409;
+        }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/connections\/([^/]+)\/abandon$/)) && method === 'POST') {
+          if (!desktopInstaller) fail(403, 'Desktop setup required.');
+          const value = await body(request, 512);
+          if (sessions.get(token)?.userId !== userId) fail(401, 'Sign in again to continue setup.');
+          result = connections.abandonSetup(userId, match[1], match[2], value?.discardKey, desktopInstaller);
+        }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/connections\/([^/]+)\/discard-unused$/)) && method === 'POST') {
+          const value = await body(request);
+          if (sessions.get(token)?.userId !== userId) fail(401, 'Sign in again to continue setup.');
+          result = connections.discardUnused(userId, match[1], match[2], value?.discardKey, desktopInstaller);
+        }
+        else if (path === '/api/project-folder' && method === 'POST' && desktopRequest && !previewContext && !sessionDatabasePath)
+          result = { path: await pickProjectFolder() };
         else if (
           (match = path.match(
             /^\/api\/projects\/([^/]+)\/connections(?:\/([^/]+))?$/,
@@ -510,8 +568,18 @@ export async function startLocalServer({
           const id = match[2];
           if (method === "GET" && !id)
             result = connections.list(userId, projectId);
-          else if (method === "POST" && !id)
-            result = connections.create(userId, projectId, await body(request));
+          else if (method === "POST" && !id) {
+            const value = await body(request);
+            if (sessions.get(token)?.userId !== userId) fail(401, 'Sign in again to create a connection.');
+            result = value?.wizard === true || desktopInstaller
+              ? connections.createWizardConnection(userId, projectId, value.permission, value.wizard !== true)
+              : connections.create(userId, projectId, value);
+          }
+          else if (method === "PATCH" && id) {
+            const change = await body(request);
+            if (sessions.get(token)?.userId !== userId) fail(401, "Sign in again to change access.");
+            result = connections.changeAccess(userId, projectId, id, change);
+          }
           else if (method === "DELETE" && id)
             result = connections.revoke(userId, projectId, id);
           else fail(404, "Route not found.");
@@ -523,7 +591,7 @@ export async function startLocalServer({
               (await body(request)).name,
             );
           else if (method === "DELETE")
-            result = workspace.deleteProject(userId, match[1]);
+            result = connections.deleteProject(userId, match[1], desktopInstaller);
           else fail(404, "Route not found.");
         } else if (
           (match = path.match(
