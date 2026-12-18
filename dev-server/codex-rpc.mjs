@@ -10,6 +10,7 @@ function standaloneEnvironment() {
     'CODEX_WINDOWS_REGISTERED_CORE', 'CODEX_WINDOWS_SANDBOX_PACKAGE_FAMILY',
     'CODEX_SESSION_ID', 'CODEX_THREAD_ID', 'CODEX_TOOL_CALL_ID',
     'CODEX_INTERNAL_ORIGINATOR_OVERRIDE',
+    'OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL',
   ]);
   for (const key of Object.keys(env)) if (privateKeys.has(key.toUpperCase())) delete env[key];
   return env;
@@ -22,7 +23,9 @@ export class CodexRpc {
   buffer = '';
   closed = false;
   constructor(command, cwd, onMessage, onClose) {
-    this.child = spawn(command[0], [...command.slice(1), 'app-server'], {
+    // Keep the local account/read gate on the built-in provider even when
+    // another provider is configured as the user's CLI default.
+    this.child = spawn(command[0], [...command.slice(1), 'app-server', '-c', 'model_provider="openai"'], {
       cwd, env: standaloneEnvironment(), shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.exited = new Promise(resolve => this.child.once('close', resolve));

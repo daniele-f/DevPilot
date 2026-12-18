@@ -782,7 +782,7 @@ Preserve compatible behavior from both branches and all unfinished edits. Do not
     await rpc.request('initialize', { clientInfo: { name: 'devpilot', title: 'DevPilot', version: '0.1.0' }, capabilities: { experimentalApi: true } });
     rpc.send({ method: 'initialized', params: {} });
     const account = await rpc.request('account/read', { refreshToken: false });
-    if (account.account?.type !== 'chatgpt') throw new Error('Sign into the Codex CLI with ChatGPT on this computer, then start work again. This integration uses your Codex sign-in.');
+    if (account.account?.type !== 'chatgpt') throw new Error('Open Codex on this computer, sign in with ChatGPT, then retry in DevPilot.');
     // A resumed thread can restore its saved model, so explicitly resolve the
     // Codex default when neither preference is set on a continuation.
     const preferredModel = this.storyModel(run.userId, run.itemId).model ?? this.projectModel(run.userId, run.projectId).model;

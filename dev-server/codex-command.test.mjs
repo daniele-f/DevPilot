@@ -44,3 +44,16 @@ test('lookup ignores relative PATH entries and reports a missing installation cl
   const resolve = await resolver();
   assert.throws(() => resolve({ platform: 'win32', env: { Path: '.;relative-folder' }, desktopLocation: () => '' }), /Cannot find Codex/);
 });
+
+test('Windows finds the per-user Codex executable even with redirected local app data', async t => {
+  const root = await fixture(t);
+  const bin = join(root, 'AppData', 'Local', 'OpenAI', 'Codex', 'bin');
+  const build = join(bin, '0123456789abcdef');
+  await mkdir(build, { recursive: true });
+  await writeFile(join(build, 'codex.exe'), 'fixture');
+  await mkdir(join(bin, 'unrelated'));
+  await writeFile(join(bin, 'unrelated', 'codex.exe'), 'ignore');
+  const resolve = await resolver();
+  assert.deepEqual(resolve({ platform: 'win32', env: { USERPROFILE: root, LOCALAPPDATA: join(root, 'redirect') },
+    desktopLocation: () => '' }), [join(build, 'codex.exe')]);
+});

@@ -81,8 +81,8 @@ test('run overview spans owned projects and excludes archived, superseded or fin
     assert.deepEqual(runs.overview('unknown'), []);
   } finally { db.close(); }
 });
-async function setup(t, databasePath = ':memory:') {
-  let server = await startLocalServer({ port: 0, databasePath, codexCommand: command });
+async function setup(t, databasePath = ':memory:', codexCommand = command) {
+  let server = await startLocalServer({ port: 0, databasePath, codexCommand });
   t.after(() => server.close());
   let cookie = '';
   const request = async (path, method = 'GET', value) => {
@@ -104,9 +104,23 @@ async function setup(t, databasePath = ':memory:') {
   const restart = async change => {
     await server.close();
     if (change) { const db = new DatabaseSync(databasePath); try { change(db); } finally { db.close(); } }
-    server = await startLocalServer({ port: 0, databasePath, codexCommand: command });
+    server = await startLocalServer({ port: 0, databasePath, codexCommand });
   };
   return { request, project, item, wait, restart };
+}
+
+for (const mode of ['--signed-out', '--api-key']) {
+  test('ChatGPT sign-in is required before a turn ' + mode, async t => {
+    const { request, project, item, wait } = await setup(t, ':memory:', [...command, mode]);
+    const path = '/projects/' + project.id + '/codex';
+    await request(path, 'PUT', { cwd });
+    assert.equal((await request(path + '/models')).status, 409);
+    const card = await item('question');
+    await request('/items/' + card.id + '/codex', 'POST', { mode: 'brainstorm' });
+    const run = await wait(card.id, state => state?.status === 'failed');
+    assert.match(run.summary, /sign in with ChatGPT/);
+    assert.ok(!run.thread_id);
+  });
 }
 
 test('a legacy direct run moves to an isolated worktree and resumes there after a restart', async t => {

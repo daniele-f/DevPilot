@@ -25,7 +25,9 @@ for await (const line of createInterface({ input: process.stdin })) {
     send({ id: message.id, result: { userAgent: 'fixture' } });
   } else if (message.method === 'initialized') initialized = true;
   else if (message.method === 'account/read') {
-    send({ id: message.id, result: { account: { type: 'chatgpt' }, requiresOpenaiAuth: true } });
+    const account = process.argv.includes('--signed-out') ? null
+      : { type: process.argv.includes('--api-key') ? 'apiKey' : 'chatgpt' };
+    send({ id: message.id, result: { account, requiresOpenaiAuth: true } });
   } else if (message.method === 'config/read') {
     send({ id: message.id, result: { config: {} } });
   } else if (message.method === 'model/list') {

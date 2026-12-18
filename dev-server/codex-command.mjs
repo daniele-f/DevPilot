@@ -1,9 +1,30 @@
-import { statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, isAbsolute, join } from 'node:path';
 
 function file(path) {
   try { return statSync(path).isFile(); } catch { return false; }
+}
+function windowsUserBinary(env) {
+  const roots = [env.LOCALAPPDATA, env.USERPROFILE && join(env.USERPROFILE, 'AppData', 'Local')];
+  for (const root of new Set(roots)) {
+    if (!root || !isAbsolute(root)) continue;
+    const bin = join(root, 'OpenAI', 'Codex', 'bin');
+    let entries;
+    try { entries = readdirSync(bin, { withFileTypes: true }); } catch { continue; }
+    // The desktop app can leave previous builds alongside the current one.
+    const candidates = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !/^[a-f0-9]{16}$/i.test(entry.name)) continue;
+      const path = join(bin, entry.name, 'codex.exe');
+      try {
+        const info = statSync(path);
+        if (info.isFile()) candidates.push({ path, time: info.mtimeMs });
+      } catch { /* An upgrade may have removed this build. */ }
+    }
+    if (candidates.length) return [candidates.sort((a, b) => b.time - a.time)[0].path];
+  }
+  return null;
 }
 function windowsDesktopLocation(env) {
   // Query the current user's registered package rather than hard-coding a version.
@@ -44,9 +65,12 @@ export function resolveCodexCommand({ env = process.env, platform = process.plat
     }
   }
   if (platform === 'win32') {
+    const installed = windowsUserBinary(env);
+    if (installed) return installed;
     const directory = desktopLocation();
     const command = directory && isAbsolute(directory) ? commandFor(join(directory, 'app', 'resources', 'codex.exe'), platform) : null;
     if (command) return command;
   }
-  throw new Error('Cannot find Codex. Install the Codex desktop app or CLI, or set DEVPILOT_CODEX_BIN to its executable path, then retry.');
+  // Surface this setup step in the model picker instead of the generic HTTP 500.
+  throw Object.assign(new Error('Cannot find Codex. Install the Codex desktop app or CLI, sign in with ChatGPT, then retry.'), { status: 409 });
 }
