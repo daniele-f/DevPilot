@@ -54,6 +54,8 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     --ai-author: #c4a5f5;
     --accent-ink: #182413;
     --hover: #24262b;
+    --info: #90bfff;
+    --warning: #f5bf63;
     --error: #ff9c9c;
     /* Shared elevation: restrained halos, with borders defining surface edges. */
     --shadow: 0 12px 24px rgb(0 0 0 / 65%), 0 2px 6px rgb(0 0 0 / 40%);
@@ -89,6 +91,8 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     --ai-author: #7540a8;
     --accent-ink: #fff;
     --hover: #e6eaf0;
+    --info: #205ebc;
+    --warning: #925600;
     --error: #b32735;
     --shadow: 0 12px 24px rgb(25 36 54 / 50%), 0 2px 6px rgb(25 36 54 / 30%);
     --shadow-compact: 0 6px 14px #19243624;
@@ -232,6 +236,33 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   }
   .secondary:hover {
     background: var(--hover);
+  }
+  .choice-buttons {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    gap: 14px;
+    width: 100%;
+    margin-block: 16px;
+  }
+  .secondary.choice-button {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    min-height: 156px;
+    padding: 22px;
+    gap: 10px;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border-radius: 12px;
+    border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
+    background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+  }
+  .choice-button > strong { font-size: 20px; line-height: 1.25; color: var(--text); }
+  .choice-button > span { font-size: 14px; line-height: 1.5; font-weight: 400; color: var(--muted); }
+  .secondary.choice-button:is(:hover, :focus-visible):enabled {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, var(--panel));
   }
   .secondary.preview-link {
     flex-shrink: 0;

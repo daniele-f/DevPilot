@@ -29,6 +29,21 @@
         <dd class="sample"><button type="button" class="secondary" (click)="lastAction.set('Sample edit canceled.')">Cancel</button></dd>
       </div>
       <div class="example">
+        <dt>Choice buttons</dt>
+        <dd>Use for alternatives that need a short explanation. The whole button selects the option.</dd>
+        <dd class="sample">
+          <div class="choice-buttons">
+            @for (label of ['Read only', 'Read and edit']; track label) {
+              <button type="button" class="secondary choice-button" [attr.aria-label]="label"
+                [attr.aria-describedby]="'sample-access-' + $index" (click)="lastAction.set(label + ' selected.')">
+                <strong>{{label}}</strong>
+                <span [id]="'sample-access-' + $index">{{ $first ? 'View stories, notes and activity.' : 'Also create and update stories and add notes.' }}</span>
+              </button>
+            }
+          </div>
+        </dd>
+      </div>
+      <div class="example">
         <dt>Preview link</dt>
         <dd>Use for navigation from a preview to its source story. This sample opens the main workspace in a new tab.</dd>
         <dd class="sample"><a class="secondary preview-link" href="/" target="_blank" rel="noopener noreferrer"
@@ -468,6 +483,13 @@
             <a [href]="sectionLinkBase + '#showcase-board'">Back to board controls</a>
           </div>
         </dd>
+      </div>
+      <div class="example">
+        <dt>Inline notices</dt>
+        <dd>Use info for a tip, warning for a consequence, and error for a problem that needs correction.</dd>
+        <dd class="sample"><dp-inline-notice type="info">To show this project in the Codex sidebar, open the same folder in Codex (Ctrl+O).</dp-inline-notice></dd>
+        <dd class="sample"><dp-inline-notice type="warning">Closing this window will discard your unsaved changes.</dp-inline-notice></dd>
+        <dd class="sample"><dp-inline-notice type="error">This folder is unavailable. Choose another folder.</dp-inline-notice></dd>
       </div>
       <div class="example">
         <dt>Error notice</dt>

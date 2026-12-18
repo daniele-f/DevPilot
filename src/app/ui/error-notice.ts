@@ -1,12 +1,13 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { errorInfo } from '../core/error-info';
+import { InlineNotice } from './inline-notice';
 import { CardText } from './card-references';
 
 @Component({
   selector: 'dp-error-notice',
-  imports: [CardText],
+  imports: [CardText, InlineNotice],
   template: `
-    <div class="error-notice" role="alert">
+    <dp-inline-notice type="error">
       <p class="error-explanation"><dp-card-text [compact]="true" [text]="info().summary" /></p>
       @if (info().recovery) { <p><strong>What to do:</strong> <dp-card-text [compact]="true" [text]="info().recovery || ''" /></p> }
       @if (info().details) {
@@ -18,11 +19,10 @@ import { CardText } from './card-references';
           @if (copyFailed()) { <span role="status">Couldn’t copy automatically. Select the details above and copy them manually.</span> }
         </details>
       }
-    </div>
+    </dp-inline-notice>
   `,
   styles: [`
     :host { display: block; min-width: 0; }
-    .error-notice { padding: 12px; border: 1px solid color-mix(in srgb, var(--error, #ef8888) 40%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--error, #ef8888) 7%, var(--panel, #151719)); color: var(--text, inherit); overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
     p { margin: 0; white-space: pre-wrap; } p + p, details { margin-top: 10px; }
     .error-explanation { color: var(--error, #ef8888); }
     summary { cursor: pointer; width: fit-content; }

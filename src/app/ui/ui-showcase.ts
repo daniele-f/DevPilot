@@ -23,6 +23,7 @@ import { CollapseToggle } from './collapse-toggle';
 import { ConfirmationDialog } from './confirmation-dialog';
 import { ContextStoryModePicker } from './context-story-mode-picker';
 import { ContextStorySearch } from './context-story-search';
+import { InlineNotice } from './inline-notice';
 import { ErrorNotice } from './error-notice';
 import { Icon } from './icon';
 import { IconToggle } from './icon-toggle';
@@ -63,7 +64,7 @@ function createDemoTimelinePreferences() {
     ActivityTooltip, BoardCardContent, BrandLoader, CardScrollControls, CardTimestamp, LoadingDots,
     CodexMessageField, CodexModelPicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
-    ContextStorySearch, ErrorNotice,
+    ContextStorySearch, ErrorNotice, InlineNotice,
     GitGraph, GitStashes, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProfileDetails, ProjectSummary, RichMarkdownEditor,
     ReopenLastStoryButton, StoryCardSkeleton, StoryListEmpty, StoryPriority, StorySearch, StoryTypeLabel,
     StoryViewSwitcher, SwitchControl, TimelineFilter, TimelineEmptyState, WorkflowSummary, StoryWorkEntryCard, StoryChangesView, ProjectGitHubPanel,

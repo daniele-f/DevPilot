@@ -1,5 +1,8 @@
 import { Component, input } from "@angular/core";
 const paths: Record<string, string> = {
+  info: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 7.5h.01M11 11h1v5h1",
+  warning: "M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v4.5M12 17h.01",
+  error: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9l6 6M15 9l-6 6",
   sparkles: "m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3M20 2v4m-2-2h4M4 18v4m-2-2h4",
   filter: "M3 4h18l-7 8v7l-4 2v-9z",
   user: "M20 21v-2a7 7 0 0 0-14 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
