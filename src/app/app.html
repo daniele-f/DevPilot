@@ -261,7 +261,13 @@
               <p>Return to DevPilot and click <strong>Continue</strong>. You can also continue now and open the folder later.</p>
             } @else {
               <h2 id="setup-title">{{installingConnection() ? 'Finish connecting Codex' : 'Connect AI'}}</h2>
-              <dp-connections [inline]="true" [onboarding]="true" [project]="project" />
+              @defer (on immediate) {
+                <dp-connections #setupConnections [inline]="true" [onboarding]="true" [project]="project" />
+              } @loading (after 100ms) {
+                <p role="status">Loading connection setup<dp-loading-dots /></p>
+              } @error {
+                <dp-error-notice error="Connection setup could not load. Reload DevPilot to try again." />
+              }
             }
             @if (setupError()) { <dp-error-notice [error]="setupError()" /> }
             <footer>

@@ -570,7 +570,7 @@ export class App {
     const selected = this.panel()?.item;
     return Boolean(selected && !this.store.loading() && !this.store.items().some(card => card.id === selected.id));
   });
-  private readonly setupConnections = viewChild(ConnectionsPanel);
+  private readonly setupConnections = viewChild<ConnectionsPanel>('setupConnections');
   protected readonly setupBusy = computed(() => this.store.busy() || !!this.setupConnections()?.busy());
   protected readonly installingConnection = computed(() => this.setupConnections()?.installing() ?? false);
   readonly setupDismissed = linkedSignal({ source: this.store.projectId, computation: (): boolean => false });
