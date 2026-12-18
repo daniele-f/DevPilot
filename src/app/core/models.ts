@@ -12,6 +12,8 @@ export type Status = (typeof STATUSES)[number]["id"];
 export type ItemType = (typeof TYPES)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export interface Project {
+  setup_folder?: string | null;
+  onboarding?: 'details' | 'codex' | 'connect' | 'locked' | null;
   id: string;
   owner_id: string;
   name: string;

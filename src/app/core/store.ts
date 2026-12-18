@@ -1,7 +1,7 @@
 import { computed, signal } from "@angular/core";
 import { errorText } from './error-info';
 import { Item, ItemDraft, Project } from "./models";
-import { Repository } from "./repository";
+import { ProjectLocation, Repository, SetupAction } from "./repository";
 import { NoteEvent } from "./note-events";
 
 /** Owns server state. Request epochs prevent late responses crossing project/account boundaries. */
@@ -159,12 +159,12 @@ export class WorkspaceStore {
       // Keep the last confirmed state through temporary connectivity failures.
     }
   }
-  async createProject(name: string): Promise<void> {
+  async createProject(name: string, location?: ProjectLocation): Promise<void> {
     if (!this.userId) throw new Error("Sign in to create a project.");
     const owner = this.userId;
     const epoch = this.accountEpoch;
     await this.mutate(async () => {
-      const project = await this.repo.createProject(name, owner);
+      const project = await this.repo.createProject(name, owner, location);
       if (epoch !== this.accountEpoch) return;
       this.projects.update((all) => [...all, project]);
       await this.selectProject(project.id);
@@ -178,17 +178,28 @@ export class WorkspaceStore {
         this.projects.update((all) => all.map((x) => (x.id === id ? p : x)));
     });
   }
-  async deleteProject(id: string): Promise<void> {
+  async deleteProject(id: string): Promise<string[]> {
     const epoch = this.accountEpoch;
-    await this.mutate(async () => {
-      await this.repo.deleteProject(id);
-      if (epoch !== this.accountEpoch) return;
+    return this.mutate(async () => {
+      const result = await this.repo.deleteProject(id);
+      if (epoch !== this.accountEpoch) return [];
       this.projects.update((all) => all.filter((p) => p.id !== id));
       if (this.projectId() === id)
         await this.selectProject(this.projects()[0]?.id ?? null);
+      return result?.cleanupHeaders ?? [];
+    });
+  }
+  async continueOnboarding(id: string, action: SetupAction = { direction: 'next' }): Promise<void> {
+    const epoch = this.accountEpoch;
+    await this.mutate(async () => {
+      if (!this.repo.continueOnboarding) throw new Error('Open the local workspace to continue.');
+      const project = await this.repo.continueOnboarding(id, action);
+      if (epoch === this.accountEpoch)
+        this.projects.update(all => all.map(p => p.id === id && p.onboarding && p.onboarding !== 'locked' ? project : p));
     });
   }
   async saveItem(draft: ItemDraft, id?: string): Promise<Item> {
+    if (this.project()?.onboarding) throw new Error('Finish Connect AI before adding stories.');
     const projectId = this.projectId();
     if (!projectId) throw new Error("Choose a project first.");
     const epoch = this.itemEpoch;

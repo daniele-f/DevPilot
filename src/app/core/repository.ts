@@ -14,7 +14,14 @@ import {
 } from "./models";
 
 export interface StoryView { item_id: string; opened_at: string; }
+export type SetupAction =
+  | { direction: 'next' }
+  | { direction: 'back'; from: 'codex' | 'connect' }
+  | { direction: 'save'; name: string; path: string; previousName: string; previousFolder: string | null };
+export interface ProjectLocation { mode: 'existing' | 'new'; path: string; }
 export interface Repository {
+  continueOnboarding?(id: string, action: SetupAction): Promise<Project>;
+  pickProjectFolder?(): Promise<string | null>;
   planning?: ProjectPlanning;
   setContextStory?(itemId: string, contextItemId: string, linked: boolean): Promise<Item>;
   storyViews?(projectId: string): Promise<StoryView[]>;
@@ -22,9 +29,9 @@ export interface Repository {
   watchWorkspace?(userId: string, changed: () => void, connected: (ready: boolean) => void, noteChanged?: (event: NoteEvent) => void): () => void;
   watchItems?(projectId: string, changed: () => void, connected: (ready: boolean) => void): () => void;
   projects(): Promise<Project[]>;
-  createProject(name: string, ownerId: string): Promise<Project>;
+  createProject(name: string, ownerId: string, location?: ProjectLocation): Promise<Project>;
   renameProject(id: string, name: string): Promise<Project>;
-  deleteProject(id: string): Promise<void>;
+  deleteProject(id: string): Promise<void | { cleanupHeaders: string[] } | null>;
   items(projectId: string): Promise<Item[]>;
   saveItem(projectId: string, draft: ItemDraft, id?: string): Promise<Item>;
   archiveItem(id: string, archived: boolean): Promise<Item>;

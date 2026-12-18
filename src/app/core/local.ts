@@ -1,7 +1,7 @@
 import { signal } from "@angular/core";
 import { errorText, requestFailure } from './error-info';
 import { Account, AccountAuth, AccountDisplayName } from "./auth";
-import { Repository, StoryView } from "./repository";
+import { ProjectLocation, Repository, SetupAction, StoryView } from "./repository";
 import { NoteEvent } from "./note-events";
 import { CardImage, NoteImageUpload } from './note-images';
 import type { ProjectPlanning } from './project-planning';
@@ -17,7 +17,7 @@ import {
 } from "./models";
 
 export class LocalApiError extends Error {
-  constructor(readonly status: number, message: string, readonly stashWorktree?: StashWorktree) { super(message); }
+  constructor(readonly status: number, message: string, readonly stashWorktree?: StashWorktree, readonly discarded = false) { super(message); }
 }
 
 export class LocalApi {
@@ -48,7 +48,8 @@ export class LocalApi {
     if (!response.ok)
       throw new LocalApiError(response.status, requestFailure(path, method, response.status,
         data && typeof data === 'object' && 'message' in data && typeof data.message === 'string' ? data.message : 'The server did not provide an explanation.'),
-        data && typeof data === 'object' && 'stashWorktree' in data ? parseStashWorktree(data.stashWorktree) : undefined);
+        data && typeof data === 'object' && 'stashWorktree' in data ? parseStashWorktree(data.stashWorktree) : undefined,
+        !!data && typeof data === 'object' && 'discarded' in data && data.discarded === true);
     return data as T;
   }
 }
@@ -188,15 +189,21 @@ export class LocalRepository implements Repository {
   projects(): Promise<Project[]> {
     return this.api.call("/projects");
   }
-  createProject(name: string, _ownerId: string): Promise<Project> {
-    return this.api.call("/projects", "POST", { name: validateName(name, 80) });
+  continueOnboarding(id: string, action: SetupAction): Promise<Project> {
+    return this.api.call(`/projects/${encodeURIComponent(id)}/onboarding`, 'POST', action);
+  }
+  async pickProjectFolder(): Promise<string | null> {
+    return (await this.api.call<{ path: string | null }>('/project-folder', 'POST', {})).path;
+  }
+  createProject(name: string, _ownerId: string, location?: ProjectLocation): Promise<Project> {
+    return this.api.call("/projects", "POST", { name: validateName(name, 80), ...(location ? { location } : {}) });
   }
   renameProject(id: string, name: string): Promise<Project> {
     return this.api.call(`/projects/${encodeURIComponent(id)}`, "PATCH", {
       name: validateName(name, 80),
     });
   }
-  deleteProject(id: string): Promise<void> {
+  deleteProject(id: string): Promise<void | { cleanupHeaders: string[] } | null> {
     return this.api.call(`/projects/${encodeURIComponent(id)}`, "DELETE");
   }
   items(projectId: string): Promise<Item[]> {
