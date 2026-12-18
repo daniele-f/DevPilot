@@ -14,7 +14,9 @@ describe('error notice', () => {
     fixture.detectChanges();
 
     const alert = fixture.nativeElement.querySelector('[role="alert"]');
-    expect(alert.textContent.trim()).toBe('Incorrect username or password.');
+    expect(alert.querySelector('.sr-only').textContent.trim()).toBe('Error.');
+    expect(alert.querySelector('.error-explanation').textContent.trim()).toBe('Incorrect username or password.');
+    expect(alert.querySelectorAll('p')).toHaveLength(1);
     expect(alert.querySelector('details')).toBeNull();
   });
 

@@ -17,20 +17,24 @@ describe("project connection setup", () => {
       name: "Codex",
       permission: "edit",
       created_at: "",
-      last_used_at: null,
+      last_used_at: "2026-01-02T03:04:05Z",
       revoked_at: null,
       configuration: "private configuration",
     };
-    let created = true;
+    let revoked = false;
+    let issued = 0;
+    const pending = { ...connection, id: "c2", name: "Pending setup", last_used_at: null };
+    const removed = { ...connection, id: "c3", name: "Revoked grant", revoked_at: "2026-02-01T00:00:00Z" };
     const client: ConnectionsClient = {
       serverUrl: async () => "http://127.0.0.1:4202/mcp",
-      list: async () => (created ? [connection] : []),
+      list: async () => (revoked ? [pending, removed] : [connection, pending, removed]),
       create: async () => {
-        created = true;
+        issued++;
         return connection;
       },
-      revoke: async () => {
-        created = false;
+      revoke: async (projectId, id) => {
+        expect([projectId, id]).toEqual(["p1", "c1"]);
+        revoked = true;
       },
     };
     await TestBed.configureTestingModule({
@@ -55,15 +59,26 @@ describe("project connection setup", () => {
     await fixture.componentInstance.load();
     await fixture.whenStable();
     fixture.detectChanges();
+    const panel: HTMLElement = fixture.nativeElement;
+    expect(panel.querySelectorAll(".connection-row")).toHaveLength(1);
+    expect(panel.querySelector(".connection-row")?.textContent).toContain("Last request");
+    expect(panel.textContent).not.toContain("Pending setup");
+    expect(panel.textContent).not.toContain("Revoked grant");
+    expect(panel.querySelector("#codex-server-url")).toBeNull();
+    panel.querySelector<HTMLButtonElement>(".add-connection")!.click();
+    fixture.detectChanges();
     expect(
       fixture.nativeElement.querySelector("#codex-server-url").value,
     ).toBe("http://127.0.0.1:4202/mcp");
     expect(fixture.nativeElement.textContent).toContain("Authenticate");
     expect(fixture.nativeElement.textContent).not.toContain("config.toml");
     expect(fixture.nativeElement.textContent).not.toContain("Create connection");
-    expect(fixture.nativeElement.textContent).toContain("Not used yet");
-    await fixture.componentInstance.revoke("c1");
+    expect(issued).toBe(0);
+    panel.querySelector<HTMLButtonElement>(".revoke-button")!.click();
     await fixture.whenStable();
-    expect(fixture.componentInstance.connections()).toEqual([]);
+    fixture.detectChanges();
+    expect(revoked).toBe(true);
+    expect(panel.querySelectorAll(".connection-row")).toHaveLength(0);
+    expect(issued).toBe(0);
   });
 });

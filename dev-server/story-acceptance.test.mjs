@@ -17,7 +17,9 @@ function setup(t, legacy = false) {
   const migration = '042_preserve_code_acceptance.sql';
   const migrate = file => db.exec(readFileSync(new URL(file, directory), 'utf8'));
   const files = readdirSync(directory).filter(file => file.endsWith('.sql')).sort();
-  for (const file of files) if (!legacy || file < migration) migrate(file);
+  // Only the acceptance trigger needs its legacy behavior. The workspace
+  // methods used to prepare the story require the current onboarding schema.
+  for (const file of files) if (!legacy || file !== migration) migrate(file);
   const parent = mkdtempSync(join(tmpdir(), 'dp-acceptance-'));
   const folder = join(parent, 'repo');
   t.after(() => { db.close(); rmSync(parent, { recursive: true, force: true }); });
@@ -59,9 +61,7 @@ function setup(t, legacy = false) {
       confirmed_at: new Date().toISOString() });
   };
   const legacyMove = status => db.prepare('update items set status=? where id=?').run(status, story.id);
-  const migrateToCurrent = () => {
-    for (const file of files) if (file >= migration) migrate(file);
-  };
+  const migrateToCurrent = () => migrate(migration);
   return { story, tree, move, current, change, approve, preview, recordRelease, legacyMove, migrate: migrateToCurrent };
 }
 
