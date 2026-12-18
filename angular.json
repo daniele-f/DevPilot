@@ -49,6 +49,12 @@
                 }
               ]
             },
+            "desktop": {
+              "outputPath": "dist/desktop",
+              "assets": [{ "glob": "favicon.svg", "input": "public" }],
+              "outputHashing": "all",
+              "optimization": { "styles": { "inlineCritical": false } }
+            },
             "development": {
               "index": { "input": "src/index.development.html", "output": "index.html" },
               "assets": [
