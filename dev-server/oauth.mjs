@@ -181,7 +181,16 @@ export class LocalOAuth {
         if (req.body.action !== "allow" || !flow.userId) return page(400, "Sign in before authorizing access.");
         const permission = req.body.permission;
         if (!["read", "edit"].includes(permission) || (permission === "edit" && flow.params.scopes?.length && !flow.params.scopes.includes("edit"))) return page(400, "Choose an allowed permission.");
-        const connection = this.connections.create(flow.userId, req.body.project_id, { name: (flow.client.client_name || "Codex").slice(0, 80), permission });
+        let connection;
+        this.db.exec('BEGIN IMMEDIATE');
+        try {
+          connection = this.connections.create(flow.userId, req.body.project_id, { name: (flow.client.client_name || "Codex").slice(0, 80), permission });
+          this.db.prepare('insert into oauth_project_consent values (?,?)').run(connection.id, permission);
+          this.db.exec('COMMIT');
+        } catch (error) {
+          this.db.exec('ROLLBACK');
+          throw error;
+        }
         const code = secret();
         this.codes.set(digest(code), { clientId: flow.client.client_id, connectionId: connection.id, redirectUri: flow.params.redirectUri,
           resource: this.resource(flow.params.resource), challenge: flow.params.codeChallenge, expires: now() + 60_000 });

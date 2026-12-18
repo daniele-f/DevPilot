@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { Connections } from './connections.mjs';
 import { Workspace } from './workspace.mjs';
 import { LocalOAuth } from './oauth.mjs';
@@ -9,7 +9,7 @@ import { LocalOAuth } from './oauth.mjs';
 function fixture() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
-  for (const name of ['001_initial.sql', '002_ai_connections.sql', '003_local_oauth.sql', '004_oauth_refresh_replay.sql']) {
+  for (const name of readdirSync(new URL('./migrations/', import.meta.url)).filter(file => file.endsWith('.sql') && !file.startsWith('031_')).sort()) {
     db.exec(readFileSync(new URL(`./migrations/${name}`, import.meta.url), 'utf8'));
   }
   db.exec("insert into users values ('owner','owner','salt','hash'),('other','other','salt','hash')");
@@ -27,6 +27,8 @@ test('revocation deletes only the owned project connection and all its OAuth cre
   try {
     const removed = create('edit');
     const active = create('read');
+    assert.throws(() => connections.changeAccess('other', project.id, removed.id, { expected: 'edit', permission: 'read' }), { status: 404 });
+    assert.equal(connections.authorize('Bearer ' + removed.token).permission, 'edit');
     const tokens = oauth.issue('client', removed.id, 'http://localhost/mcp');
     const next = await oauth.exchangeRefreshToken({ client_id: 'client' }, tokens.refresh_token);
     const otherProject = workspace.createProject('owner', 'Other');

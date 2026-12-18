@@ -69,6 +69,17 @@ test("SDK OAuth discovery and edit tools work across an API restart", async () =
       await client.connect(new StreamableHTTPClientTransport(serverUrl, { authProvider: provider }));
     };
     await connect();
+    const headers = { 'Content-Type': 'application/json', 'X-DevPilot-Local': '1', Cookie: login.headers.get('set-cookie').split(';')[0] };
+    const endpoint = server.url + '/api/projects/' + project.id + '/connections';
+    const [grant] = await (await fetch(endpoint, { headers })).json();
+    const update = (expected, permission) => fetch(endpoint + '/' + grant.id, {
+      method: 'PATCH', headers, body: JSON.stringify({ expected, permission }),
+    });
+    assert.equal((await update('edit', 'read')).status, 200);
+    assert.equal((await client.listTools()).tools.length, 3);
+    assert.equal((await client.callTool({ name: 'create_item', arguments: { title: 'Blocked' } })).isError, true);
+    assert.equal((await update('read', 'edit')).status, 200);
+    assert.equal((await client.listTools()).tools.length, 6);
     const itemResult = await client.callTool({ name: "create_item", arguments: { title: "OAuth idea" } });
     assert.equal(itemResult.isError, undefined);
     const item = JSON.parse(itemResult.content[0].text);
@@ -167,6 +178,12 @@ test("OAuth browser consent, PKCE, resource binding, refresh rotation and projec
     const issued = await post("/token", exchange);
     assert.equal(issued.status, 200);
     const tokens = await issued.json();
+    const [readGrant] = await api(`/projects/${project.id}/connections`);
+    const forbidden = await fetch(url + `/api/projects/${project.id}/connections/${readGrant.id}`, {
+      method: 'PATCH', headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-DevPilot-Local': '1' },
+      body: JSON.stringify({ expected: 'read', permission: 'edit' }),
+    });
+    assert.equal(forbidden.status, 403);
     assert.equal((await post("/token", exchange)).status, 400, "Code is single use");
     const mcp = async (token, method, params) => {
       const r = await fetch(`${url}/mcp`, { method: "POST", headers: {

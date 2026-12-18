@@ -24,7 +24,7 @@ export function consentPage(flow, projects = [], error = "") {
   ${flow.userId ? `
     <label for="project">Project</label><select id="project" name="project_id" required>${projects.map(p => `<option value="${e(p.id)}">${e(p.name)}</option>`).join("")}</select>
     <label for="permission">Project access</label><select id="permission" name="permission"><option value="read">Read only</option>${flow.params.scopes?.length && !flow.params.scopes.includes("edit") ? "" : '<option value="edit">Read and edit items</option>'}</select>
-    <p>Read access includes items and notes. Edit access also allows creating ideas and tasks, changing items, and adding notes. Project deletion is never exposed.</p>
+    <p>Read only lets Codex see stories, notes and activity. Read and edit also lets Codex create, update and move stories and add notes. Neither choice changes file access or allows deleting the project.</p>
     ${projects.length ? '<button name="action" value="allow">Authorize connection</button>' : '<p>Create a project in DevPilot, then start authentication again.</p>'}
   ` : `
     <label for="username">Username</label><input id="username" name="username" placeholder="Username" autocomplete="username" required autofocus>
