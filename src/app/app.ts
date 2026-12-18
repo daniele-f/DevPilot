@@ -373,7 +373,8 @@ export class App {
   }
   readonly mobileNav = signal(false);
   readonly sidebarCollapsed = signal(false);
-  protected readonly sidebarIsCollapsed = computed(() => this.sidebarCollapsed() && !this.accountPageOpen());
+  protected readonly canCollapseSidebar = computed(() => !this.accountPageOpen());
+  protected readonly sidebarIsCollapsed = computed(() => this.canCollapseSidebar() && this.sidebarCollapsed());
   readonly collapsedLanes = signal<Readonly<Record<string, readonly Status[]>>>({});
   protected readonly expandedLaneCount = computed(() => this.statuses.filter(status => !this.laneCollapsed(status.id)).length);
   readonly boardColumns = computed(() => this.statuses.map(status =>

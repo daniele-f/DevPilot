@@ -46,7 +46,7 @@ export function collapsedRemainingPercent(value: number): number {
               }
               @if (weekly) {
                 <span class="limit-summary">
-                  <span>Week {{ weekly.remainingPercent }}%</span>
+                  <span>Weekly - {{ weekly.remainingPercent }}%@if (weeklyReset(); as reset) { <span class="weekly-reset"> · {{ reset }}</span> }</span>
                   <span class="progress-track progress-track--usage"><span [style.width.%]="weekly.remainingPercent"></span></span>
                 </span>
               }
@@ -168,6 +168,7 @@ export function collapsedRemainingPercent(value: number): number {
     .stats-trigger:hover, .stats-trigger[aria-expanded="true"] { background: var(--hover); }
     .stats-summary { display: flex; gap: 8px; width: 100%; }
     .limit-summary { flex: 1; display: grid; gap: 4px; text-align: center; }
+    .weekly-reset { color: var(--muted); }
     .stats-ring {
       --ring-fill: var(--accent);
       --ring-track: var(--border);
@@ -268,7 +269,11 @@ export class CodexStats {
     if (limits === undefined) return `${label}, limits loading`;
     const readings = [label];
     if (limits?.fiveHour) readings.push(`5-hour limit ${limits.fiveHour.remainingPercent}% left`);
-    if (limits?.weekly) readings.push(`weekly limit ${limits.weekly.remainingPercent}% left`);
+    if (limits?.weekly) {
+      readings.push(`weekly limit ${limits.weekly.remainingPercent}% left`);
+      const reset = this.weeklyReset();
+      if (reset) readings.push(`resets in ${reset}`);
+    }
     if (readings.length === 1) readings.push('limits unavailable');
     return readings.join(', ');
   });
@@ -289,6 +294,16 @@ export class CodexStats {
     return sample ? sampleUsage : this.liveUsage();
   }
   protected hostStats() { return this.sample() ? sampleHostStats : this.liveHostStats(); }
+
+  protected readonly weeklyReset = computed(() => {
+    const timestamp = this.usage()?.weekly?.resetsAt;
+    if (!timestamp || !Number.isFinite(timestamp)) return '';
+    const minutes = (timestamp * 1000 - this.now()) / minuteMs;
+    if (minutes <= 0) return '';
+    if (minutes >= 1440) return `${Math.floor(minutes / 1440)}d`;
+    if (minutes >= 60) return `${Math.floor(minutes / 60)}h`;
+    return `${Math.ceil(minutes)}m`;
+  });
 
   protected resetCountdown(resetsAt: number): string {
     const remainingMs = resetsAt * 1000 - this.now();
@@ -311,7 +326,7 @@ export class CodexStats {
       if (!this.tooltipAvailable()) this.closeTooltip();
     });
     effect(onCleanup => {
-      if (!this.showUsage() || !this.detailsOpen()) return;
+      if (!this.showUsage() || (!this.detailsOpen() && !this.usage()?.weekly?.resetsAt)) return;
       const update = () => this.now.set(Date.now());
       update();
       const timer = setInterval(update, 1000);
