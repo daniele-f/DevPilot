@@ -116,12 +116,14 @@ import { ProjectGitHubPanel } from './project-github-panel';
         <section class="settings-subsection" aria-labelledby="ai-initialization-title">
           <h3 id="ai-initialization-title">Initialization</h3>
           @if (previewContext(); as preview) {
-            <p class="settings-notice">To view active connections or connect AI, <a [href]="preview.mainUrl">open the main workspace</a>.</p>
+            <p class="settings-notice">To view project connections or connect AI, <a [href]="preview.mainUrl">open the main workspace</a>.</p>
           } @else {
             <details [open]="preferences.initializationExpanded()" (toggle)="rememberInitialization($event)">
               <summary>Setup guide</summary>
               <div class="settings-subsection-content">
-                <dp-connections [inline]="true" [project]="selected" [refreshVersion]="refreshVersion()" />
+                @if (preferences.initializationExpanded()) {
+                  <dp-connections [inline]="true" [project]="selected" [refreshVersion]="refreshVersion()" />
+                }
               </div>
             </details>
           }
