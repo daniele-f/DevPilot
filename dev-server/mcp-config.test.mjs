@@ -23,7 +23,17 @@ for (const desktop of [false, true]) test('wizard installation, desktop=' + desk
   headers.Cookie = login.headers.get('set-cookie').split(';')[0];
   const project = await (await request('projects',{ name:'Install',location:{mode:'existing',path:root} })).json();
   const base = 'projects/' + project.id;
-  await request(base + '/onboarding',{});
+  const reachConnectionStep = async path => {
+    const { cwd } = await (await request(path + '/codex')).json();
+    const saved = await fetch(server.url + '/api/' + path + '/codex/repository', {
+      method: 'PUT', headers, body: JSON.stringify({ cwd, mode: 'direct', status: 'none' }),
+    });
+    assert.equal(saved.status, 200);
+    const advance = async direction => (await (await request(path + '/onboarding', { direction })).json()).onboarding;
+    assert.equal(await advance('repository'), 'codex');
+    assert.equal(await advance('next'), 'connect');
+  };
+  await reachConnectionStep(base);
   const generate = async permission => (await request(base + '/connections',{wizard:true,permission})).json();
   const install = ({id, token, discardKey}, extra={}) =>
     request(base + '/connections/' + id + '/install',{token, discardKey, ...extra});
@@ -50,7 +60,7 @@ for (const desktop of [false, true]) test('wizard installation, desktop=' + desk
   assert.equal((await install(first)).status,401);
   headers.Cookie = cookie;
   const other = await (await request('projects',{name:'Other',location:{mode:'existing',path:root}})).json();
-  await request('projects/' + other.id + '/onboarding',{});
+  await reachConnectionStep('projects/' + other.id);
   assert.equal((await request('projects/' + other.id + '/connections/' + first.id + '/install',
     {token:first.token,discardKey:first.discardKey})).status,404);
   let second = await generate('edit');
