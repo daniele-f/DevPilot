@@ -28,6 +28,8 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
 @layer base, components;
 @layer base {
   :root {
+    --switch-track-width: 2.5rem;
+    --switch-label-gap: 8px;
     color-scheme: dark;
     --view-search-width: 320px;
     --collapsed-lane-width: 36px;
@@ -279,6 +281,7 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   }
   .switch-control {
     display: inline-flex;
+    gap: var(--switch-label-gap);
     flex-direction: row;
     align-items: center;
     cursor: pointer;
@@ -287,12 +290,46 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     cursor: default;
     opacity: 0.6;
   }
+  /* In grouped settings the first switch controls the following options. */
+  .switch-group {
+    max-inline-size: 26rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    padding-block-end: 6px;
+  }
+  .switch-group > .switch-control {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 16px;
+    min-block-size: 44px;
+    overflow-wrap: anywhere;
+  }
+  .switch-group > .switch-control:first-child {
+    padding-block: 14px;
+    border-radius: 11px 11px 0 0;
+    border-block-end: 1px solid var(--border);
+    background: var(--raised);
+    margin-block-end: 6px;
+    font-weight: 700;
+  }
+  .switch-group > .switch-control:not(:first-child) {
+    padding-inline-start: 28px;
+    font-size: 14px;
+    --switch-track-width: 2rem;
+    --switch-track-height: 1.125rem;
+    --switch-thumb-size: .75rem;
+  }
+  .switch-group > .switch-control:not(:first-child) + .switch-control {
+    border-block-start: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  }
+  .switch-group > .switch-control > .switch-track { order: 1; }
   .switch-track {
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
-    inline-size: 2.5rem;
-    block-size: 1.375rem;
+    inline-size: var(--switch-track-width);
+    block-size: var(--switch-track-height, 1.375rem);
     padding: 2px;
     border: 1px solid var(--muted);
     border-radius: 999px;
@@ -301,16 +338,25 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   }
   .switch-track::before {
     content: "";
-    inline-size: 0.875rem;
-    block-size: 0.875rem;
+    margin-inline-start: 0;
+    inline-size: var(--switch-thumb-size, .875rem);
+    block-size: var(--switch-thumb-size, .875rem);
     border-radius: 50%;
     background: currentColor;
   }
   .switch-control > input:checked + .switch-track {
-    justify-content: flex-end;
     border-color: var(--accent);
     background: var(--accent);
     color: var(--accent-ink);
+  }
+  .switch-control > input:checked + .switch-track::before {
+    margin-inline-start: calc(100% - var(--switch-thumb-size, .875rem));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .switch-track {
+      transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+    }
+    .switch-track::before { transition: margin-inline-start 150ms ease-out; }
   }
   .switch-control > input:focus-visible + .switch-track {
     outline: 2px solid var(--accent);

@@ -7,7 +7,6 @@ import { ProjectTextSettings } from './project-text-settings';
 import { CodexModelPicker } from './codex-model-picker';
 import { codexStatOptions, dateFormatOptions, SettingsPreferences, timeFormatOptions } from '../core/settings-preferences';
 import { FormsModule } from '@angular/forms';
-import { IconToggle } from './icon-toggle';
 import { SwitchControl } from './switch-control';
 import { BrowserNotifications, type BrowserNotificationKind } from '../core/browser-notifications';
 import { CardText } from './card-references';
@@ -18,7 +17,7 @@ import { ProjectGitHubPanel } from './project-github-panel';
 
 @Component({
   selector: 'dp-settings-page',
-  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, IconToggle, SwitchControl, CardText, ProjectGitHubPanel],
+  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, SwitchControl, CardText, ProjectGitHubPanel],
   template: `
     <div class="settings-options">
     @if (!projectScope()) {
@@ -70,22 +69,17 @@ import { ProjectGitHubPanel } from './project-github-panel';
     </section>
     <section id="settings-notifications" class="settings-section" aria-labelledby="notifications-title">
       <h2 id="notifications-title" tabindex="-1">Notifications</h2>
-      <p class="muted">Get browser notifications for DevPilot activity whenever the app is open. These preferences apply across all projects on this device.</p>
-      <label dpSwitch class="notification-enable" [checked]="browserNotifications.preferences().enabled"
-        [disabled]="notificationPermissionPending()" (checkedChange)="toggleNotifications($event)">Enable browser notifications</label>
-      <div role="status" [class.settings-notice]="browserNotifications.permissionWarning()">{{ browserNotifications.permissionWarning() }}</div>
-      <fieldset class="notification-types" aria-label="Notification types" [disabled]="!browserNotifications.preferences().enabled">
+      <p class="muted">Get {{browserNotifications.desktop ? 'Windows' : 'browser'}} notifications for DevPilot activity whenever the app is open. These preferences apply across all projects on this device.</p>
+      <div class="switch-group" role="group" aria-labelledby="notifications-title">
+        <label dpSwitch [checked]="browserNotifications.preferences().enabled" descriptionId="notification-permission-status"
+          [disabled]="notificationPermissionPending()" (checkedChange)="toggleNotifications($event)">Enable {{browserNotifications.desktop ? 'Windows' : 'browser'}} notifications</label>
         @for (kind of notificationKinds; track kind.key) {
-          <div class="labeled-toggle">
-            <button dpIconToggle [id]="'notification-' + kind.key" [label]="kind.label"
-              [pressed]="browserNotifications.preferences()[kind.key]"
-              (click)="browserNotifications.setKindEnabled(kind.key, !browserNotifications.preferences()[kind.key])"></button>
-            <label [attr.for]="'notification-' + kind.key">{{ kind.label }}</label>
-          </div>
+          <label dpSwitch [disabled]="!browserNotifications.preferences().enabled"
+            [checked]="browserNotifications.preferences()[kind.key]"
+            (checkedChange)="browserNotifications.setKindEnabled(kind.key, $event)">{{kind.label}}</label>
         }
-      </fieldset>
-      <button type="button" class="secondary notification-test-button" (click)="sendTestNotification()">Send test notification</button>
-      <div class="notification-test-status" role="status" [class.settings-notice]="notificationTestStatus()">{{ notificationTestStatus() }}</div>
+      </div>
+      <div id="notification-permission-status" role="status" [class.settings-notice]="browserNotifications.permissionWarning()">{{ browserNotifications.permissionWarning() }}</div>
     </section>
     } @else if (project(); as selected) {
     <header class="page-heading project-settings-heading">
@@ -156,22 +150,10 @@ import { ProjectGitHubPanel } from './project-github-panel';
     p { line-height: 1.7; margin-bottom: 18px; overflow-wrap: anywhere; }
     fieldset { display: flex; flex-wrap: wrap; gap: 24px; border: 0; padding: 0; margin: 20px 0 0; }
     .codex-stat-options { flex-flow: column nowrap; align-items: flex-start; gap: 8px; }
-    .notification-enable { margin-block-end: 24px; }
-    .notification-types {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px clamp(12px, 3vw, 24px);
-      min-inline-size: 0;
-      max-inline-size: 28rem;
-      margin-block-start: 0;
-    }
-    .labeled-toggle { display: flex; align-items: center; gap: 8px; }
-    .labeled-toggle label { min-inline-size: 0; overflow-wrap: anywhere; }
-    .notification-types:disabled label { cursor: default; }
-    .settings-notice + .notification-types, .notification-test-status.settings-notice { margin-block-start: 8px; }
-    .notification-test-button { margin-block-start: 16px; }
+    .switch-group + .settings-notice { margin-block-start: 8px; }
     legend { margin-bottom: 12px; font-weight: 500; }
     label { display: flex; align-items: center; gap: 8px; }
+    label.switch-control { gap: var(--switch-label-gap); }
     label:not(.switch-control) { cursor: pointer; }
     input { width: auto; margin: 0; accent-color: var(--accent); }
     .settings-notice { padding: 16px; border-radius: 8px; background: var(--raised); }
@@ -205,9 +187,7 @@ export class SettingsPage {
     { key: 'failure', label: 'Failed runs' },
     { key: 'review', label: 'Cards ready for review' },
   ];
-  protected readonly notificationTestStatus = signal('');
   protected readonly notificationPermissionPending = signal(false);
-  private notificationTestRequest = 0;
   protected readonly codexStatOptions = codexStatOptions;
 
   rememberInitialization(event: Event): void {
@@ -298,18 +278,8 @@ export class SettingsPage {
   readonly local = input(false);
   readonly refreshVersion = input(0);
 
-  protected sendTestNotification(): void {
-    const request = ++this.notificationTestRequest;
-    this.notificationTestStatus.set('');
-    this.browserNotifications.sendTest(status => {
-      if (request === this.notificationTestRequest) this.notificationTestStatus.set(status);
-    });
-  }
-
   protected async toggleNotifications(enabled: boolean): Promise<void> {
     if (this.notificationPermissionPending()) return;
-    this.notificationTestRequest++;
-    this.notificationTestStatus.set('');
     this.notificationPermissionPending.set(true);
     try {
       await this.browserNotifications.setEnabled(enabled);

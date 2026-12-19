@@ -7,6 +7,8 @@ use std::{
     thread, time::{Duration, Instant},
 };
 use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
+#[cfg(windows)]
+mod notifications;
 
 struct Backend(Child);
 
@@ -74,7 +76,12 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     let launch = Url::parse(line.trim())?;
     let origin = launch.origin();
+    #[cfg(windows)]
+    app.add_capability(tauri::ipc::CapabilityBuilder::new("activity-notifications")
+        .window("main").local(false).remote(format!("http://127.0.0.1:{port}/*"))
+        .permission("allow-desktop-notification"))?;
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(launch))
+        .initialization_script(format!("if (window === window.top && location.origin === 'http://127.0.0.1:{port}' && {}) window.__devpilotNotify = args => window.__TAURI_INTERNALS__.invoke('desktop_notification', args);", cfg!(windows)))
         .title(if development { "DevPilot Dev" } else { "DevPilot" })
         .inner_size(1400.0, 900.0)
         .min_inner_size(800.0, 540.0)
@@ -101,7 +108,10 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.invoke_handler(tauri::generate_handler![notifications::desktop_notification]);
+    let app = builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();

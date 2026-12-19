@@ -819,6 +819,34 @@ describe('panel restoration after reload', () => {
 });
 
 describe('preview attention notifications', () => {
+  it('sends one Windows notification for a new question on the focused open story', async () => {
+    const notify = vi.fn<NonNullable<Window['__devpilotNotify']>>().mockResolvedValue(true);
+    vi.stubGlobal('__devpilotNotify', notify);
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const keys = ['devpilot-browser-notifications', 'devpilot-browser-notification-claims'];
+    const previous = keys.map(key => localStorage.getItem(key));
+    try {
+      localStorage.setItem(keys[0], JSON.stringify({ enabled: true, question: true }));
+      localStorage.removeItem(keys[1]);
+      const { app } = await setup({}, undefined, true, true);
+      app.openItem(item);
+      app['updateCodexRuns']([]);
+      const waiting = { item, status: 'waiting' as const, approval: false, project_name: 'Example' };
+      app['updateCodexRuns']([waiting]);
+      app['updateCodexRuns']([waiting]);
+      expect(notify.mock.calls.filter(([args]) => args.kind === 'question')).toHaveLength(1);
+    } finally {
+      focus.mockRestore();
+      visible.mockRestore();
+      keys.forEach((key, index) => {
+        const value = previous[index];
+        if (value == null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      });
+    }
+  });
+
   it('counts simultaneous previews once per story and updates when they stop', async () => {
     const { app } = await setup();
     const preview = { status: 'running' as const, url: 'http://127.0.0.1:4321', error: '' };

@@ -822,7 +822,9 @@ export class App {
       let pending = false;
       let failures = 0;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const available = () => !stopped && document.visibilityState !== 'hidden' && navigator.onLine !== false;
+      const available = () => !stopped && (
+        (this.browserNotifications.desktop && untracked(this.browserNotifications.preferences).enabled) ||
+        (document.visibilityState !== 'hidden' && navigator.onLine !== false));
       const refresh = async () => {
         clearTimeout(timer);
         if (!available() || pending) return;

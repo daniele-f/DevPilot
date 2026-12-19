@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-desktop-notification"
+description = "Check Windows notification access or send a DevPilot activity toast."
+commands.allow = ["desktop_notification"]

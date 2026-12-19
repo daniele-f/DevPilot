@@ -23,7 +23,24 @@ const STORAGE_KEY = 'devpilot-browser-notifications';
 const CLAIMS_KEY = 'devpilot-browser-notification-claims';
 const CHANNEL_NAME = 'devpilot-browser-notifications';
 const CLAIM_TTL = 60 * 60 * 1000;
-const SAMPLE_CONFIRMATION_TIMEOUT = 5000;
+type DesktopNotify = (args: { kind: BrowserNotificationKind | 'check'; body: string; token: string }) => Promise<boolean>;
+declare global {
+  interface Window { __devpilotNotify?: DesktopNotify }
+}
+function desktopFailure(error: unknown): string {
+  const stages: Record<string, string> = {
+    registration: 'register the app with Windows', notifier: 'create the Windows notifier',
+    settings: 'read Windows notification permissions', document: 'create the notification document',
+    content: 'prepare the notification text', toast: 'create the notification',
+    banner: 'request a Windows banner', activation: 'connect the notification click handler',
+    delivery: 'send the notification to Windows',
+  };
+  const match = typeof error === 'string' && /^([a-z]+):(0x[0-9A-F]{8})$/.exec(error);
+  if (match && Object.hasOwn(stages, match[1])) return `DevPilot could not ${stages[match[1]]} (${match[2]}).`;
+  if (error === 'origin' || error === 'identity') return 'The desktop window or app identity was not recognized. Restart DevPilot from its launcher.';
+  if (error === 'kind' || error === 'input') return 'The desktop app rejected the notification content.';
+  return 'The desktop notification command failed. Restart DevPilot from its launcher and try again.';
+}
 const notificationTitles: Record<BrowserNotificationKind, string> = {
   approval: 'Approval needed',
   question: 'Question from Codex',
@@ -47,11 +64,20 @@ function readPreferences(): BrowserNotificationPreferences {
 
 @Injectable({ providedIn: 'root' })
 export class BrowserNotifications {
+  private readonly native = globalThis.window?.__devpilotNotify;
+  readonly desktop = !!this.native;
+  private readonly clicks = new Map<string, () => void>();
   private readonly saved = signal<BrowserNotificationPreferences>(readPreferences());
   readonly preferences = this.saved.asReadonly();
   readonly permission = signal<BrowserNotificationPermission>(this.readPermission());
+  private readonly nativeError = signal('');
   readonly permissionWarning = computed(() => {
     const permission = this.permission();
+    if (this.desktop) {
+      if (permission === 'denied') return 'Windows notifications are blocked. Check Settings → System → Notifications for DevPilot or DevPilot Dev.';
+      if (permission === 'unsupported') return this.nativeError();
+      return '';
+    }
     if (permission === 'unsupported' && globalThis.isSecureContext === false) {
       return 'Browser notifications require HTTPS or a localhost address.';
     }
@@ -66,6 +92,15 @@ export class BrowserNotifications {
   private openCard: ((itemId: string, projectId: string) => void | Promise<void>) | null = null;
 
   constructor() {
+    if (this.native) {
+      window.addEventListener('devpilot-toast', event => {
+        const token = (event as CustomEvent<string>).detail;
+        const open = this.clicks.get(token);
+        this.clicks.delete(token);
+        open?.();
+      });
+      if (this.saved().enabled) void this.sendNative('check');
+    }
     this.channel?.addEventListener('message', event => {
       const key = event.data?.key;
       if (typeof key === 'string') this.active.add(key);
@@ -73,12 +108,18 @@ export class BrowserNotifications {
   }
 
   private readPermission(): BrowserNotificationPermission {
+    if (this.desktop) return 'default';
     if (globalThis.isSecureContext === false || typeof Notification === 'undefined') return 'unsupported';
     return Notification.permission;
   }
 
   async setEnabled(enabled: boolean): Promise<boolean> {
     if (!enabled) { this.save({ enabled: false }); return true; }
+    if (this.native) {
+      const allowed = await this.sendNative('check');
+      this.save({ enabled: allowed });
+      return allowed;
+    }
     const permission = this.readPermission();
     this.permission.set(permission);
     if (permission === 'unsupported') { this.save({ enabled: false }); return false; }
@@ -93,43 +134,13 @@ export class BrowserNotifications {
 
   setKindEnabled(kind: BrowserNotificationKind, enabled: boolean): void { this.save({ [kind]: enabled }); }
 
-  sendTest(report: (message: string) => void): void {
-    const permission = this.readPermission();
-    this.permission.set(permission);
-    if (permission !== 'granted') {
-      report(permission === 'default' ? 'Enable browser notifications and allow the browser prompt.' : this.permissionWarning());
-      return;
-    }
-    if (!this.preferences().enabled) {
-      report('Enable browser notifications to send a test.');
-      return;
-    }
-    const bannerHelp = 'Check your system notification center and make sure banners are enabled for your browser.';
-    try {
-      const notification = this.show('Test notification', { body: 'This is a sample from DevPilot.', requireInteraction: true });
-      const confirmation = setTimeout(() => {
-        report(`The browser has not confirmed delivery. ${bannerHelp}`);
-      }, SAMPLE_CONFIRMATION_TIMEOUT);
-      notification.onshow = () => {
-        clearTimeout(confirmation);
-        report('');
-      };
-      notification.onerror = () => {
-        clearTimeout(confirmation);
-        this.permission.set(this.readPermission());
-        report(this.permissionWarning() || `The browser reported a delivery error. ${bannerHelp}`);
-      };
-    } catch {
-      report('This browser could not start a notification from this tab. Try opening DevPilot in a desktop browser tab.');
-    }
-  }
-
   onCardOpen(callback: (itemId: string, projectId: string) => void | Promise<void>): () => void {
     this.openCard = callback;
     return () => { if (this.openCard === callback) this.openCard = null; };
   }
 
   reset(): void {
+    this.clicks.clear();
     this.active.clear();
     this.initialized = false;
   }
@@ -140,14 +151,36 @@ export class BrowserNotifications {
     const previous = new Set(this.active);
     this.active.clear();
     current.forEach(key => this.active.add(key));
-    if (!this.saved().enabled || this.readPermission() !== 'granted') return;
+    if (!this.saved().enabled || (!this.native && this.readPermission() !== 'granted')) return;
     for (const entry of entries) {
       const key = `${entry.kind}:${entry.itemId}:${entry.version}`;
       const previouslyActive = previous.has(key);
       if (previouslyActive || !this.saved()[entry.kind] || !this.claim(key)) continue;
+      if (this.native) {
+        void this.sendNative(entry.kind, entry.body, () => this.openCard?.(entry.itemId, entry.projectId));
+        continue;
+      }
       this.show(entry.title, { body: entry.body, tag: key, data: { itemId: entry.itemId, projectId: entry.projectId } },
         () => this.openCard?.(entry.itemId, entry.projectId));
     }
+  }
+
+  private async sendNative(kind: Parameters<DesktopNotify>[0]['kind'], body = '', open?: () => void): Promise<boolean> {
+    const token = crypto.randomUUID().replaceAll('-', '');
+    if (open) {
+      if (this.clicks.size >= 128) this.clicks.delete(this.clicks.keys().next().value!);
+      this.clicks.set(token, open);
+    }
+    try {
+      const allowed = await this.native!({ kind, body: body.slice(0, 1000), token });
+      this.permission.set(allowed ? 'granted' : 'denied');
+      if (allowed) return true;
+    } catch (error) {
+      this.nativeError.set(desktopFailure(error));
+      this.permission.set('unsupported');
+    }
+    this.clicks.delete(token);
+    return false;
   }
 
   private save(change: Partial<BrowserNotificationPreferences>): void {
