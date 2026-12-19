@@ -59,10 +59,10 @@ type CodexStat = (typeof codexStatOptions)[number]['key'];
 export type CodexStatsVisibility = Readonly<Record<CodexStat, boolean>>;
 
 export const defaultCodexStatsVisibility: CodexStatsVisibility = {
-  limits: true, cpu: true, memory: true,
+  limits: true, cpu: false, memory: false,
 };
 
-function readCodexStatVisibility(stat: CodexStat | 'fiveHour' | 'weekly'): boolean | undefined {
+function readCodexStatVisibility(stat: `sidebar-${CodexStat}`): boolean | undefined {
   const saved = localStorage.getItem(`${CODEX_STATS_STORAGE_KEY}-${stat}`);
   return saved === 'true' ? true : saved === 'false' ? false : undefined;
 }
@@ -83,8 +83,10 @@ export class SettingsPreferences {
       catch { /* The in-memory choice still survives navigation. */ }
     }
   }
-  private readonly codexStatsVisible = signal(defaultCodexStatsVisibility);
-  readonly codexStatsVisibility = this.codexStatsVisible.asReadonly();
+  private readonly statsEnabled = signal(true);
+  readonly showStats = this.statsEnabled.asReadonly();
+  private readonly sidebarStats = signal(defaultCodexStatsVisibility);
+  readonly sidebarStatsVisibility = this.sidebarStats.asReadonly();
   private readonly selectedDateFormat = signal<DateFormat>(defaultDateFormat);
   private readonly selectedTimeFormat = signal<TimeFormat>(timeFormatOptions[0]);
   readonly dateFormat = computed(() => this.selectedDateFormat().key);
@@ -102,15 +104,11 @@ export class SettingsPreferences {
       }
     } catch { /* Keep sections collapsed if storage is unavailable or malformed. */ }
     try {
-      const legacyVisible = localStorage.getItem(CODEX_STATS_STORAGE_KEY) !== 'false';
-      this.codexStatsVisible.set({
-        // Keep limits visible if either window was visible before the settings were combined.
-        limits: readCodexStatVisibility('limits') ?? (
-          (readCodexStatVisibility('fiveHour') ?? legacyVisible) ||
-          (readCodexStatVisibility('weekly') ?? legacyVisible)
-        ),
-        cpu: readCodexStatVisibility('cpu') ?? legacyVisible,
-        memory: readCodexStatVisibility('memory') ?? legacyVisible,
+      this.statsEnabled.set(localStorage.getItem(CODEX_STATS_STORAGE_KEY) !== 'false');
+      this.sidebarStats.set({
+        limits: readCodexStatVisibility('sidebar-limits') ?? defaultCodexStatsVisibility.limits,
+        cpu: readCodexStatVisibility('sidebar-cpu') ?? defaultCodexStatsVisibility.cpu,
+        memory: readCodexStatVisibility('sidebar-memory') ?? defaultCodexStatsVisibility.memory,
       });
       this.currentYearVisible.set(localStorage.getItem(SHOW_CURRENT_YEAR_STORAGE_KEY) === 'true');
       const savedDate = localStorage.getItem(DATE_FORMAT_STORAGE_KEY);
@@ -144,10 +142,15 @@ export class SettingsPreferences {
     catch { /* Keep the in-memory preference when storage is unavailable. */ }
   }
 
-  setCodexStatVisible(stat: CodexStat, visible: boolean): void {
-    if (this.codexStatsVisible()[stat] === visible) return;
-    this.codexStatsVisible.update(current => ({ ...current, [stat]: visible }));
-    try { localStorage.setItem(`${CODEX_STATS_STORAGE_KEY}-${stat}`, String(visible)); }
-    catch { /* The in-memory choice still survives navigation without storage. */ }
+  setShowStats(enabled: boolean): void {
+    this.statsEnabled.set(enabled);
+    try { localStorage.setItem(CODEX_STATS_STORAGE_KEY, String(enabled)); }
+    catch { /* Retain the setting for this session. */ }
+  }
+
+  setSidebarStatVisible(stat: CodexStat, visible: boolean): void {
+    this.sidebarStats.update(current => ({ ...current, [stat]: visible }));
+    try { localStorage.setItem(CODEX_STATS_STORAGE_KEY + '-sidebar-' + stat, String(visible)); }
+    catch { /* Retain the setting for this session. */ }
   }
 }

@@ -163,6 +163,9 @@ export class UiShowcase {
   readonly sampleTogglePressed = signal(true);
   readonly sampleIconTogglePressed = signal(true);
   readonly sampleScrollEdge = signal<'top' | 'bottom' | null>(null);
+  readonly sampleStatsEnabled = signal(true);
+  readonly sampleLimits = signal(true);
+  readonly sampleCpu = signal(false);
   readonly sampleSwitchChecked = signal(true);
   readonly confirmationOpen = signal(false);
   protected readonly showLoaderPath = signal(false);

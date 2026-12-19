@@ -100,7 +100,7 @@ dd {
   color: var(--text);
 }
 
-.sample label,
+.sample label:not(.switch-group > label),
 .sample .item-card {
   max-width: 22rem;
 }

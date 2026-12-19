@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { cpus } from 'node:os';
+import { cpus, totalmem } from 'node:os';
 import { join, win32 } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -8,7 +8,7 @@ const exec = promisify(execFile);
 const options = { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 4 * 1024 * 1024 };
 const codexExecutable = /^codex(?:-(?:(?:x86_64|aarch64)-[a-z0-9-]+|windows-sandbox-service))?(?:\.exe)?$/i;
 
-export function codexProcessStats(previous, current, elapsedMs, logicalCpuCount) {
+export function codexProcessStats(previous, current, elapsedMs, logicalCpuCount, physicalBytes = totalmem()) {
   const priorByPid = new Map(previous.map(process => [process.pid, process]));
   const currentByPid = new Map(current.map(process => [process.pid, process]));
   const children = new Map();
@@ -35,7 +35,9 @@ export function codexProcessStats(previous, current, elapsedMs, logicalCpuCount)
     for (const child of children.get(process.pid) ?? []) pending.push(child);
   }
   const percent = elapsedMs > 0 && logicalCpuCount ? Math.min(100, cpuMs / (elapsedMs * logicalCpuCount) * 100) : null;
-  return { percent, memoryBytes };
+  const memoryPercent = memoryBytes !== null && Number.isFinite(physicalBytes) && physicalBytes > 0
+    ? memoryBytes / physicalBytes * 100 : null;
+  return { percent, memoryBytes, memoryPercent };
 }
 
 async function windowsProcesses() {
@@ -104,7 +106,7 @@ export class CodexCpu {
       return stats;
     } catch {
       this.previous = null;
-      const stats = { percent: null, memoryBytes: null };
+      const stats = { percent: null, memoryBytes: null, memoryPercent: null };
       this.reading = { time: performance.now(), stats };
       return stats;
     }

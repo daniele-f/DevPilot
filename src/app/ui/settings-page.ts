@@ -60,12 +60,15 @@ import { ProjectGitHubPanel } from './project-github-panel';
       @if (local()) {
         <section class="settings-subsection" aria-labelledby="appearance-codex-stats-title">
           <h3 id="appearance-codex-stats-title">Codex stats</h3>
-          <fieldset class="codex-stat-options" aria-label="Stats to show">
+          <p>Choose what appears in the sidebar.</p>
+          <div class="switch-group" role="group" aria-labelledby="appearance-codex-stats-title">
+            <label dpSwitch [checked]="preferences.showStats()"
+              (checkedChange)="preferences.setShowStats($event)">Show stats</label>
             @for (stat of codexStatOptions; track stat.key) {
-              <label dpSwitch [checked]="preferences.codexStatsVisibility()[stat.key]"
-                (checkedChange)="preferences.setCodexStatVisible(stat.key, $event)">{{ stat.label }}</label>
+              <label dpSwitch [disabled]="!preferences.showStats()" [checked]="preferences.sidebarStatsVisibility()[stat.key]"
+                (checkedChange)="preferences.setSidebarStatVisible(stat.key, $event)">{{stat.label}}</label>
             }
-          </fieldset>
+          </div>
         </section>
       }
     </section>
@@ -152,7 +155,6 @@ import { ProjectGitHubPanel } from './project-github-panel';
     .project-settings-heading { margin-block-end: 24px; overflow-wrap: anywhere; }
     p { line-height: 1.7; margin-bottom: 18px; overflow-wrap: anywhere; }
     fieldset { display: flex; flex-wrap: wrap; gap: 24px; border: 0; padding: 0; margin: 20px 0 0; }
-    .codex-stat-options { flex-flow: column nowrap; align-items: flex-start; gap: 8px; }
     .switch-group + .settings-notice { margin-block-start: 8px; }
     legend { margin-bottom: 12px; font-weight: 500; }
     label { display: flex; align-items: center; gap: 8px; }

@@ -1,3 +1,4 @@
+import { stagedPopup } from './staged-popup';
 import { LoadingDots } from './loading-dots';
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { SettingsPreferences } from '../core/settings-preferences';
@@ -15,7 +16,7 @@ const sampleUsage: CodexUsage = {
   weekly: { remainingPercent: 42, resetsAt: sampleStart + 3 * 86400 + 4 * 3600 + 12 * 60 },
 };
 const sampleWeeklyUsage: CodexUsage = { ...sampleUsage, fiveHour: null };
-const sampleHostStats: CodexHostStats = { percent: 2.4, memoryBytes: 1_200_000_000 };
+const sampleHostStats: CodexHostStats = { percent: 2.4, memoryBytes: 1_200_000_000, memoryPercent: 7.5 };
 
 export function collapsedRemainingPercent(value: number): number {
   return Math.min(99, Math.max(0, Math.floor(value)));
@@ -25,42 +26,24 @@ export function collapsedRemainingPercent(value: number): number {
   selector: 'dp-codex-stats',
   imports: [LoadingDots, DatePipe, DecimalPipe, NgTemplateOutlet, OverlayModule],
   template: `
-      @let ring = ringReading();
-      <button #trigger type="button" class="stats-trigger" [class.is-collapsed]="collapsed()" cdkOverlayOrigin #origin="cdkOverlayOrigin"
-        [attr.aria-label]="buttonLabel()" [attr.aria-expanded]="detailsOpen()"
-        [attr.aria-controls]="detailsOpen() ? panelId() : null"
+    @let ring = ringReading();
+    @if (!compact() && hasSidebar()) {
+      <div class="stats-body">
+        <div class="stats-panel sidebar-panel">
+          <ng-container [ngTemplateOutlet]="readings" [ngTemplateOutletContext]="{ $implicit: sidebarVisibility(), sidebar: true }" />
+        </div>
+      </div>
+    } @else if (ring) {
+      <button #trigger type="button" class="stats-trigger is-collapsed" cdkOverlayOrigin #origin="cdkOverlayOrigin"
+        [attr.aria-expanded]="detailsOpen()" [attr.aria-controls]="detailsOpen() ? panelId() : null"
         [attr.aria-describedby]="tooltipOpen() ? panelId() + '-tooltip' : null"
         (pointerenter)="scheduleTooltip($event)" (pointerleave)="closeTooltip()" (pointercancel)="closeTooltip()"
-        (click)="closeTooltip(); detailsOpen.set(!detailsOpen())" (keydown)="dismissOnEscape($event, trigger)">
-        @if (visibility().limits) {
-          @let limits = usage();
-          @let fiveHour = limits?.fiveHour;
-          @let weekly = limits?.weekly;
-          @if (fiveHour || weekly) {
-            <span class="stats-summary" aria-hidden="true">
-              @if (fiveHour) {
-                <span class="limit-summary">
-                  <span>5h {{ fiveHour.remainingPercent }}%</span>
-                  <span class="progress-track progress-track--usage"><span [style.width.%]="fiveHour.remainingPercent"></span></span>
-                </span>
-              }
-              @if (weekly) {
-                <span class="limit-summary">
-                  <span>Weekly - {{ weekly.remainingPercent }}%@if (weeklyReset(); as reset) { <span class="weekly-reset"> · {{ reset }}</span> }</span>
-                  <span class="progress-track progress-track--usage"><span [style.width.%]="weekly.remainingPercent"></span></span>
-                </span>
-              }
-            </span>
-            @if (ring) {
-              <span class="stats-ring-wrap" aria-hidden="true">
-                <span class="stats-ring" [style.--remaining]="ring.window.remainingPercent"></span>
-                <span class="stats-ring-value">{{ collapsedRemainingPercent(ring.window.remainingPercent) }}</span>
-              </span>
-            }
-          } @else {
-            <span>Limits @if (limits === undefined) { <dp-loading-dots /> } @else { — }</span>
-          }
-        } @else { <span>Stats</span> }
+        (click)="closeTooltip(); detailsPopup.set(!detailsOpen())" (keydown)="dismissOnEscape($event, trigger)">
+        <span class="sr-only">Codex stats. {{ ring.label }}</span>
+        <span class="stats-ring-wrap" aria-hidden="true">
+          <span class="stats-ring" [style.--remaining]="ring.percent"></span>
+          <span class="stats-ring-value">{{ ring.value }}</span>
+        </span>
       </button>
       <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin"
         [cdkConnectedOverlayOpen]="tooltipOpen()" [cdkConnectedOverlayPositions]="tooltipPositions"
@@ -68,69 +51,82 @@ export function collapsedRemainingPercent(value: number): number {
         [cdkConnectedOverlayDisableClose]="true" (overlayKeydown)="dismissOnEscape($event, trigger)">
         @if (ring) {
           <div class="stats-panel stats-tooltip" role="tooltip" [id]="panelId() + '-tooltip'">
-            {{ ring.label }} - {{ ring.window.remainingPercent }}% left
+            {{ ring.label }}
           </div>
         }
       </ng-template>
       <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin"
-        [cdkConnectedOverlayOpen]="detailsOpen()" [cdkConnectedOverlayPositions]="positions"
+        [cdkConnectedOverlayOpen]="detailsPopup.mounted()" cdkConnectedOverlayTransformOriginOn=".staged-popup" [cdkConnectedOverlayPositions]="positions"
         [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="12"
-        [cdkConnectedOverlayDisableClose]="true" (overlayOutsideClick)="detailsOpen.set(false)"
-        (overlayKeydown)="dismissOnEscape($event, trigger)" (detach)="detailsOpen.set(false)">
-        <div class="stats-panel" [id]="panelId()">
-          <ng-container [ngTemplateOutlet]="readings" />
+        [cdkConnectedOverlayDisableClose]="true" (overlayOutsideClick)="detailsPopup.set(false)"
+        (overlayKeydown)="dismissOnEscape($event, trigger)" (detach)="detailsPopup.set(false, true)">
+        <div class="stats-panel staged-popup" [id]="panelId()" [attr.inert]="detailsOpen() ? null : ''"
+          (transitionend)="detailsPopup.finish($event)">
+          <ng-container [ngTemplateOutlet]="readings" [ngTemplateOutletContext]="{ $implicit: sidebarVisibility() }" />
         </div>
       </ng-template>
-    <ng-template #readings>
-    <section [attr.aria-label]="sample() ? 'Codex statistics, sample readings' : 'Codex statistics'">
-      <dl>
-        @let visible = visibility();
-        @if (visible.limits) {
-          @let limits = usage();
-          @if (limits === undefined) {
-            <div class="usage-reading">
-              <dt>Limit</dt>
-              <dd class="muted"><span role="status" aria-label="Limit loading">Loading</span></dd>
-            </div>
-          } @else {
-            @if (limits?.fiveHour; as fiveHour) {
-              <ng-container [ngTemplateOutlet]="usageReading"
-                [ngTemplateOutletContext]="{ $implicit: fiveHour, label: '5-hour limit' }" />
-            }
-            <ng-container [ngTemplateOutlet]="usageReading"
-              [ngTemplateOutletContext]="{ $implicit: limits?.weekly, label: 'Weekly limit' }" />
-          }
-        }
-        @let host = hostStats();
-        @let cpu = host?.percent;
-        @let memory = host?.memoryBytes;
-        @if (visible.cpu) {
-          <div class="stat-reading">
-            <dt>Codex CPU</dt>
-            <dd>
-              @if (host === undefined) { <span class="muted">Loading<dp-loading-dots /></span> }
-              @else if (cpu == null) { <span class="muted">Unavailable</span> }
-              @else { <strong>{{ cpu | number:'1.0-1' }}%</strong>&nbsp;<span class="muted">of host capacity</span> }
-            </dd>
-          </div>
-        }
-        @if (visible.memory) {
-          <div class="stat-reading">
-            <dt title="Estimated RAM in use. Shared memory can be counted more than once.">Codex memory</dt>
-            <dd>
-              @if (host === undefined) { <span class="muted">Loading<dp-loading-dots /></span> }
-              @else if (memory == null) { <span class="muted">Unavailable</span> }
-              @else if (memory >= 1_000_000_000) {
-                <strong>{{ memory / 1_000_000_000 | number:'1.0-1' }} GB</strong>
+    }
+    <ng-template #memoryValue let-bytes>
+      @if (bytes >= 1_000_000_000) { {{ bytes / 1_000_000_000 | number:'1.0-1' }} GB }
+      @else { {{ bytes / 1_000_000 | number:'1.0-1' }} MB }
+    </ng-template>
+    <ng-template #readings let-visible let-sidebar="sidebar">
+    <section [class.popup-content]="!sidebar" [attr.aria-label]="sample() ? 'Codex statistics, sample readings' : 'Codex statistics'">
+      <h2>Codex</h2>
+      @if (visible.limits) {
+        <div class="stats-metric" animate.enter="stats-enter" animate.leave="stats-leave">
+          <dl>
+            @let limits = usage();
+            @if (limits === undefined) {
+              <div class="usage-reading">
+                <dt>Limit</dt>
+                <dd class="muted"><span role="status" aria-label="Limit loading">Loading</span></dd>
+              </div>
+            } @else {
+              @if (limits?.fiveHour; as fiveHour) {
+                <ng-container [ngTemplateOutlet]="usageReading"
+                  [ngTemplateOutletContext]="{ $implicit: fiveHour, label: '5-hour limit', sidebar }" />
               }
-              @else { <strong>{{ memory / 1_000_000 | number:'1.0-1' }} MB</strong> }
-            </dd>
-          </div>
-        }
-      </dl>
+              <ng-container [ngTemplateOutlet]="usageReading"
+                [ngTemplateOutletContext]="{ $implicit: limits?.weekly, label: 'Weekly limit', sidebar }" />
+            }
+          </dl>
+        </div>
+      }
+      @let host = hostStats();
+      @let cpu = host?.percent;
+      @let memory = host?.memoryBytes;
+      @if (visible.cpu) {
+        <div class="stats-metric" animate.enter="stats-enter" animate.leave="stats-leave">
+          <dl>
+            <div class="stat-reading">
+              <dt>CPU</dt>
+              <dd>
+                @if (host === undefined) { <span class="muted">Loading<dp-loading-dots /></span> }
+                @else if (cpu == null) { <span class="muted">Unavailable</span> }
+                @else { <strong>{{ cpu | number:'1.0-1' }}%</strong>@if (!sidebar) {&nbsp;<span class="muted">of host capacity</span>} }
+              </dd>
+            </div>
+          </dl>
+        </div>
+      }
+      @if (visible.memory) {
+        <div class="stats-metric" animate.enter="stats-enter" animate.leave="stats-leave">
+          <dl>
+            <div class="stat-reading">
+              <dt title="Estimated RAM in use. Shared memory can be counted more than once.">RAM usage</dt>
+              <dd>
+                @if (host === undefined) { <span class="muted">Loading<dp-loading-dots /></span> }
+                @else if (memory == null) { <span class="muted">Unavailable</span> }
+                @else { <strong><ng-container [ngTemplateOutlet]="memoryValue" [ngTemplateOutletContext]="{ $implicit: memory }" /></strong> }
+              </dd>
+            </div>
+          </dl>
+        </div>
+      }
     </section>
     </ng-template>
-    <ng-template #usageReading let-window let-label="label">
+    <ng-template #usageReading let-window let-label="label" let-sidebar="sidebar">
       <div class="usage-reading">
         <dt>{{ label }}</dt>
         <dd>
@@ -145,9 +141,10 @@ export function collapsedRemainingPercent(value: number): number {
             </div>
             <small class="reset-meta muted">
               @if (window.resetsAt) {
-                <span>{{ resetCountdown(window.resetsAt) }}</span>
+                <span>{{ resetCountdown(window.resetsAt, sidebar) }}</span>
                 @let resetTimestamp = window.resetsAt * 1000;
-                <span>{{ resetTimestamp | date:timestampFormats(resetTimestamp).dateTime }}</span>
+                @let formats = timestampFormats(resetTimestamp);
+                <span [attr.title]="sidebar ? (resetTimestamp | date:formats.dateTime) : null">{{ resetTimestamp | date:(sidebar ? formats.shortDate : formats.dateTime) }}</span>
               }
               @else { Reset time unavailable }
             </small>
@@ -157,23 +154,41 @@ export function collapsedRemainingPercent(value: number): number {
     </ng-template>
   `,
   styles: `
-    :host { display: block; flex: none; }
-    .stats-trigger {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px;
-      width: 100%; min-height: 34px; padding: 6px 8px; border: 1px solid var(--border);
-      border-radius: 8px; background: var(--panel); color: var(--text);
-      font-size: 11px; font-variant-numeric: tabular-nums;
+    :host { display: block; flex: none; min-width: 0; }
+    @media (prefers-reduced-motion: no-preference) {
+      :host(.stats-enter):has(.stats-body), :host(.stats-leave):has(.stats-body),
+      :host(:not(.stats-enter):not(.stats-leave)) .sidebar-panel .stats-metric:is(.stats-enter, .stats-leave) {
+        display: grid;
+        overflow: clip;
+        animation: stats-reveal 240ms ease-in-out both;
+      }
+      :host(.stats-leave):has(.stats-body),
+      :host(:not(.stats-enter):not(.stats-leave)) .sidebar-panel .stats-metric.stats-leave {
+        animation-direction: reverse;
+        pointer-events: none;
+      }
+      .stats-body, .stats-metric > dl { min-height: 0; }
+      @keyframes stats-reveal {
+        from { grid-template-rows: 0fr; opacity: 0; transform: translateY(6px); }
+        to { grid-template-rows: 1fr; opacity: 1; transform: translateY(0); }
+      }
     }
-    .stats-trigger span { white-space: nowrap; }
-    .stats-trigger:hover, .stats-trigger[aria-expanded="true"] { background: var(--hover); }
-    .stats-summary { display: flex; gap: 8px; width: 100%; }
-    .limit-summary { flex: 1; display: grid; gap: 4px; text-align: center; }
-    .weekly-reset { color: var(--muted); }
+    .stats-panel.sidebar-panel { width: 100%; max-height: none; }
+    @media (max-height: 640px) {
+      :host:has(.sidebar-panel) { max-height: 40dvh; overflow-y: auto; }
+    }
+    .stats-trigger {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 9px;
+      width: 100%; min-height: 34px; padding: 9px 8px; border: 1px solid var(--border);
+      border-radius: 8px; background: var(--panel); color: var(--text);
+      font-size: 12px; font-variant-numeric: tabular-nums;
+    }
+    button.stats-trigger:hover, button.stats-trigger[aria-expanded="true"] { background: var(--hover); }
     .stats-ring {
       --ring-fill: var(--accent);
       --ring-track: var(--border);
       display: none; width: 26px; height: 26px; border-radius: 50%;
-      background: conic-gradient(var(--ring-fill) calc(var(--remaining) * 3.6deg), var(--ring-track) 0);
+      background: conic-gradient(var(--ring-fill) calc(var(--remaining, 0) * 3.6deg), var(--ring-track) 0);
       mask-image: radial-gradient(farthest-side, transparent calc(100% - 2.5px), black calc(100% - 2px));
     }
     .stats-ring-wrap { position: relative; display: none; width: 26px; height: 26px; }
@@ -184,7 +199,7 @@ export function collapsedRemainingPercent(value: number): number {
     }
     @media (min-width: 761px) {
       .stats-trigger.is-collapsed { padding-inline: 2px; }
-      .is-collapsed .stats-summary { display: none; }
+      .is-collapsed { font-size: 11px; }
       .is-collapsed .stats-ring-wrap { display: block; }
       .is-collapsed .stats-ring { display: block; }
     }
@@ -202,6 +217,7 @@ export function collapsedRemainingPercent(value: number): number {
       white-space: nowrap; pointer-events: none;
     }
     section { padding-inline: 12px; }
+    h2 { padding-top: 6px; font-size: 14px; }
     dl { margin: 0; }
     .usage-reading, .stat-reading { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 10px 0; }
     dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
@@ -209,8 +225,27 @@ export function collapsedRemainingPercent(value: number): number {
     .usage-detail { grid-column: 1 / -1; }
     .usage-reading .progress-track { margin-block: 6px 4px; }
     .reset-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 6px; font-size: 11px; text-align: start; }
-    .stat-reading { gap: 6px; }
-    .stat-reading:not(:first-child) { border-block-start: 1px solid var(--border); }
+    .stat-reading { gap: 6px; grid-template-columns: minmax(min-content, 1fr) minmax(0, auto); }
+    .stat-reading dd, .reset-meta { overflow-wrap: anywhere; }
+    .stats-metric + .stats-metric .stat-reading { border-block-start: 1px solid var(--border); }
+    .sidebar-panel section { padding-inline: 5px; }
+    .sidebar-panel :is(.usage-reading, .stat-reading) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 6px;
+    }
+    .sidebar-panel dt { white-space: nowrap; }
+    .sidebar-panel dd:not(.usage-detail) {
+      margin-inline-start: auto;
+      white-space: nowrap;
+    }
+    .sidebar-panel .usage-detail { flex: 0 0 100%; min-width: 0; }
+    .sidebar-panel .reset-meta {
+      flex-wrap: nowrap;
+      white-space: nowrap;
+      column-gap: 4px;
+    }
   `,
 })
 export class CodexStats {
@@ -220,8 +255,11 @@ export class CodexStats {
   readonly sample = input<boolean | 'weekly-only'>(false);
   readonly collapsed = input(false);
   readonly panelId = input('codex-stats-panel');
-  readonly visibility = input<CodexStatsVisibility>(defaultCodexStatsVisibility);
-  protected readonly detailsOpen = signal(false);
+  readonly sidebarVisibility = input<CodexStatsVisibility>(defaultCodexStatsVisibility);
+  protected readonly hasSidebar = computed(() => Object.values(this.sidebarVisibility()).some(Boolean));
+  protected readonly compact = computed(() => this.collapsed() && this.desktop()?.matches === true);
+  protected readonly detailsPopup = stagedPopup();
+  protected readonly detailsOpen = this.detailsPopup.open;
   protected readonly positions: ConnectedPosition[] = [
     { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -6 },
     { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 6 },
@@ -233,22 +271,41 @@ export class CodexStats {
   private readonly now = signal(Date.now());
   private readonly liveUsage = signal<CodexUsage | null | undefined>(undefined);
   private readonly liveHostStats = signal<CodexHostStats | null | undefined>(undefined);
-  private readonly showUsage = computed(() => this.visibility().limits);
-  private readonly showHostStats = computed(() => this.visibility().cpu || this.visibility().memory);
-  protected readonly ringReading = computed(() => {
-    const limits = this.showUsage() ? this.usage() : null;
-    if (limits?.fiveHour) return { window: limits.fiveHour, label: '5-Hours' };
-    return limits?.weekly ? { window: limits.weekly, label: 'Weekly' } : null;
+  private readonly showUsage = computed(() => this.sidebarVisibility().limits);
+  private readonly showHostStats = computed(() => {
+    const visible = this.sidebarVisibility();
+    return (visible.cpu || visible.memory) && (!this.compact() || !visible.limits || this.detailsOpen());
   });
+  protected readonly ringReading = computed(() => {
+    if (!this.compact() || !this.hasSidebar()) return null;
+    const visible = this.sidebarVisibility();
+    if (visible.limits) {
+      const limits = this.usage();
+      const percent = (limits?.fiveHour ?? limits?.weekly)?.remainingPercent;
+      if (percent == null || !Number.isFinite(percent)) return this.missingRing('Limits', limits === undefined);
+      const name = limits?.fiveHour ? '5-hour limit' : 'Weekly limit';
+      return { percent, value: collapsedRemainingPercent(percent), label: name + ' - ' + percent + '% left' };
+    }
+    const host = this.hostStats();
+    const percent = visible.cpu ? host?.percent : host?.memoryPercent;
+    const name = visible.cpu ? 'CPU' : 'RAM';
+    if (percent == null || !Number.isFinite(percent) || percent < 0) return this.missingRing(name, host === undefined);
+    const precise = percent > 0 && percent < 0.1 ? '<0.1' : String(Number(percent.toFixed(1)));
+    const label = visible.cpu ? 'Codex CPU - ' + precise + '% of host capacity'
+      : 'Codex RAM - ' + precise + '% of physical RAM';
+    return { percent: Math.min(100, percent), value: percent > 0 && percent < 1 ? '<1' : Math.round(percent), label };
+  });
+
+  private missingRing(metric: string, loading: boolean) {
+    return { percent: null, value: loading ? '…' : '—', label: metric + (loading ? ' loading' : ' unavailable') };
+  }
+
   private readonly tooltipAvailable = computed(() =>
     this.collapsed() && this.desktop()?.matches === true && this.ringReading() !== null && !this.detailsOpen());
   private readonly tooltipVisible = signal(false);
   protected readonly tooltipOpen = computed(() => this.tooltipAvailable() && this.tooltipVisible());
   private tooltipShowTimer?: ReturnType<typeof setTimeout>;
 
-  protected collapsedRemainingPercent(value: number): number {
-    return collapsedRemainingPercent(value);
-  }
 
   protected scheduleTooltip(event: PointerEvent): void {
     if (event.pointerType === 'touch' || !this.tooltipAvailable()) return;
@@ -262,22 +319,6 @@ export class CodexStats {
     this.tooltipVisible.set(false);
   }
 
-  protected readonly buttonLabel = computed(() => {
-    const label = this.sample() ? 'Codex stats, sample readings' : 'Codex stats';
-    if (!this.showUsage()) return label;
-    const limits = this.usage();
-    if (limits === undefined) return `${label}, limits loading`;
-    const readings = [label];
-    if (limits?.fiveHour) readings.push(`5-hour limit ${limits.fiveHour.remainingPercent}% left`);
-    if (limits?.weekly) {
-      readings.push(`weekly limit ${limits.weekly.remainingPercent}% left`);
-      const reset = this.weeklyReset();
-      if (reset) readings.push(`resets in ${reset}`);
-    }
-    if (readings.length === 1) readings.push('limits unavailable');
-    return readings.join(', ');
-  });
-
   protected dismissOnEscape(event: KeyboardEvent, trigger: HTMLButtonElement): void {
     if (event.key !== 'Escape' || (!this.detailsOpen() && !this.tooltipOpen())) return;
     event.preventDefault();
@@ -285,7 +326,7 @@ export class CodexStats {
     this.closeTooltip();
     if (!this.detailsOpen()) return;
     trigger.focus();
-    this.detailsOpen.set(false);
+    this.detailsPopup.set(false);
   }
 
   protected usage() {
@@ -295,20 +336,10 @@ export class CodexStats {
   }
   protected hostStats() { return this.sample() ? sampleHostStats : this.liveHostStats(); }
 
-  protected readonly weeklyReset = computed(() => {
-    const timestamp = this.usage()?.weekly?.resetsAt;
-    if (!timestamp || !Number.isFinite(timestamp)) return '';
-    const minutes = (timestamp * 1000 - this.now()) / minuteMs;
-    if (minutes <= 0) return '';
-    if (minutes >= 1440) return `${Math.floor(minutes / 1440)}d`;
-    if (minutes >= 60) return `${Math.floor(minutes / 60)}h`;
-    return `${Math.ceil(minutes)}m`;
-  });
-
-  protected resetCountdown(resetsAt: number): string {
+  protected resetCountdown(resetsAt: number, sidebar = false): string {
     const remainingMs = resetsAt * 1000 - this.now();
     if (remainingMs <= 0) return 'Reset time reached';
-    if (remainingMs < minuteMs) return 'Resets in less than 1 min';
+    if (remainingMs < minuteMs) return sidebar ? 'Resets in <1m' : 'Resets in less than 1 min';
     const totalMinutes = Math.floor(remainingMs / minuteMs);
     const days = Math.floor(totalMinutes / (24 * 60));
     const hours = Math.floor(totalMinutes / 60) % 24;
@@ -323,10 +354,11 @@ export class CodexStats {
   constructor() {
     inject(DestroyRef).onDestroy(() => this.closeTooltip());
     effect(() => {
+      if (!this.compact() || !this.hasSidebar()) this.detailsPopup.set(false, true);
       if (!this.tooltipAvailable()) this.closeTooltip();
     });
     effect(onCleanup => {
-      if (!this.showUsage() || (!this.detailsOpen() && !this.usage()?.weekly?.resetsAt)) return;
+      if (!this.showUsage() || (this.compact() && !this.detailsOpen())) return;
       const update = () => this.now.set(Date.now());
       update();
       const timer = setInterval(update, 1000);
@@ -341,7 +373,7 @@ export class CodexStats {
       onCleanup(() => { controller.abort(); stop(); });
     });
     effect(onCleanup => {
-      if (this.sample() || !this.showHostStats() || !this.detailsOpen()) return;
+      if (this.sample() || !this.showHostStats()) return;
       this.liveHostStats.set(undefined);
       const controller = new AbortController();
       const stop = this.poll<CodexHostStats>(controller.signal, 3000, async () =>

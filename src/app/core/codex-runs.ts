@@ -119,6 +119,7 @@ export interface CodexUsage {
 export interface CodexHostStats {
   percent: number | null;
   memoryBytes?: number | null;
+  memoryPercent?: number | null;
 }
 
 export interface CodexClient {

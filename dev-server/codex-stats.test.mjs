@@ -66,8 +66,9 @@ test('memory includes each current Codex process and child once, even when they 
     { pid: 4, parentPid: 0, name: 'codex', startedAt: 3, cpuMs: 10, memoryBytes: 500 },
     { pid: 5, parentPid: 0, name: 'other.exe', startedAt: 1, cpuMs: 10, memoryBytes: 600 },
   ];
-  assert.deepEqual(codexProcessStats(previous, current, 1000, 4), { percent: 2.5, memoryBytes: 1400 });
-  assert.deepEqual(codexProcessStats(previous, [], 1000, 4), { percent: 0, memoryBytes: 0 });
+  assert.deepEqual(codexProcessStats(previous, current, 1000, 4, 5600), { percent: 2.5, memoryBytes: 1400, memoryPercent: 25 });
+  assert.equal(codexProcessStats(previous, current, 1000, 4, 0).memoryPercent, null);
+  assert.deepEqual(codexProcessStats(previous, [], 1000, 4, 5600), { percent: 0, memoryBytes: 0, memoryPercent: 0 });
   current[2].memoryBytes = null;
-  assert.deepEqual(codexProcessStats(previous, current, 1000, 4), { percent: 2.5, memoryBytes: null });
+  assert.deepEqual(codexProcessStats(previous, current, 1000, 4, 5600), { percent: 2.5, memoryBytes: null, memoryPercent: null });
 });

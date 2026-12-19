@@ -133,6 +133,17 @@
         <dd class="sample"><label dpSwitch [(checked)]="sampleSwitchChecked">Show usage</label></dd>
       </div>
       <div class="example">
+        <dt>Switch group</dt>
+        <dd>The first switch disables the options below it without clearing their selections.</dd>
+        <dd class="sample">
+          <div class="switch-group" role="group" aria-label="Sample stats">
+            <label dpSwitch [(checked)]="sampleStatsEnabled">Show stats</label>
+            <label dpSwitch [(checked)]="sampleLimits" [disabled]="!sampleStatsEnabled()">Limits</label>
+            <label dpSwitch [(checked)]="sampleCpu" [disabled]="!sampleStatsEnabled()">CPU</label>
+          </div>
+        </dd>
+      </div>
+      <div class="example">
         <dt>Text field</dt>
         <dd>Use for short, single-line values such as story titles.</dd>
         <dd class="sample"><label>Story title <input type="text" value="Improve board navigation" /></label></dd>
@@ -209,9 +220,12 @@
     <dl class="examples">
       <div class="example">
         <dt>Codex stats</dt>
-        <dd>The sidebar button shows usage limits and opens details for usage, host CPU, and estimated memory.</dd>
+        <dd>Show stats controls both the expanded sidebar and the collapsed ring. The ring shows the first enabled metric in order of limits, CPU and RAM. Select it to see only the enabled readings.</dd>
         <dd class="sample"><dp-codex-stats [sample]="true" panelId="showcase-codex-stats" /></dd>
         <dd class="sample"><dp-codex-stats [sample]="true" [collapsed]="true" panelId="showcase-codex-stats-five-hour" /></dd>
+        <dd class="sample"><dp-codex-stats [sample]="true" [sidebarVisibility]="{ limits: false, cpu: true, memory: true }" panelId="showcase-host-only" /></dd>
+        <dd class="sample"><dp-codex-stats [sample]="true" [collapsed]="true" [sidebarVisibility]="{ limits: false, cpu: true, memory: true }" panelId="showcase-ring-cpu" /></dd>
+        <dd class="sample"><dp-codex-stats [sample]="true" [collapsed]="true" [sidebarVisibility]="{ limits: false, cpu: false, memory: true }" panelId="showcase-ring-ram" /></dd>
         <dd class="sample"><dp-codex-stats sample="weekly-only" [collapsed]="true" panelId="showcase-codex-stats-weekly" /></dd>
       </div>
       <div class="example">

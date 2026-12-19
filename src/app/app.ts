@@ -222,10 +222,11 @@ export class App {
   }
   readonly auth = inject(AUTH);
   private readonly preferences = inject(SettingsPreferences);
-  protected readonly codexStatsVisibility = this.preferences.codexStatsVisibility;
+  protected readonly sidebarStatsVisibility = this.preferences.sidebarStatsVisibility;
   protected readonly timestampFormats = this.preferences.timestampFormats;
   protected readonly showCodexStats = computed(() =>
-    this.auth.local && Object.values(this.codexStatsVisibility()).some(Boolean));
+    this.auth.local && this.preferences.showStats() &&
+    Object.values(this.sidebarStatsVisibility()).some(Boolean));
   private readonly repo = inject(REPOSITORY);
   readonly planningAvailable = !!this.repo?.planning;
   readonly store = new WorkspaceStore(this.repo);
