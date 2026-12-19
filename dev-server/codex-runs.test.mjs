@@ -345,56 +345,32 @@ test('automatic text settings validate, persist across restarts and isolate proj
   const { request, project, restart } = await setup(t, join(storage, 'settings.sqlite'));
   t.after(() => rm(storage, { recursive: true, force: true }));
   const path = `/projects/${project.id}/codex/text-settings`;
-  assert.deepEqual((await request(path)).body, { automatic_rewriting: false, require_approval: false });
+  assert.deepEqual((await request(path)).body, { automatic_rewriting: false });
   for (const automatic_rewriting of ['false', 0, null])
     assert.equal((await request(path, 'PUT', { automatic_rewriting })).status, 400);
-  assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: false })).body, { automatic_rewriting: false, require_approval: false });
+  assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: false })).body, { automatic_rewriting: false });
   const other = (await request('/projects', 'POST', { name: 'Other project' })).body;
   await connectBoard(request, other);
-  assert.deepEqual((await request(`/projects/${other.id}/codex/text-settings`)).body, { automatic_rewriting: false, require_approval: false });
+  assert.deepEqual((await request(`/projects/${other.id}/codex/text-settings`)).body, { automatic_rewriting: false });
   assert.equal((await request('/projects/missing/codex/text-settings', 'PUT', { automatic_rewriting: false })).status, 404);
   await restart();
-  assert.deepEqual((await request(path)).body, { automatic_rewriting: false, require_approval: false });
-  assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: true })).body, { automatic_rewriting: true, require_approval: false });
+  assert.deepEqual((await request(path)).body, { automatic_rewriting: false });
+  assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: true })).body, { automatic_rewriting: true });
   await restart();
-  assert.deepEqual((await request(path)).body, { automatic_rewriting: true, require_approval: false });
-  for (const invalid of ['false', 0, null]) assert.equal((await request(path, 'PUT', { automatic_rewriting: true, require_approval: invalid })).status, 400);
-  const options = { automatic_rewriting: true, require_approval: true };
-  assert.deepEqual((await request(path, 'PUT', options)).body, options);
-  await restart();
-  assert.deepEqual((await request(path)).body, options);
-  assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: false })).body, { ...options, automatic_rewriting: false });
+  assert.deepEqual((await request(path)).body, { automatic_rewriting: true });
+  assert.deepEqual((await request(path, 'PUT', { automatic_rewriting: false, require_approval: true })).body, { automatic_rewriting: false });
   await restart(db => db.prepare("insert into users select 'text-other','text-other',salt,password_hash from users where username='dev'").run());
   assert.equal((await request('/auth/login', 'POST', { username: 'text-other', password: 'dev' })).status, 200);
   assert.equal((await request(path)).status, 404);
   assert.equal((await request(path, 'PUT', { automatic_rewriting: false })).status, 404);
 });
 
-test('card text review API persists proposals, rejects stale approvals, and isolates owners', async t => {
-  const storage = await mkdtemp(join(tmpdir(), 'dp-text-proposal-'));
-  const { request, project, item, restart } = await setup(t, join(storage, 'proposals.sqlite'));
-  t.after(() => rm(storage, { recursive: true, force: true }));
+test('retired card text review API cannot read or apply old proposals', async t => {
+  const { request, item } = await setup(t);
   const story = await item('review');
   const path = `/items/${story.id}/codex/card-rewrite`;
-  assert.deepEqual(await request(path), { status: 200, body: null });
-  await request(`/projects/${project.id}/codex/text-settings`, 'PUT', { automatic_rewriting: true, require_approval: true });
-  await restart(db => {
-    const workspace = new Workspace(db), runs = new CodexRuns(db, workspace);
-    const userId = db.prepare('select owner_id from projects where id=?').get(project.id).owner_id;
-    runs.applyCardUpdate({ userId, itemId: story.id, cardSnapshot: story }, { title: 'Approved title', description: 'Approved description', type: 'task' });
-  });
-  const proposal = (await request(path)).body;
-  assert.equal(proposal.after.title, story.title);
-  assert.equal((await request(path, 'POST', { id: 'old-version', decision: 'approve' })).status, 409);
-  assert.equal((await request(path, 'POST', { id: proposal.id, decision: 'approve' })).status, 200);
-  const saved = (await request(`/projects/${project.id}/items`)).body.find(entry => entry.id === story.id);
-  assert.equal(saved.description, 'Approved description');
-  assert.equal(saved.title, story.title);
-  assert.equal((await request(path)).body, null);
-  await restart(db => db.prepare("insert into users select 'proposal-other','proposal-other',salt,password_hash from users where username='dev'").run());
-  await request('/auth/login', 'POST', { username: 'proposal-other', password: 'dev' });
   assert.equal((await request(path)).status, 404);
-  assert.equal((await request(path, 'POST', { id: proposal.id, decision: 'approve' })).status, 404);
+  assert.equal((await request(path, 'POST', { id: 'legacy', decision: 'approve' })).status, 404);
 });
 
 test('tool permissions default off, persist, enforce project precedence and isolate projects', async t => {

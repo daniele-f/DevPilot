@@ -3,7 +3,7 @@ import { BrandLoadingStatus, LoadingPhase } from './brand-loading-status';
 import { CardText, MarkdownLabel } from './card-references';
 import { ErrorNotice } from './error-notice';
 import { Component, DestroyRef, ElementRef, Injector, OnChanges, SimpleChanges, TemplateRef, afterNextRender, afterRenderEffect, computed, inject, input, linkedSignal, output, signal, viewChild, viewChildren } from '@angular/core';
-import { CODEX_RUNS, CardRewrite, CardToolPermissions, CardWorkspaceAction, CardWorktree, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
+import { CODEX_RUNS, CardToolPermissions, CardWorkspaceAction, CardWorktree, CodexAttentionAction, CodexRequest, CodexRun } from '../core/codex-runs';
 import { Item } from '../core/models';
 import { LocalApiError } from '../core/local';
 import { message } from '../core/store';
@@ -29,7 +29,6 @@ import type { Note } from '../core/models';
     @if (client && !useWorkspace()) {
       <section class="codex-run-panel" aria-labelledby="codex-work-heading">
         <header><h3 #workHeading id="codex-work-heading" tabindex="-1">Codex work</h3><span role="status">{{statusLabel()}}</span></header>
-        <ng-container [ngTemplateOutlet]="rewriteBlock" />
         <ng-container [ngTemplateOutlet]="permissionsBlock" />
         <ng-container [ngTemplateOutlet]="conversationBlock" />
         <ng-container [ngTemplateOutlet]="statusBlock" />
@@ -135,9 +134,6 @@ import type { Note } from '../core/models';
             </div>
           }
           @case ('review') {
-            @if (rewriteProposal() || rewriteNotice()) {
-              <ng-container [ngTemplateOutlet]="rewriteBlock" />
-            }
             <div class="codex-stage-grid">
               <div class="codex-stage-stack">
                 <section class="codex-stage-section">
@@ -193,33 +189,6 @@ import type { Note } from '../core/models';
         </div>
         @if (blocked()) { <p class="muted">Go back to the story and finish any edits before starting Codex.</p> }
       </div>
-    </ng-template>
-    <ng-template #rewriteBlock>
-        @if (rewriteProposal(); as proposal) {
-          <section #rewriteReview class="codex-request" aria-label="Proposed card text changes" tabindex="-1">
-            <h4>Proposed card text changes</h4>
-            <p>Saved text stays unchanged until you approve.</p>
-            @for (field of rewriteFields; track field.key) {
-              @if (proposal.before[field.key] !== proposal.after[field.key]) {
-                <h5>{{field.label}}</h5>
-                <div class="rewrite-comparison">
-                  <div><strong>Before</strong><pre>{{proposal.before[field.key] || '(empty)'}}</pre></div>
-                  <div><strong>After</strong><pre>{{proposal.after[field.key] || '(empty)'}}</pre></div>
-                </div>
-              }
-            }
-            @if (proposal.stale) { <p role="status">Card text changed. Reject this outdated proposal and ask Codex for a fresh one.</p> }
-            <div class="codex-actions">
-              <button type="button" class="primary" (click)="decideRewrite('approve')"
-                [disabled]="working() || blocked() || proposal.stale || !!item().archived_at || item().status === 'done'">Approve</button>
-              <button type="button" class="secondary" (click)="decideRewrite('reject')" [disabled]="working()" title="Unavailable while Codex is working">Reject</button>
-            </div>
-          </section>
-        }
-        @if (rewriteNotice()) { <p role="status">{{rewriteNotice()}}</p> }
-        @if (client?.cardRewrite && !rewriteAvailable()) {
-          <p class="muted" role="status">Restart DevPilot to enable card text proposal review. You can still respond to this story below.</p>
-        }
     </ng-template>
     <ng-template #permissionsBlock>
         @if (client?.cardPermissions && loaded() && !permissions()) {
@@ -532,32 +501,10 @@ import type { Note } from '../core/models';
     </ng-template>
   `,
   styles: `
-    .rewrite-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
-    .rewrite-comparison > div { min-width: 0; }
-    .rewrite-comparison pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; max-height: 24rem; overflow: auto; }
     .done-story-warning a { color: inherit; text-decoration: underline; }
   `,
 })
 export class CodexRunPanel implements OnChanges {
-  readonly rewriteProposal = signal<CardRewrite | null>(null);
-  readonly rewriteNotice = signal('');
-  readonly rewriteAvailable = signal(true);
-  readonly rewriteFields = [{ key: 'title', label: 'Title' }, { key: 'description', label: 'Description' }, { key: 'type', label: 'Type' }] as const;
-  private readonly rewriteReview = viewChild<ElementRef<HTMLElement>>('rewriteReview');
-  focusRewriteProposal(): void {
-    const review = this.rewriteReview()?.nativeElement;
-    if (!review) return;
-    review.scrollIntoView({ block: 'start' });
-    review.focus({ preventScroll: true });
-  }
-  async decideRewrite(decision: 'approve' | 'reject'): Promise<void> {
-    const proposal = this.rewriteProposal();
-    if (!proposal || !this.client?.cardRewrite) return;
-    await this.act(item => this.client!.cardRewrite!(item.id, { id: proposal.id, decision }), result => {
-      this.rewriteProposal.set(result);
-      this.rewriteNotice.set(decision === 'approve' ? 'Card text changes approved and applied.' : 'Proposal rejected. Saved text was preserved.');
-    });
-  }
   readonly threads = signal<BrainstormThread[]>([]);
   readonly thread = signal<BrainstormThread | null>(null);
   private readonly chat = viewChild<ElementRef<HTMLElement>>('brainstormChat');
@@ -635,7 +582,6 @@ export class CodexRunPanel implements OnChanges {
     const stage = this.workspaceStage();
     if (stage === 'review') {
       if (this.item().status === 'done') return 'Accepted';
-      if (this.rewriteProposal()) return 'Text changes need your approval';
       return this.item().status === 'testing' ? 'Ready for your review' : 'Review';
     }
     return stage === this.liveStage() ? this.statusLabel() : '';
@@ -796,7 +742,6 @@ export class CodexRunPanel implements OnChanges {
     clearTimeout(this.timer);
     this.generation++;
     this.resetStashRecovery();
-    this.rewriteProposal.set(null); this.rewriteNotice.set(''); this.rewriteAvailable.set(true);
     this.previewStartPending.set(false);
     this.launchPending.set(false);
     this.workspaceRequestPending.set(false);
@@ -821,18 +766,10 @@ export class CodexRunPanel implements OnChanges {
         if (error instanceof LocalApiError && error.status === 404) return null;
         throw error;
       }) ?? Promise.resolve(null);
-      const proposalRequest = this.client.cardRewrite?.(item.id)
-        .then(proposal => ({ available: true, proposal }))
-        .catch(error => {
-          // Existing backend processes may predate this optional review route.
-          if (error instanceof LocalApiError && error.status === 404) return { available: false, proposal: null };
-          throw error;
-        }) ?? Promise.resolve({ available: true, proposal: null });
-      const [run, settings, threads, permissions, review] = await Promise.all([this.client.state(item.id), this.client.config(item.project_id), this.client.threads?.(item.id) ?? Promise.resolve([]), permissionsRequest, proposalRequest]);
+      const [run, settings, threads, permissions] = await Promise.all([this.client.state(item.id), this.client.config(item.project_id), this.client.threads?.(item.id) ?? Promise.resolve([]), permissionsRequest]);
       if (generation !== this.generation || mutation !== this.mutation || this.destroyed) return;
       if (!this.working()) this.run.set(run);
       this.permissions.set(permissions);
-      this.rewriteProposal.set(review.proposal); this.rewriteAvailable.set(review.available);
       this.threads.set(threads);
       if (this.selectedThread) void this.openThread(this.selectedThread);
       else if (this.workspaceStage() === 'brainstorm') this.showBrainstorm();

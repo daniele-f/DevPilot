@@ -662,11 +662,6 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <dp-codex-status-pill [status]="run.status" />
           }
         }
-        @if (panel.rewriteProposal(); as proposal) {
-          <button type="button" class="secondary" [disabled]="removed()" (click)="openRewriteReview()">
-            {{proposal.stale ? 'Review outdated changes' : 'Changes need approval'}}
-          </button>
-        }
       }
     </ng-template>
     <ng-template #criterionCheckbox let-entry="entry" let-index="index" let-review="review">
@@ -794,7 +789,7 @@ export class ItemPanel implements OnInit, OnChanges {
   private storyFocus: HTMLElement | null = null;
   readonly workEntry = computed(() => {
     const item = this.item(), panel = this.codexPanel();
-    return item ? storyWorkEntry(item, panel?.run(), !!panel?.rewriteProposal()) : null;
+    return item ? storyWorkEntry(item, panel?.run()) : null;
   });
   readonly workNotes = computed(() => this.notes()
     .filter(note => note.author === 'codex' && !note.brainstorm_thread_id)
@@ -816,17 +811,6 @@ export class ItemPanel implements OnInit, OnChanges {
     if (!panel?.client || this.removed() || !this.workEntry()?.showStageShortcuts) return;
     this.openWorkspace('build');
     if (!this.codexBlocked()) void panel.start('', 'implementation');
-  }
-
-  openRewriteReview(): void {
-    if (this.workspaceView() === 'review') {
-      this.codexPanel()?.focusRewriteProposal();
-      return;
-    }
-    this.openWorkspace('review', undefined, false);
-    afterNextRender(() => {
-      if (this.workspaceView() === 'review') this.codexPanel()?.focusRewriteProposal();
-    }, { injector: this.injector });
   }
 
   selectWorkspaceView(view: StoryWorkspaceView, threadId?: string, focusMessage = !threadId): void {

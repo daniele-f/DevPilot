@@ -23,7 +23,7 @@ export function storyRunStage(item: Item, run: CodexRun | null | undefined): 'br
   return run?.mode === 'brainstorm' || run?.brainstorm_thread_id || item.status === 'ideas' || item.status === 'brainstorm' ? 'brainstorm' : 'build';
 }
 
-export function storyWorkEntry(item: Item, run: CodexRun | null | undefined, rewritePending: boolean): StoryWorkEntry {
+export function storyWorkEntry(item: Item, run: CodexRun | null | undefined): StoryWorkEntry {
   const stage = storyRunStage(item, run);
   if (item.archived_at) return { stage, status: 'Archived story' };
   if (item.status === 'done') return { stage: 'review', status: 'Review complete' };
@@ -38,7 +38,6 @@ export function storyWorkEntry(item: Item, run: CodexRun | null | undefined, rew
       return { stage, status: 'Codex needs you to take an action.', label: 'See what to do', attention: true };
     return { stage, status: 'Codex is waiting for your reply.', label: 'Answer Codex', attention: true };
   }
-  if (rewritePending) return { stage: 'review', status: 'Codex proposed changes to the story text.', label: 'Review text changes', attention: true };
   if (run?.status === 'starting' || run?.status === 'running' || run?.status === 'waiting')
     return { stage, status: 'Codex is working. Nothing needed from you right now.' };
   if (item.status === 'testing' || (run?.status === 'review' && run.id)) {

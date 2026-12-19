@@ -123,8 +123,7 @@ export interface CodexClient {
   statsCpu?(signal: AbortSignal): Promise<CodexHostStats>;
   forkOptions?(itemId: string): Promise<ForkOptions>;
   fork?(itemId: string, value: ForkRequest): Promise<Item>;
-  cardRewrite?(itemId: string, value?: { id: string; decision: 'approve' | 'reject' }): Promise<CardRewrite | null>;
-  textSettings?(projectId: string, automaticRewriting?: boolean, options?: Partial<TextRewriteSettings>): Promise<TextRewriteSettings>;
+  textSettings?(projectId: string, automaticRewriting?: boolean): Promise<TextRewriteSettings>;
   rewrite?(projectId: string, field: 'title' | 'description' | 'criterion' | 'note', text: string, signal?: AbortSignal, requestId?: string, generateTitle?: boolean): Promise<{ text: string; title?: string }>;
   cancelRewrite?(projectId: string, requestId: string): Promise<void>;
   projectPermissions?(projectId: string, autoApprove?: boolean): Promise<{ auto_approve: boolean }>;
@@ -147,13 +146,6 @@ export interface CodexModel {
 }
 export interface TextRewriteSettings {
   automatic_rewriting: boolean;
-  require_approval?: boolean;
-}
-export interface CardRewrite {
-  id: string;
-  before: Pick<Item, 'title' | 'description' | 'type'>;
-  after: Pick<Item, 'title' | 'description' | 'type'>;
-  stale: boolean;
 }
 export class LocalCodexRuns implements CodexClient {
   private readonly modelCatalogs = new Map<string, { expires: number; result: Promise<CodexModel[]> }>();
