@@ -3,14 +3,22 @@ import { computed, Injectable, signal } from '@angular/core';
 const INITIALIZATION_STORAGE_KEY = 'devpilot-initialization-expanded';
 const CODEX_STATS_STORAGE_KEY = 'devpilot-show-codex-stats';
 const DATE_FORMAT_STORAGE_KEY = 'devpilot-date-format';
+const SHOW_CURRENT_YEAR_STORAGE_KEY = 'devpilot-show-current-year';
 const TIME_FORMAT_STORAGE_KEY = 'devpilot-time-format';
 const STORY_SECTIONS_STORAGE_KEY = 'devpilot-story-sections';
 
+const defaultDateFormat = { key: 'month-name', label: 'Nov 29, 2026', pattern: 'MMM d, y', withoutYear: 'MMM d' } as const;
+
 export const dateFormatOptions = [
-  { key: 'month-name', label: 'Nov 29', pattern: 'MMM d, y', withoutYear: 'MMM d' },
-  { key: 'day-first', label: '29/11', pattern: 'dd/MM/yyyy', withoutYear: 'dd/MM' },
-  { key: 'month-first', label: '11/29', pattern: 'MM/dd/yyyy', withoutYear: 'MM/dd' },
-  { key: 'year-first', label: '11-29', pattern: 'yyyy-MM-dd', withoutYear: 'MM-dd' },
+  { key: 'day-month-name', label: '29 Nov 2026', pattern: 'd MMM y', withoutYear: 'd MMM' },
+  { key: 'day-first', label: '29/11/2026', pattern: 'dd/MM/yyyy', withoutYear: 'dd/MM' },
+  { key: 'day-first-dash', label: '29-11-2026', pattern: 'dd-MM-yyyy', withoutYear: 'dd-MM' },
+  { key: 'day-first-dot', label: '29.11.2026', pattern: 'dd.MM.yyyy', withoutYear: 'dd.MM' },
+  defaultDateFormat,
+  { key: 'month-first', label: '11/29/2026', pattern: 'MM/dd/yyyy', withoutYear: 'MM/dd' },
+  { key: 'month-first-dash', label: '11-29-2026', pattern: 'MM-dd-yyyy', withoutYear: 'MM-dd' },
+  { key: 'month-first-dot', label: '11.29.2026', pattern: 'MM.dd.yyyy', withoutYear: 'MM.dd' },
+  { key: 'year-first', label: '2026-11-29', pattern: 'yyyy-MM-dd', withoutYear: 'MM-dd' },
 ] as const;
 
 export const timeFormatOptions = [
@@ -22,23 +30,25 @@ type DateFormat = (typeof dateFormatOptions)[number];
 type TimeFormat = (typeof timeFormatOptions)[number];
 type Timestamp = string | number | null | undefined;
 
-function timestampFormatsFor(date: DateFormat, time: TimeFormat) {
-  const withYear = {
-    date: date.pattern,
-    fullDate: date.pattern,
+function timestampFormatsFor(date: DateFormat, time: TimeFormat, showCurrentYear = false) {
+  const formats = (pattern: string) => ({
+    date: pattern,
+    fullDate: pattern,
+    shortDate: pattern,
     time: time.pattern,
     timeSeconds: time.withSeconds,
-    dateTime: `${date.pattern} · ${time.pattern}`,
-    compactDateTime: `${date.pattern} · ${time.pattern}`,
-    dateTimeSeconds: `${date.pattern} · ${time.withSeconds}`,
-    dateTimeZone: `${date.pattern} · ${time.withSeconds} z`,
-  };
-  const withoutYear = { ...withYear, date: date.withoutYear, compactDateTime: `${date.withoutYear} · ${time.pattern}` };
+    dateTime: pattern + ' · ' + time.pattern,
+    compactDateTime: pattern + ' · ' + time.pattern,
+    dateTimeSeconds: pattern + ' · ' + time.withSeconds,
+    dateTimeZone: pattern + ' · ' + time.withSeconds + ' z',
+  });
+  const withYear = formats(date.pattern);
+  const currentYear = showCurrentYear ? withYear : formats(date.withoutYear);
   return (value: Timestamp) => value == null || new Date(value).getFullYear() === new Date().getFullYear()
-    ? withoutYear : withYear;
+    ? currentYear : withYear;
 }
 
-export const defaultTimestampFormats = timestampFormatsFor(dateFormatOptions[0], timeFormatOptions[0]);
+export const defaultTimestampFormats = timestampFormatsFor(defaultDateFormat, timeFormatOptions[0]);
 
 export const codexStatOptions = [
   { key: 'limits', label: 'Limits' },
@@ -78,11 +88,13 @@ export class SettingsPreferences {
   }
   private readonly codexStatsVisible = signal(defaultCodexStatsVisibility);
   readonly codexStatsVisibility = this.codexStatsVisible.asReadonly();
-  private readonly selectedDateFormat = signal<DateFormat>(dateFormatOptions[0]);
+  private readonly selectedDateFormat = signal<DateFormat>(defaultDateFormat);
   private readonly selectedTimeFormat = signal<TimeFormat>(timeFormatOptions[0]);
   readonly dateFormat = computed(() => this.selectedDateFormat().key);
   readonly timeFormat = computed(() => this.selectedTimeFormat().key);
-  private readonly selectTimestampFormats = computed(() => timestampFormatsFor(this.selectedDateFormat(), this.selectedTimeFormat()));
+  private readonly currentYearVisible = signal(false);
+  readonly showCurrentYear = this.currentYearVisible.asReadonly();
+  private readonly selectTimestampFormats = computed(() => timestampFormatsFor(this.selectedDateFormat(), this.selectedTimeFormat(), this.showCurrentYear()));
   readonly timestampFormats = (value: Timestamp) => this.selectTimestampFormats()(value);
 
   constructor() {
@@ -105,11 +117,20 @@ export class SettingsPreferences {
         cpu: readCodexStatVisibility('cpu') ?? legacyVisible,
         memory: readCodexStatVisibility('memory') ?? legacyVisible,
       });
-      const dateFormat = localStorage.getItem(DATE_FORMAT_STORAGE_KEY);
+      this.currentYearVisible.set(localStorage.getItem(SHOW_CURRENT_YEAR_STORAGE_KEY) === 'true');
+      const savedDate = localStorage.getItem(DATE_FORMAT_STORAGE_KEY);
+      const dateFormat = savedDate === 'day-full-month-name' ? 'day-month-name'
+        : savedDate === 'full-month-name' ? 'month-name' : savedDate;
       const timeFormat = localStorage.getItem(TIME_FORMAT_STORAGE_KEY);
-      this.selectedDateFormat.set(dateFormatOptions.find(option => option.key === dateFormat) ?? dateFormatOptions[0]);
+      this.selectedDateFormat.set(dateFormatOptions.find(option => option.key === dateFormat) ?? defaultDateFormat);
       this.selectedTimeFormat.set(timeFormatOptions.find(option => option.key === timeFormat) ?? timeFormatOptions[0]);
     } catch { /* Keep the default for any preference that could not be read. */ }
+  }
+
+  setShowCurrentYear(visible: boolean): void {
+    this.currentYearVisible.set(visible);
+    try { localStorage.setItem(SHOW_CURRENT_YEAR_STORAGE_KEY, String(visible)); }
+    catch { /* Keep the in-memory preference when storage is unavailable. */ }
   }
 
   setDateFormat(key: string): void {

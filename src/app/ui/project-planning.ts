@@ -1,3 +1,4 @@
+import { SettingsPreferences } from '../core/settings-preferences';
 import { LoadingDots } from './loading-dots';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
@@ -25,6 +26,7 @@ const confirmed = (story: CurrentPlanningStory) => story.status !== 'ideas' && s
   styleUrl: './project-planning.css',
 })
 export class ProjectPlanningPanel implements OnChanges {
+  protected readonly timestampFormats = inject(SettingsPreferences).timestampFormats;
   private readonly api = inject(REPOSITORY).planning!;
   readonly projectId = input.required<string>();
   readonly projectName = input.required<string>();

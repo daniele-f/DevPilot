@@ -82,7 +82,7 @@
           @for (entry of milestoneReleases(); track entry.release.id) {
             <li>
               <button type="button" class="text-button story-link" (click)="openRelease(entry.release.id)">{{ releaseLabel(entry.release) }}</button>
-              <time [attr.datetime]="entry.release.published_at">{{ entry.release.published_at | date:'mediumDate' }}</time>
+              <time [attr.datetime]="entry.release.published_at">{{ entry.release.published_at | date:timestampFormats(entry.release.published_at).date }}</time>
               <span class="muted">{{ entry.count }} from this milestone · {{ entry.release.stories.length }} shipped across the project</span>
             </li>
           } @empty {
@@ -123,7 +123,7 @@
             <button type="button" class="text-button" (click)="openStory.emit(story.id)">{{ story.title }}</button>
             @if (story.milestone; as milestone) { <div class="muted">{{ milestone.name }}</div> }
           </div>
-          <time [attr.datetime]="story.accepted_at">Accepted {{ story.accepted_at | date:'mediumDate' }}</time>
+          <time [attr.datetime]="story.accepted_at">Accepted {{ story.accepted_at | date:timestampFormats(story.accepted_at).date }}</time>
           @if (story.release_id; as id) {
             <button type="button" class="text-button" (click)="openRelease(id)">{{ releaseName(id) }}</button>
           } @else {
@@ -145,7 +145,7 @@
             <h2 id="releases-heading">{{ releaseLabel(record) }}</h2>
             <ng-container *ngTemplateOutlet="releaseCiIcon; context: { $implicit: record, detail: true }" />
           </div>
-          <p class="muted">{{ record.published_at | date:'medium' }} · {{ record.stories.length }}
+          <p class="muted">{{ record.published_at | date:timestampFormats(record.published_at).dateTimeSeconds }} · {{ record.stories.length }}
             {{ record.stories.length === 1 ? 'story' : 'stories' }} · {{ record.branch }}</p>
         </div>
         @if (canPublish()) {
@@ -227,7 +227,7 @@
               <button type="button" class="text-button" (click)="openRelease(record.id)">{{ releaseLabel(record) }}</button>
               <ng-container *ngTemplateOutlet="releaseCiIcon; context: { $implicit: record, detail: false }" />
             </div>
-            <time [attr.datetime]="record.published_at">{{ record.published_at | date:'mediumDate' }}</time>
+            <time [attr.datetime]="record.published_at">{{ record.published_at | date:timestampFormats(record.published_at).date }}</time>
             <span class="muted">{{ record.stories.length }} {{ record.stories.length === 1 ? 'story' : 'stories' }} · {{ record.branch }}</span>
           </li>
         } @empty {

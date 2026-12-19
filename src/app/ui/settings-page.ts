@@ -52,6 +52,9 @@ import { ProjectGitHubPanel } from './project-github-panel';
             </select>
           </label>
         </div>
+        <label dpSwitch descriptionId="current-year-help" [checked]="preferences.showCurrentYear()"
+          (checkedChange)="preferences.setShowCurrentYear($event)">Show current year</label>
+        <p id="current-year-help" class="muted">When off, dates this year omit the year. Dates in other years always include it.</p>
       </section>
       @if (local()) {
         <section class="settings-subsection" aria-labelledby="appearance-codex-stats-title">
@@ -177,6 +180,8 @@ import { ProjectGitHubPanel } from './project-github-panel';
     .timestamp-options { display: flex; flex-wrap: wrap; gap: 12px 24px; }
     .timestamp-options label { display: grid; flex: 1 1 10rem; max-width: 14rem; min-width: 0; }
     .timestamp-options select { width: 100%; }
+    .timestamp-options + label.switch-control { margin-block-start: 16px; }
+    #current-year-help { margin: 4px 0 0; margin-inline-start: calc(var(--switch-track-width) + var(--switch-label-gap)); }
     dp-codex-model-picker:not(:empty) { margin-bottom: 20px; }
     .settings-subsection summary { cursor: pointer; }
     .settings-subsection summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
