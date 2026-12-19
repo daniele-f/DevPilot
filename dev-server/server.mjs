@@ -438,6 +438,14 @@ export async function startLocalServer({
           const value = method === 'PUT' ? await body(request) : undefined;
           result = match[1] === 'projects' ? codex.projectPermissions(userId, match[2], value) : codex.cardPermissions(userId, match[2], value);
         }
+        else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex\/repository$/))) {
+          if (previewContext || sessionDatabasePath) fail(403, 'Use the main workspace to manage repositories.');
+          if (!['GET', 'PUT'].includes(method)) fail(404, 'Route not found.');
+          const value = method === 'PUT' ? await body(request) : undefined;
+          result = await codex.repository(userId, match[1], value, () => {
+            if (sessions.get(token)?.userId !== userId) fail(401, 'Sign in again to manage repositories.');
+          });
+        }
         else if ((match = path.match(/^\/api\/projects\/([^/]+)\/codex$/))) {
           if (method === 'GET') result = codex.config(userId, match[1]);
           else if (method === 'PUT') result = await codex.configure(userId, match[1], await body(request));

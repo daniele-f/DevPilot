@@ -35,7 +35,16 @@ test('local project folders persist without overwriting existing files or regist
   const projects = async () => (await request('projects')).json();
   const path = 'projects/' + fresh.id;
   const story = { title: 'First', description: '', type: 'idea', status: 'ideas', priority: 'medium' };
-  assert.equal(fresh.onboarding, 'codex');
+  assert.equal(fresh.onboarding, 'repository');
+  const choose = async cwd => {
+    const saved = await fetch(server.url + '/api/' + path + '/codex/repository', {
+      method: 'PUT', headers, body: JSON.stringify({ cwd, mode: 'direct', status: 'none' }),
+    });
+    assert.equal(saved.status, 200);
+    assert.equal((await (await request(path + '/onboarding', { direction: 'repository' })).json()).onboarding, 'codex');
+  };
+  assert.equal((await request(path + '/onboarding', {})).status, 409);
+  await choose(folder);
   assert.equal((await request(path + '/items', story)).status, 409);
   for (let i = 0; i < 2; i++)
     assert.equal((await (await request(path + '/onboarding', {})).json()).onboarding, 'connect');
@@ -43,12 +52,14 @@ test('local project folders persist without overwriting existing files or regist
   server = await startLocalServer({ port: 0, databasePath: join(root, 'test.sqlite') });
   const resumed = await request('auth/login', { username: 'dev', password: 'dev' });
   headers.Cookie = resumed.headers.get('set-cookie').split(';')[0];
-  assert.deepEqual((await projects()).map(p => [p.id, p.onboarding]), [[fresh.id, 'connect'], [linked.id, 'codex']]);
+  assert.deepEqual((await projects()).map(p => [p.id, p.onboarding]), [[fresh.id, 'connect'], [linked.id, 'repository']]);
+  assert.equal((await projects()).find(p => p.id === fresh.id).repository_mode, 'direct');
   const setup = action => request(path + '/onboarding', action);
   const back = from => setup({ direction: 'back', from });
   assert.equal((await (await back('connect')).json()).onboarding, 'codex');
   assert.equal((await back('connect')).status, 409);
-  const details = await (await back('codex')).json();
+  assert.equal((await (await back('codex')).json()).onboarding, 'repository');
+  const details = await (await back('repository')).json();
   assert.equal(details.onboarding, 'details');
   assert.equal(details.name, fresh.name);
   assert.equal(details.setup_folder, folder);
@@ -67,7 +78,9 @@ test('local project folders persist without overwriting existing files or regist
   const updated = await (await setup(edit)).json();
   assert.equal(updated.id, fresh.id);
   assert.equal(updated.name, 'Updated');
-  assert.equal(updated.onboarding, 'codex');
+  assert.equal(updated.onboarding, 'repository');
+  assert.equal(updated.repository_mode, null);
+  await choose(root);
   assert.equal((await setup(edit)).status, 409);
   assert.equal((await (await request(path + '/codex')).json()).cwd, root);
   assert.equal((await (await request('projects/' + linked.id + '/codex')).json()).cwd, folder);
@@ -111,7 +124,7 @@ test('local project folders persist without overwriting existing files or regist
   assert.equal((await connect(unrelated.token)).status, 202);
   assert.equal((await connect(grant.token)).status, 202);
   assert.ok((await fetch(server.url + '/api/' + path + '/connections/' + unrelated.id, { method: 'DELETE', headers })).ok);
-  assert.deepEqual((await projects()).map(p => p.onboarding), [null, 'codex']);
+  assert.deepEqual((await projects()).map(p => p.onboarding), [null, 'repository']);
   assert.ok((await fetch(server.url + '/api/' + path + '/connections/' + grant.id, { method: 'DELETE', headers })).ok);
   assert.equal((await (await request(path + '/onboarding', {})).json()).onboarding, null);
   assert.equal((await back('connect')).status, 409);

@@ -13,7 +13,8 @@ export type ItemType = (typeof TYPES)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export interface Project {
   setup_folder?: string | null;
-  onboarding?: 'details' | 'codex' | 'connect' | 'locked' | null;
+  repository_mode?: 'git' | 'direct' | null;
+  onboarding?: 'repository' | 'details' | 'codex' | 'connect' | 'locked' | null;
   id: string;
   owner_id: string;
   name: string;

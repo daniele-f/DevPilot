@@ -84,6 +84,7 @@ export class ActivityDrawer {
       : run.approval ? 'Approval needed' : 'Your input is needed';
   }
   reviewHint(run: CodexOverview): string {
+    if (!run.worktree) return 'Open the story to review and test the changes.';
     return this.canApprove()(run) ? 'Mark the tested story Done.' : 'Open the story to prepare and test this version.';
   }
   showDetails(entry: CodexOverview, group: string, element: HTMLElement): void {

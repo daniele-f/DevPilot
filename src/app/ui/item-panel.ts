@@ -569,8 +569,12 @@ export interface ItemPanelContent { itemId: string; notes: Note[]; activity: Act
             <div class="story-workspace-scroll" cdkScrollable #changesScroll (scroll)="updateScrollPosition()"
               (touchstart)="onScrollTouchStart($event)" (touchmove)="onScrollTouchMove($event)"
               (touchend)="scrollTouchY = null" (touchcancel)="scrollTouchY = null" (pointerdown)="onScrollPointerDown($event)">
+              @if (codexPanel()?.run()?.workspace_mode === 'direct') {
+                <p>Codex edited the project folder directly. See the story notes for the changes and backup location.</p>
+              } @else {
               <dp-story-changed-files [itemId]="current.id"
                 [version]="current.status + ':' + (codexPanel()?.run()?.worktree?.review_head ?? '') + ':' + (codexPanel()?.run()?.status ?? '')" />
+              }
             </div>
           }
           <div class="story-workspace-scroll" [hidden]="!workspaceStage()" cdkScrollable #workspaceScroll

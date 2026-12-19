@@ -1,3 +1,4 @@
+import { RepositoryChoice } from './ui/repository-choice';
 import { LoadingDots } from './ui/loading-dots';
 import { BrandLoadingStatus, LoadingPhase } from './ui/brand-loading-status';
 import { ConnectionsPanel } from './ui/connections-panel';
@@ -83,7 +84,7 @@ interface ReferenceVisit { item: Item; position: ItemPanelPosition; }
     AuthPanel,
     ItemPanel,
     GitGraph,
-    SettingsPage,
+    SettingsPage, RepositoryChoice,
     ProfileDetails,
     WorkflowSummary,
     PreviewStatus,
@@ -249,12 +250,12 @@ export class App {
   protected readonly showAiSetupShortcut = computed(() =>
     !!this.connections && (this.store.project()?.onboarding === 'locked' || this.previewContext() !== null || this.hasAiConnection() === false));
   readonly signInPhase = signal<LoadingPhase>('idle');
-  protected readonly gitGraphAvailable = !!this.codex?.gitGraph;
+  protected readonly gitGraphAvailable = computed(() => !!this.codex?.gitGraph && this.store.project()?.repository_mode !== 'direct');
   protected readonly historyView = linkedSignal({
     source: () => ({ projectId: this.store.projectId(), userId: this.accountId() }),
     computation: (): 'history' | undefined => undefined,
   });
-  protected readonly historyOpen = computed(() => !!this.historyView());
+  protected readonly historyOpen = computed(() => this.gitGraphAvailable() && !!this.historyView());
   protected readonly historyBranchesOpen = signal(false);
   protected readonly gitGraphHistory = signal<GitGraphPanelState>({ state: 'loading' });
   protected readonly historyGraph = viewChild<GitGraph>('projectHistory');
@@ -362,7 +363,7 @@ export class App {
 
   selectStoryView(view: StoryDisplayMode): void {
     if (view === 'history') {
-      if (!this.gitGraphAvailable || view === this.historyView()) return;
+      if (!this.gitGraphAvailable() || view === this.historyView()) return;
       this.historyQuery.set('');
       this.resetGitGraph();
       this.historyView.set(view);
@@ -395,7 +396,9 @@ export class App {
   readonly settingsProject = computed(() => this.store.projects().find(project => project.id === this.settingsProjectId()) ?? null);
   private readonly projectGitHub = inject(PROJECT_GITHUB, { optional: true });
   readonly settingsSections = computed(() => this.settingsProjectId()
-    ? projectSettingsSections.filter(section => section.id !== 'github' || this.projectGitHub && !this.previewContext())
+    ? projectSettingsSections.filter(section => section.id === 'repository'
+      ? this.auth.local && !this.previewContext()
+      : section.id !== 'github' || this.projectGitHub && !this.previewContext())
     : globalSettingsSections);
   readonly settingsTitle = computed(() => this.settingsProjectId() ? 'Project Settings' : 'Settings');
   private readonly panelsReadyFor = signal<string | null>(null);
@@ -569,14 +572,15 @@ export class App {
     const selected = this.panel()?.item;
     return Boolean(selected && !this.store.loading() && !this.store.items().some(card => card.id === selected.id));
   });
+  private readonly setupRepository = viewChild<RepositoryChoice>('setupRepository');
   private readonly setupConnections = viewChild<ConnectionsPanel>('setupConnections');
-  protected readonly setupBusy = computed(() => this.store.busy() || !!this.setupConnections()?.busy());
+  protected readonly setupBusy = computed(() => this.store.busy() || !!this.setupRepository()?.busy() || !!this.setupConnections()?.busy());
   protected readonly installingConnection = computed(() => this.setupConnections()?.installing() ?? false);
   readonly setupDismissed = linkedSignal({ source: this.store.projectId, computation: (): boolean => false });
   readonly setupError = linkedSignal({ source: this.store.projectId, computation: () => '' });
-  async continueSetup(id: string): Promise<void> {
+  async continueSetup(id: string, direction: 'repository' | 'next' = 'next'): Promise<void> {
     this.setupError.set('');
-    try { await this.store.continueOnboarding(id); }
+    try { await this.store.continueOnboarding(id, direction === 'repository' ? { direction } : { direction: 'next' }); }
     catch (error) { this.setupError.set(message(error)); }
   }
   protected async backSetup(): Promise<void> {
@@ -585,7 +589,7 @@ export class App {
     if (this.installingConnection()) return this.setupConnections()?.backToAccess();
     const project = this.store.project();
     const from = project?.onboarding;
-    if (!project || (from !== 'codex' && from !== 'connect')) return;
+    if (!project || (from !== 'repository' && from !== 'codex' && from !== 'connect')) return;
     try { await this.store.continueOnboarding(project.id, { direction: 'back', from }); }
     catch (error) { this.setupError.set(message(error)); }
   }
@@ -1044,7 +1048,7 @@ export class App {
       if (story) this.openItem(story);
       if (saved.settingsSection && isProjectSettingsSection(saved.settingsSection)) {
         const projectId = saved.settingsProjectId ?? saved.projectId;
-        if (projectId) this.openProjectSettings(projectId, saved.settingsSection === 'github' && !this.projectGitHub ? 'general' : saved.settingsSection);
+        if (projectId) this.openProjectSettings(projectId, (saved.settingsSection === 'github' && !this.projectGitHub) || (saved.settingsSection === 'repository' && (!this.auth.local || this.previewContext())) ? 'general' : saved.settingsSection);
       } else if (saved.settingsSection) {
         this.openSettings(saved.settingsSection);
       } else if (saved.connectionProjectId) {

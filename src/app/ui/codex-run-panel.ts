@@ -138,6 +138,9 @@ import type { Note } from '../core/models';
               <div class="codex-stage-stack">
                 <section class="codex-stage-section">
                   <h3>What changed and how to test</h3>
+                  @if (run()?.workspace_mode === 'direct') {
+                    <p>Changes are in the project folder. Test them there, then mark the story Done or request changes. The backup location is in the story notes.</p>
+                  }
                   @if (reviewHandoff(); as handoff) {
                     <dp-note-content [body]="handoff" />
                   } @else {
@@ -172,6 +175,9 @@ import type { Note } from '../core/models';
       }
     </ng-template>
     <ng-template #stageComposer let-mode="mode" let-feedback="feedback">
+      @if (mode === 'implementation' && directBuild()) {
+        <p class="muted">Codex will back up the project folder and edit it directly. Only one build can run there at a time.</p>
+      }
       <div class="codex-stage-stack">
         <label for="codex-stage-message">{{feedback ? 'What needs to change?' : mode === 'brainstorm' ? 'Message for Codex' : 'Build instructions'}} @if (!feedback) { <span class="muted">optional</span> }</label>
         <dp-codex-message-field [itemId]="item().id" [projectId]="item().project_id" [context]="drafts.context(item(), followupPurpose())"
@@ -254,7 +260,7 @@ import type { Note } from '../core/models';
             }
           </p>
         }
-        @if (loaded() && !configured()) { <p class="muted">Set up local Codex using the project’s <strong>Connect AI</strong> button before starting work.</p> }
+        @if (loaded() && !configured()) { <p class="muted">Choose a project folder in <strong>Project Settings → General</strong> before starting work.</p> }
         @if (error()) { <dp-error-notice context="Codex action failed." [error]="error()" /> }
         @if (stashBlocker(); as worktree) {
           <button type="button" class="secondary" [disabled]="working()" (click)="stashDialogOpen.set(true)">Stash blocking changes</button>
@@ -685,6 +691,7 @@ export class CodexRunPanel implements OnChanges {
   });
   readonly loaded = signal(false);
   readonly configured = signal(false);
+  readonly directBuild = signal(false);
   readonly error = signal('');
   protected readonly stashBlocker = signal<StashWorktree | undefined>(undefined);
   protected readonly stashDialogOpen = signal(false);
@@ -774,6 +781,7 @@ export class CodexRunPanel implements OnChanges {
       if (this.selectedThread) void this.openThread(this.selectedThread);
       else if (this.workspaceStage() === 'brainstorm') this.showBrainstorm();
       this.configured.set(!!settings.cwd);
+      this.directBuild.set(settings.repository_mode === 'direct' && !run?.worktree);
       this.loaded.set(true);
     } catch (e) {
       if (generation === this.generation && mutation === this.mutation && !this.destroyed) this.error.set(message(e));

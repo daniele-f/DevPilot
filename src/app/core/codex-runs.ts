@@ -41,7 +41,18 @@ export interface BrainstormThread {
   closed_at: string | null;
   messages?: { sequence: number; author: 'user' | 'codex'; body: string; created_at: string }[];
 }
+export interface RepositoryState {
+  cwd: string;
+  status: 'none' | 'empty' | 'ready' | 'unavailable';
+  mode: 'git' | 'direct';
+  saved: boolean;
+  hasFiles: boolean;
+}
+
+export type RepositoryChoiceRequest = Pick<RepositoryState, 'mode' | 'cwd' | 'status'> & { initializeOnly?: boolean };
+
 export interface CodexRun {
+  workspace_mode?: 'direct' | 'worktree' | null;
   mode?: 'brainstorm' | 'implementation' | null;
   worktree?: CardWorktree | null;
   preview?: { status: 'stopped' | 'starting' | 'running' | 'stopping' | 'failed'; url: string; error: string };
@@ -132,7 +143,8 @@ export interface CodexClient {
   threads?(itemId: string): Promise<BrainstormThread[]>;
   thread?(itemId: string, id: string): Promise<BrainstormThread>;
   overview?(): Promise<CodexOverview[]>;
-  config(projectId: string): Promise<{ cwd: string }>;
+  repository?(projectId: string, choice?: RepositoryChoiceRequest): Promise<RepositoryState>;
+  config(projectId: string): Promise<{ cwd: string; repository_mode?: 'git' | 'direct' }>;
   configure(projectId: string, cwd: string): Promise<{ cwd: string }>;
   state(itemId: string): Promise<CodexRun | null>;
   start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<CodexRun>;
@@ -222,11 +234,8 @@ export class LocalCodexRuns implements CodexClient {
   fork(itemId: string, value: ForkRequest): Promise<Item> {
     return this.api.call(`/items/${encodeURIComponent(itemId)}/fork`, 'POST', value);
   }
-  cardRewrite(itemId: string, value?: { id: string; decision: 'approve' | 'reject' }): Promise<CardRewrite | null> {
-    return this.api.call(`/items/${encodeURIComponent(itemId)}/codex/card-rewrite`, value ? 'POST' : 'GET', value);
-  }
-  textSettings(projectId: string, automaticRewriting?: boolean, options?: Partial<TextRewriteSettings>): Promise<TextRewriteSettings> {
-    return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex/text-settings`, automaticRewriting === undefined ? 'GET' : 'PUT', automaticRewriting === undefined ? undefined : { ...options, automatic_rewriting: automaticRewriting });
+  textSettings(projectId: string, automaticRewriting?: boolean): Promise<TextRewriteSettings> {
+    return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex/text-settings`, automaticRewriting === undefined ? 'GET' : 'PUT', automaticRewriting === undefined ? undefined : { automatic_rewriting: automaticRewriting });
   }
   rewrite(projectId: string, field: 'title' | 'description' | 'criterion' | 'note', text: string, signal?: AbortSignal, requestId?: string, generateTitle?: boolean): Promise<{ text: string; title?: string }> {
     return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex/rewrite`, 'POST', { field, text, request_id: requestId, generate_title: generateTitle }, signal);
@@ -284,7 +293,10 @@ export class LocalCodexRuns implements CodexClient {
       return result;
     }
   }
-  config(projectId: string): Promise<{ cwd: string }> { return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex`); }
+  repository(projectId: string, choice?: RepositoryChoiceRequest): Promise<RepositoryState> {
+    return this.api.call('/projects/' + encodeURIComponent(projectId) + '/codex/repository', choice ? 'PUT' : 'GET', choice);
+  }
+  config(projectId: string): Promise<{ cwd: string; repository_mode?: 'git' | 'direct' }> { return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex`); }
   configure(projectId: string, cwd: string): Promise<{ cwd: string }> { return this.api.call(`/projects/${encodeURIComponent(projectId)}/codex`, 'PUT', { cwd }); }
   state(itemId: string): Promise<CodexRun | null> { return this.api.call(`/items/${encodeURIComponent(itemId)}/codex`); }
   async start(itemId: string, message?: string, mode?: 'implementation' | 'brainstorm', action?: CodexAttentionAction): Promise<CodexRun> {

@@ -1,3 +1,4 @@
+import { RepositoryChoice } from './repository-choice';
 import { LoadingDots } from './loading-dots';
 import { DOCUMENT } from '@angular/common';
 import type { GitGraphHistory, GitLogFilters } from '../core/git-graph';
@@ -62,7 +63,7 @@ function createDemoTimelinePreferences() {
   selector: 'app-root',
   imports: [
     ActivityTooltip, BoardCardContent, BrandLoader, CardScrollControls, CardTimestamp, LoadingDots,
-    CodexMessageField, CodexModelPicker, CodexStats, CodexStatusPill,
+    RepositoryChoice, CodexMessageField, CodexModelPicker, CodexStats, CodexStatusPill,
     CollapseToggle, ConfirmationDialog, ContextStoryModePicker,
     ContextStorySearch, ErrorNotice, InlineNotice,
     GitGraph, GitStashes, Icon, IconToggle, MarkdownField, NoteContent, NoteMenu, ProfileDetails, ProjectSummary, RichMarkdownEditor,

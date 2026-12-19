@@ -16,7 +16,8 @@ import {
 export interface StoryView { item_id: string; opened_at: string; }
 export type SetupAction =
   | { direction: 'next' }
-  | { direction: 'back'; from: 'codex' | 'connect' }
+  | { direction: 'repository' }
+  | { direction: 'back'; from: 'repository' | 'codex' | 'connect' }
   | { direction: 'save'; name: string; path: string; previousName: string; previousFolder: string | null };
 export interface ProjectLocation { mode: 'existing' | 'new'; path: string; }
 export interface Repository {

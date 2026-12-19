@@ -25,6 +25,7 @@ test('legacy board migration retains cards and distinguishes unused grants from 
     insert into project_onboarding values ('wizard','codex');`);
   db.exec(await readFile(new URL('047_first_ai_connection.sql', migrations), 'utf8'));
   db.exec(await readFile(new URL('050_onboarding_details.sql', migrations), 'utf8'));
+  db.exec(await readFile(new URL('053_project_repositories.sql', migrations), 'utf8'));
   const workspace = new Workspace(db);
   assert.deepEqual(workspace.projects('u').map(p => p.onboarding), ['locked',null,null,null,'codex']);
   db.exec('delete from ai_connections');

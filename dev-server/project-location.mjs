@@ -128,15 +128,23 @@ export async function navigateSetup(workspace, codex, userId, id, action, checkS
   const { db } = workspace;
   const current = workspace.project(id, userId);
   const direction = action?.direction ?? 'next';
-  if (!['next', 'back', 'save'].includes(direction)) fail(400, 'Unknown setup action.');
-  if (direction === 'next') {
+  if (!['next', 'back', 'save', 'repository'].includes(direction)) fail(400, 'Unknown setup action.');
+  if (direction === 'repository') {
+    if (current.onboarding !== 'repository' || !current.repository_mode) fail(409, 'Choose a repository mode first.');
+    db.prepare('update project_repositories set choosing=0 where project_id=?').run(id);
+  } else if (direction === 'next') {
+    if (current.onboarding === 'repository') fail(409, 'Choose a repository mode first.');
     // Retries must never revive a completed project or skip the details form.
     db.prepare("update project_onboarding set step='connect' where project_id=? and step='codex' and editing_details=0 and legacy=0").run(id);
   } else if (direction === 'back') {
-    if (!['connect', 'codex'].includes(action.from) || current.onboarding !== action.from)
+    if (!['connect', 'codex', 'repository'].includes(action.from) || current.onboarding !== action.from)
       fail(409, 'Setup changed. Reopen this project to continue.');
+    if (action.from === 'codex') {
+      db.prepare('insert into project_repositories(project_id,choosing) values(?,1) on conflict(project_id) do update set choosing=1').run(id);
+      return workspace.project(id, userId);
+    }
     const result = db.prepare(`update project_onboarding set step='codex', editing_details=?
-      where project_id=? and step=? and legacy=0 and editing_details=0`).run(action.from === 'codex' ? 1 : 0, id, action.from);
+      where project_id=? and step=? and legacy=0 and editing_details=0`).run(action.from === 'repository' ? 1 : 0, id, action.from === 'repository' ? 'codex' : 'connect');
     if (!result.changes) fail(409, 'Setup changed. Reopen this project to continue.');
   } else {
     if (current.onboarding !== 'details') fail(409, 'This project is no longer being set up.');
@@ -152,6 +160,7 @@ export async function navigateSetup(workspace, codex, userId, id, action, checkS
         fail(409, 'Project details changed. Reopen the project before saving.');
       db.prepare('update projects set name=? where id=? and owner_id=?').run(name, id, userId);
       db.prepare('insert into codex_projects(project_id,cwd) values (?,?) on conflict(project_id) do update set cwd=excluded.cwd').run(id, cwd);
+      db.prepare('insert into project_repositories(project_id,choosing) values(?,1) on conflict(project_id) do update set choosing=1').run(id);
       db.prepare('update project_onboarding set editing_details=0 where project_id=?').run(id);
       db.exec('COMMIT');
     } catch (error) {

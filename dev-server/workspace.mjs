@@ -64,10 +64,10 @@ const parseItem = row => ({
 });
 
 /** Shared persistence operations for browser requests and project-scoped MCP tools. */
-const projectQuery = `select p.*,
-  case when o.legacy then 'locked' when o.editing_details then 'details' else o.step end as onboarding,
+const projectQuery = `select p.*, r.mode as repository_mode,
+  case when o.legacy then 'locked' when o.editing_details then 'details' when o.step='codex' and r.choosing then 'repository' else o.step end as onboarding,
   case when o.editing_details then (select cwd from codex_projects where project_id=p.id) end as setup_folder
-  from projects p left join project_onboarding o on o.project_id=p.id`;
+  from projects p left join project_onboarding o on o.project_id=p.id left join project_repositories r on r.project_id=p.id`;
 
 export class Workspace {
   changes = new EventEmitter();
@@ -156,6 +156,7 @@ export class Workspace {
         .run(id, userId, text(name, 80), new Date().toISOString());
       this.db.prepare("insert into project_onboarding(project_id,step,legacy) values (?,?,?)").run(id, cwd ? "codex" : "connect", cwd ? 0 : 1);
       if (cwd) this.db.prepare('insert into codex_projects(project_id,cwd) values (?,?)').run(id, cwd);
+      if (cwd) this.db.prepare('insert into project_repositories(project_id,choosing) values(?,1)').run(id);
       const project = this.project(id, userId);
       this.db.exec('release create_project');
       return project;

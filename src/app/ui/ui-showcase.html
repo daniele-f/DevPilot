@@ -509,6 +509,8 @@
     [displayName]="sampleDisplayName()" [saveDisplayName]="saveSampleDisplayName" [changePassword]="samplePasswordChange" />
 
   <section aria-labelledby="showcase-github">
+    <h2>Local repository</h2>
+    <dp-repository-choice projectId="sample" [sample]="true" />
     <h2 id="showcase-github">GitHub repository</h2>
     <p>Hosted project settings with sample repositories and branches. The buttons do not contact GitHub.</p>
     <dp-project-github-panel [api]="sampleGitHubApi" projectId="sample-project" userId="sample-owner" />

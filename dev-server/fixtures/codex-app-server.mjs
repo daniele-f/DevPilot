@@ -96,7 +96,10 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     send({ id: message.id, result: { turn: { id: turnId, status: 'inProgress' } } });
     send({ method: 'item/completed', params: { threadId, turnId, item: { id: 'progress', type: 'agentMessage', phase: 'commentary', text: 'Reading the project code.' } } });
-    if (mode === 'modelselection') {
+    if (mode === 'directedit') {
+      writeFileSync('example.txt', resumed ? 'continued' : 'edited');
+      finish();
+    } else if (mode === 'modelselection') {
       finish(brainstorming ? 'needs_input' : 'review', null, null,
         { summary: `${resumed ? 'resume' : 'start'}: ${threadModel} / ${message.params.model}` });
     } else if (mode === 'linkedcontext') {

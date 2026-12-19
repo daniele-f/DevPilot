@@ -1,4 +1,5 @@
-import { afterNextRender, Component, DestroyRef, ElementRef, inject, input, output, signal } from '@angular/core';
+import { RepositoryChoice } from './repository-choice';
+import { afterNextRender, Component, DestroyRef, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import type { Project } from '../core/models';
 import { globalSettingsSections, projectSettingsSections, type SettingsSection } from '../core/panel-state';
 import { CodexConnectionSetup } from './codex-connection-setup';
@@ -18,7 +19,7 @@ import { ProjectGitHubPanel } from './project-github-panel';
 
 @Component({
   selector: 'dp-settings-page',
-  imports: [ConnectionsPanel, CodexConnectionSetup, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, SwitchControl, CardText, ProjectGitHubPanel],
+  imports: [RepositoryChoice, ConnectionsPanel, CodexConnectionSetup, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, SwitchControl, CardText, ProjectGitHubPanel],
   template: `
     <div class="settings-options">
     @if (!projectScope()) {
@@ -90,9 +91,15 @@ import { ProjectGitHubPanel } from './project-github-panel';
       <h2 id="general-title" tabindex="-1">General</h2>
       <button type="button" class="secondary" [disabled]="busy()" (click)="projectAction.emit('rename')">Rename project</button>
       @if (local() && !previewContext()) {
-        <dp-codex-connection-setup class="settings-subsection" (folderChanged)="repositoryChanged.emit()" [desktop]="canBrowseFolder()" [project]="selected" />
+        <dp-codex-connection-setup class="settings-subsection" (folderChanged)="repositoryChoice()?.reload(); repositoryChanged.emit()" [desktop]="canBrowseFolder()" [project]="selected" />
       }
     </section>
+    @if (local() && !previewContext()) {
+      <section id="settings-repository" class="settings-section" aria-labelledby="repository-title">
+        <h2 id="repository-title" tabindex="-1">Repository</h2>
+        <dp-repository-choice [projectId]="selected.id" (chosen)="repositoryChanged.emit()" />
+      </section>
+    }
     @if (projectGitHub && !local() && !previewContext()) {
       <section id="settings-github" class="settings-section" aria-labelledby="github-title">
         <h2 id="github-title" tabindex="-1">GitHub repository</h2>
@@ -265,6 +272,7 @@ export class SettingsPage {
   readonly projectScope = input(false);
   readonly project = input<Project | null>(null);
   readonly local = input(false);
+  protected readonly repositoryChoice = viewChild(RepositoryChoice);
   readonly repositoryChanged = output<void>();
   readonly canBrowseFolder = input(false);
   readonly refreshVersion = input(0);

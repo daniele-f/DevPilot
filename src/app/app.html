@@ -231,7 +231,7 @@
       }
       <div class="project-view" [hidden]="accountPageOpen()">
       @if(store.project();as project){
-      @let resumeWizard = project.onboarding === 'details' || project.onboarding === 'codex' || project.onboarding === 'connect';
+      @let resumeWizard = project.onboarding === 'repository' || project.onboarding === 'details' || project.onboarding === 'codex' || project.onboarding === 'connect';
       @if (showAiSetupShortcut() || resumeWizard) {
         <dp-inline-notice class="ai-setup-strip">
           <span class="ai-setup-row">
@@ -251,10 +251,13 @@
           <dialog dpModalDialog class="project-modal setup-modal" aria-labelledby="setup-title"
             (close)="setupDismissed.set(true)" (cancel)="setupBusy() && $event.preventDefault()">
             <header>
-              <span class="eyebrow">STEP {{project.onboarding === 'codex' ? 2 : installingConnection() ? 4 : 3}} OF {{canBrowseFolder ? 4 : 3}}</span>
+              <span class="eyebrow">STEP {{project.onboarding === 'repository' ? 2 : project.onboarding === 'codex' ? 3 : installingConnection() ? 5 : 4}} OF {{canBrowseFolder ? 5 : 4}}</span>
               <button class="icon-button" aria-label="Finish setup later" [disabled]="setupBusy()" (click)="setupDismissed.set(true)"><dp-icon name="close" /></button>
             </header>
-            @if (project.onboarding === 'codex') {
+            @if (project.onboarding === 'repository') {
+              <h2 id="setup-title">Repository</h2>
+              <dp-repository-choice #setupRepository [projectId]="project.id" [wizard]="true" [inert]="store.busy()" (chosen)="continueSetup(project.id, 'repository')" />
+            } @else if (project.onboarding === 'codex') {
               <h2 id="setup-title">Open {{project.name}} in Codex</h2>
               <dp-inline-notice type="info"><strong>Recommended</strong> · Opening the project folder adds it to the Codex sidebar.</dp-inline-notice>
               <p>Open Codex and press <kbd>Ctrl+O</kbd>. Select the same project folder you chose in DevPilot, then click <strong>Open</strong>.</p>
@@ -326,8 +329,8 @@
         }
       } @else {
       <div class="view-toolbar">
-        <div dpStoryViewSwitcher [view]="historyView() ?? (archived() ? 'archive' : view())"
-          [showHistory]="gitGraphAvailable" (viewSelected)="selectStoryView($event)"></div>
+        <div dpStoryViewSwitcher [view]="historyOpen() ? 'history' : (archived() ? 'archive' : view())"
+          [showHistory]="gitGraphAvailable()" (viewSelected)="selectStoryView($event)"></div>
         <div class="view-search-actions">
           <button dpReopenLastStory (click)="reopenLastStory()"
             [disabled]="!lastStory() || reopening() || store.busy() || store.loading()"></button>
@@ -617,7 +620,7 @@
         <dp-icon name="close" />
       </button>
     </header>
-    @if (firstStep) { <span class="eyebrow">STEP 1 OF {{canBrowseFolder ? 4 : 3}}</span> }
+    @if (firstStep) { <span class="eyebrow">STEP 1 OF {{canBrowseFolder ? 5 : 4}}</span> }
     <h2 id="project-dialog-title">
       {{mode==='details'?'Project details':mode==='create'?'Create Project':mode==='rename'?'Rename project':'Delete this project?'}}
     </h2>
