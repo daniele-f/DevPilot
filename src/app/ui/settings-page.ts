@@ -1,6 +1,7 @@
 import { afterNextRender, Component, DestroyRef, ElementRef, inject, input, output, signal } from '@angular/core';
 import type { Project } from '../core/models';
 import { globalSettingsSections, projectSettingsSections, type SettingsSection } from '../core/panel-state';
+import { CodexConnectionSetup } from './codex-connection-setup';
 import { ConnectionsPanel } from './connections-panel';
 import { ProjectToolPermissions } from './project-tool-permissions';
 import { ProjectTextSettings } from './project-text-settings';
@@ -17,7 +18,7 @@ import { ProjectGitHubPanel } from './project-github-panel';
 
 @Component({
   selector: 'dp-settings-page',
-  imports: [ConnectionsPanel, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, SwitchControl, CardText, ProjectGitHubPanel],
+  imports: [ConnectionsPanel, CodexConnectionSetup, ProjectToolPermissions, ProjectTextSettings, CodexModelPicker, FormsModule, SwitchControl, CardText, ProjectGitHubPanel],
   template: `
     <div class="settings-options">
     @if (!projectScope()) {
@@ -88,6 +89,9 @@ import { ProjectGitHubPanel } from './project-github-panel';
     <section id="settings-general" class="settings-section" aria-labelledby="general-title">
       <h2 id="general-title" tabindex="-1">General</h2>
       <button type="button" class="secondary" [disabled]="busy()" (click)="projectAction.emit('rename')">Rename project</button>
+      @if (local() && !previewContext()) {
+        <dp-codex-connection-setup class="settings-subsection" (folderChanged)="repositoryChanged.emit()" [desktop]="canBrowseFolder()" [project]="selected" />
+      }
     </section>
     @if (projectGitHub && !local() && !previewContext()) {
       <section id="settings-github" class="settings-section" aria-labelledby="github-title">
@@ -110,21 +114,13 @@ import { ProjectGitHubPanel } from './project-github-panel';
           <dp-codex-model-picker [projectId]="selected.id" />
           <dp-project-text-settings [projectId]="selected.id" />
         </section>
-        <section class="settings-subsection" aria-labelledby="ai-initialization-title">
-          <h3 id="ai-initialization-title">Initialization</h3>
+        <div class="settings-subsection">
           @if (previewContext(); as preview) {
             <p class="settings-notice">To view project connections or connect AI, <a [href]="preview.mainUrl">open the main workspace</a>.</p>
           } @else {
-            <details [open]="preferences.initializationExpanded()" (toggle)="rememberInitialization($event)">
-              <summary>Setup guide</summary>
-              <div class="settings-subsection-content">
-                @if (preferences.initializationExpanded()) {
-                  <dp-connections [inline]="true" [project]="selected" [refreshVersion]="refreshVersion()" />
-                }
-              </div>
-            </details>
+            <dp-connections [inline]="true" [project]="selected" [refreshVersion]="refreshVersion()" />
           }
-        </section>
+        </div>
       }
     </section>
     <section id="settings-tool-permissions" class="settings-section" aria-labelledby="tool-permissions-title">
@@ -165,9 +161,6 @@ import { ProjectGitHubPanel } from './project-github-panel';
     .timestamp-options + label.switch-control { margin-block-start: 16px; }
     #current-year-help { margin: 4px 0 0; margin-inline-start: calc(var(--switch-track-width) + var(--switch-label-gap)); }
     dp-codex-model-picker:not(:empty) { margin-bottom: 20px; }
-    .settings-subsection summary { cursor: pointer; }
-    .settings-subsection summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
-    .settings-subsection-content { padding-top: 20px; }
   `],
 })
 export class SettingsPage {
@@ -189,10 +182,6 @@ export class SettingsPage {
   ];
   protected readonly notificationPermissionPending = signal(false);
   protected readonly codexStatOptions = codexStatOptions;
-
-  rememberInitialization(event: Event): void {
-    this.preferences.setInitializationExpanded((event.target as HTMLDetailsElement).open);
-  }
 
   readonly sectionChanged = output<SettingsSection>();
   private readonly destroyRef = inject(DestroyRef);
@@ -276,6 +265,8 @@ export class SettingsPage {
   readonly projectScope = input(false);
   readonly project = input<Project | null>(null);
   readonly local = input(false);
+  readonly repositoryChanged = output<void>();
+  readonly canBrowseFolder = input(false);
   readonly refreshVersion = input(0);
 
   protected async toggleNotifications(enabled: boolean): Promise<void> {

@@ -28,11 +28,10 @@ import {
 import { Project } from "../core/models";
 import { message } from "../core/store";
 import { Icon } from "./icon";
-import { CodexConnectionSetup } from './codex-connection-setup';
 
 @Component({
   selector: "dp-connections",
-  imports: [InlineNotice, LoadingDots, CardText, ErrorNotice, DatePipe, A11yModule, Icon, CodexConnectionSetup],
+  imports: [InlineNotice, LoadingDots, CardText, ErrorNotice, DatePipe, A11yModule, Icon],
   template: `
     @if (!inline()) {
     <div class="sheet-backdrop" (click)="!busy() && closed.emit()"></div>
@@ -144,24 +143,23 @@ import { CodexConnectionSetup } from './codex-connection-setup';
             }
           </section>
         } @else {
-        <div class="connection-intro">
-          @if (!inline()) {
-          <span class="connection-logo"><dp-icon name="link" /></span>
-          <h2>Bring Codex into the loop.</h2>
-          }
-          <p>
-            Give Codex access to <strong><dp-card-text [text]="project().name" [links]="false" /></strong
-            >.
-          </p>
-          <span class="connection-local-label"
-            >Local development · Codex on this computer</span
-          >
-        </div>
+        @if (!inline() || onboarding()) {
+          <div class="connection-intro">
+            @if (!inline()) {
+            <span class="connection-logo"><dp-icon name="link" /></span>
+            <h2>Bring Codex into the loop.</h2>
+            }
+            <p>
+              Give Codex access to <strong><dp-card-text [text]="project().name" [links]="false" /></strong
+              >.
+            </p>
+            <span class="connection-local-label"
+              >Local development · Codex on this computer</span
+            >
+          </div>
+        }
         @if (error()) {
           <dp-error-notice context="Connection action failed." [error]="error()" />
-        }
-        @if (!onboarding()) {
-          <dp-codex-connection-setup [desktop]="desktop" [project]="project()" heading="Run Codex from DevPilot" />
         }
         @if (!onboarding()) {
         <section class="connection-list">
@@ -364,7 +362,7 @@ import { CodexConnectionSetup } from './codex-connection-setup';
       .connection-form > .primary {
         align-self: flex-start;
       }
-      .connection-list {
+      .connections-sheet .connection-list {
         border-top: 1px solid var(--border);
         margin-top: 32px;
         padding-top: 22px;

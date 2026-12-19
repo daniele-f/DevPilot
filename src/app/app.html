@@ -212,7 +212,7 @@
       } @if(settingsOpen()){
       @defer (on immediate) {
         @for (projectId of [settingsProjectId()]; track projectId) {
-          <dp-settings-page #settingsPage (sectionChanged)="settingsSection.set($event)" [initialSection]="settingsInitialSection()"
+          <dp-settings-page #settingsPage (repositoryChanged)="store.refreshWorkspace()" [canBrowseFolder]="canBrowseFolder" (sectionChanged)="settingsSection.set($event)" [initialSection]="settingsInitialSection()"
             [theme]="theme()" (themeChanged)="theme.set($event)" [projectScope]="projectId !== null"
             [project]="settingsProject()" [busy]="store.busy() || store.loading()"
             (projectAction)="showProjectForm($event, projectId)" [local]="auth.local" [refreshVersion]="store.workspaceRefreshVersion()" />

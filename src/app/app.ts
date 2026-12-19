@@ -475,7 +475,6 @@ export class App {
   }
 
   protected openAiSetup(projectId: string): void {
-    if (!this.previewContext()) this.preferences.setInitializationExpanded(true);
     this.openProjectSettings(projectId, 'ai');
   }
 
