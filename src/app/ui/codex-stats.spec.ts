@@ -120,11 +120,14 @@ describe('Codex stats surfaces', () => {
     fixture.componentRef.setInput('sidebarVisibility', { ...none, memory: true });
     fixture.componentRef.setInput('collapsed', true);
     fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(statsUsage).not.toHaveBeenCalled();
     const button = fixture.nativeElement.querySelector('button');
-    expect(button.textContent).toContain('RAM unavailable');
+    expect(button.textContent).toContain('RAM loading');
+    // The host poll can still be awaiting its first result when Angular is stable.
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(button.textContent).toContain('RAM unavailable');
+    });
+    expect(statsUsage).not.toHaveBeenCalled();
     button.click();
     fixture.detectChanges();
     expect(statsUsage).not.toHaveBeenCalled();
