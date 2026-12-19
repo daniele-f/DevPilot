@@ -1387,17 +1387,41 @@ describe("workspace session lifecycle", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(localStorage.getItem("devpilot-sidebar-collapsed")).toBe("false");
   });
-  it("keeps the sidebar collapsed while opening the account menu", async () => {
+  it.each(['general', 'project'])('restores the collapsed sidebar after %s settings', async scope => {
+    localStorage.setItem('devpilot-sidebar-collapsed', 'true');
+    const { fixture, app } = await setup();
+    const host: HTMLElement = fixture.nativeElement;
+    const shell = host.querySelector<HTMLElement>('.app-shell')!;
+    if (scope === 'project') app.openProjectSettings('p1');
+    else app.openSettings();
+    await fixture.whenStable();
+    expect(shell.classList.contains('sidebar-collapsed')).toBe(false);
+    expect(shell.hasAttribute('data-sidebar-motion')).toBe(false); // Reduced motion by default in this suite.
+    expect(localStorage.getItem('devpilot-sidebar-collapsed')).toBe('true');
+    host.querySelector<HTMLButtonElement>('#settings-back')!.click();
+    await fixture.whenStable();
+    expect(shell.classList.contains('sidebar-collapsed')).toBe(true);
+    expect(shell.hasAttribute('data-sidebar-motion')).toBe(false);
+    expect(localStorage.getItem('devpilot-sidebar-collapsed')).toBe('true');
+  });
+  it.each([false, true])("keeps the account menu open after account effects settle (collapsed: %s)", async collapsed => {
     const { fixture } = await setup();
     const toggle = fixture.nativeElement.querySelector(".sidebar-toggle") as HTMLButtonElement;
-    toggle.click();
+    if (collapsed) toggle.click();
     await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector(".app-shell").classList.contains("sidebar-collapsed")).toBe(true);
-
-    (fixture.nativeElement.querySelector("#account-trigger") as HTMLButtonElement).click();
+    const trigger = fixture.nativeElement.querySelector("#account-trigger") as HTMLButtonElement;
+    trigger.click();
     await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector(".app-shell").classList.contains("sidebar-collapsed")).toBe(true);
+    expect(fixture.nativeElement.querySelector(".app-shell").classList.contains("sidebar-collapsed")).toBe(collapsed);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(fixture.nativeElement.querySelector('.account-menu[inert]')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('#account-menu [role="menuitem"]')).toHaveLength(4);
     expect(fixture.nativeElement.querySelector("#account-menu")).not.toBeNull();
+    expect(fixture.nativeElement.querySelector(".account-menu.staged-popup > #account-menu.popup-content")).not.toBeNull();
+    fixture.nativeElement.querySelector('#account-menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector("#account-menu")).toBeNull();
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector("#account-trigger"));
   });
   it("restores the desktop sidebar preference without opening mobile navigation", async () => {
     localStorage.setItem("devpilot-sidebar-collapsed", "true");

@@ -1,4 +1,4 @@
-import { Component, booleanAttribute, computed, input } from '@angular/core';
+import { Component, DestroyRef, booleanAttribute, computed, inject, input, signal, type WritableSignal } from '@angular/core';
 import { Icon } from './icon';
 
 @Component({
@@ -29,4 +29,38 @@ export class CollapseToggle {
   protected readonly exactCount = computed(() =>
     this.lane() && !this.expanded() && this.laneCount() > 99 ? `${this.laneCount()} stories` : null,
   );
+}
+
+// Fade the current layout before replacing full labels with shortcuts or vice versa.
+export function sidebarMotion(collapsed: WritableSignal<boolean>, available = () => true) {
+  const phase = signal<'out' | 'in' | null>(null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  inject(DestroyRef).onDestroy(() => clearTimeout(timer));
+  const canAnimate = () => window.matchMedia?.('(min-width: 761px) and (prefers-reduced-motion: no-preference)').matches;
+  // Settings changes the effective width without changing the saved preference.
+  function resize() {
+    clearTimeout(timer);
+    if (!canAnimate()) { phase.set(null); return; }
+    phase.set('in');
+    timer = setTimeout(() => phase.set(null), 360);
+  }
+  function toggle() {
+    clearTimeout(timer);
+    if (phase() === 'out') {
+      phase.set(null);
+      return;
+    }
+    if (!canAnimate()) {
+      phase.set(null);
+      collapsed.update(value => !value);
+      return;
+    }
+    phase.set('out');
+    timer = setTimeout(() => {
+      if (!available()) { phase.set(null); return; }
+      collapsed.update(value => !value);
+      resize();
+    }, 90);
+  }
+  return { phase: phase.asReadonly(), toggle, resize };
 }

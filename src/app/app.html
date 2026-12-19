@@ -27,7 +27,7 @@
 <dp-preview-checklist [attr.inert]="activityOpen() ? '' : null" [sidePanelOpen]="previewChecklistSidePanelOpen()" />
 }
 <a class="skip-link" href="#workspace-content" [inert]="!!panel() || activityOpen()">Skip to workspace</a>
-<div class="app-shell" [inert]="!!panel() || activityOpen()" [class.preview-active]="previewContext() !== null"
+<div class="app-shell" [attr.data-sidebar-motion]="sidebarMotion.phase()" [inert]="!!panel() || activityOpen()" [class.preview-active]="previewContext() !== null"
   [class.sidebar-collapsed]="sidebarIsCollapsed()">
   @if(mobileNav() && !accountPageOpen()){<button
     class="nav-backdrop"
@@ -48,7 +48,7 @@
           class="sidebar-toggle desktop-only"
           target="sidebar" controls="project-navigation"
           [expanded]="!sidebarIsCollapsed()"
-          (click)="sidebarCollapsed.set(!sidebarCollapsed())"
+          (click)="sidebarMotion.toggle()"
         ></button>
       }
       <button
@@ -60,14 +60,7 @@
       </button>
     </div>
     <div class="sidebar-normal" [attr.inert]="accountPageOpen() ? '' : null">
-    <div class="workspace-label">
-      <span class="workspace-avatar"
-        >{{(auth.user()?.email || 'D').slice(0,1).toUpperCase()}}</span
-      >
-      <div>
-        <strong>Personal workspace</strong>
-      </div>
-    </div>
+    <strong class="workspace-label">Personal workspace</strong>
     <div class="sidebar-section-heading">
       <span class="projects-label">PROJECTS</span
       ><button
@@ -113,8 +106,10 @@
 
     </div>
     <section class="sidebar-settings" [attr.inert]="!accountPageOpen() ? '' : null" [attr.aria-label]="sidebarShowsProfile() ? 'My profile' : settingsTitle() + ' navigation'">
-      <button id="settings-back" type="button" class="settings-back" (click)="closeAccountPage()">&larr; Go back</button>
-      <h1 [attr.role]="!sidebarShowsProfile() && settingsProjectId() ? 'presentation' : null">{{ sidebarShowsProfile() ? 'My profile' : settingsTitle() }}</h1>
+      <button id="settings-back" type="button" class="settings-back" [class.settings-navigation]="!sidebarShowsProfile()"
+        (click)="closeAccountPage()"><dp-icon name="lane-collapse" /> Go back</button>
+      <h1 [class.settings-back-exit]="settingsBackExit() && !sidebarShowsProfile()"
+        [attr.role]="!sidebarShowsProfile() && settingsProjectId() ? 'presentation' : null">{{ sidebarShowsProfile() ? 'My profile' : settingsTitle() }}</h1>
       <nav aria-label="Settings sections" [hidden]="sidebarShowsProfile()">
         @for (section of settingsSections(); track section.id) {
           <button type="button" [class.selected]="settingsSection() === section.id"

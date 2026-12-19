@@ -20,7 +20,7 @@ import { CodexModelPicker } from './codex-model-picker';
 import { CodexMessageField } from './codex-message-field';
 import { CODEX_RUNS, CodexClient } from '../core/codex-runs';
 import { CodexStats } from './codex-stats';
-import { CollapseToggle } from './collapse-toggle';
+import { CollapseToggle, sidebarMotion } from './collapse-toggle';
 import { ConfirmationDialog } from './confirmation-dialog';
 import { ContextStoryModePicker } from './context-story-mode-picker';
 import { ContextStorySearch } from './context-story-search';
@@ -168,6 +168,7 @@ export class UiShowcase {
   protected readonly showLoaderPath = signal(false);
   readonly contextStorySearchOpen = signal(false);
   readonly sampleSidebarCollapsed = signal(false);
+  protected readonly sidebarMotion = sidebarMotion(this.sampleSidebarCollapsed);
   readonly view = signal<StoryDisplayMode>('board');
   readonly sampleHistoryGraph = viewChild(GitGraph);
   readonly sampleHistoryQuery = signal('');

@@ -1,5 +1,11 @@
 @import "@angular/cdk/overlay-prebuilt.css";
 
+@property --account-menu-scale {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
 .skip-link { position: fixed; inset: 8px auto auto 8px; z-index: 100; padding: 12px 18px; background: var(--panel); color: var(--text); border: 2px solid var(--accent); border-radius: 6px; transform: translateY(calc(-100% - 16px)); }
 .skip-link:focus { transform: none; }
 details > summary { user-select: none; }
@@ -566,31 +572,11 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     display: none;
   }
   .workspace-label {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 36px 7px 31px;
-  }
-  .workspace-avatar {
-    display: grid;
-    place-items: center;
-    width: 33px;
-    height: 33px;
-    background: var(--raised);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    color: var(--accent);
-    font-weight: 600;
-    font-size: 15px;
-  }
-  .workspace-label strong {
-    display: block;
+    margin: 36px 8px 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
     font-size: 15px;
     font-weight: 550;
-  }
-  .workspace-label div > span {
-    color: var(--dim);
-    font-size: 13px;
   }
   .sidebar-section-heading {
     display: flex;
@@ -724,7 +710,21 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
     transform: translateY(max(0px, calc(60dvh - var(--settings-nav-top) - var(--settings-back-height) - var(--settings-title-gap) - 50%)));
     transition: transform 500ms cubic-bezier(.22,.7,.2,1), opacity 180ms 320ms;
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .sidebar-settings h1.settings-back-exit {
+      transition: none;
+      /* Return to the hidden vertical starting position once the exit finishes. */
+      animation: settings-title-exit 300ms ease-in;
+    }
+    @keyframes settings-title-exit {
+      from { transform: translateX(0); opacity: 1; }
+      to { transform: translateX(calc(-100% - 26px)); opacity: 0; }
+    }
+  }
   .sidebar-settings .settings-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 8px;
     line-height: calc(var(--settings-back-height) - 16px);
     white-space: nowrap;
@@ -740,17 +740,74 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
   .show-settings .sidebar-settings { visibility: visible; pointer-events: auto; transition-delay: 0ms; }
   .show-settings .sidebar-settings h1 { transform: translateY(0); opacity: 1; transition: transform 500ms cubic-bezier(.22,.7,.2,1), opacity 100ms; }
   .show-settings .sidebar-settings nav, .show-settings .settings-back { opacity: 1; transform: translateY(0); transition-delay: 350ms; }
+  .sidebar-settings .settings-back.settings-navigation:hover { color: var(--text); }
+  @media (prefers-reduced-motion: no-preference) {
+    .sidebar-settings .settings-back.settings-navigation {
+      transition: opacity 150ms, transform 180ms, color 160ms ease;
+    }
+    .show-settings .settings-back.settings-navigation { transition-delay: 350ms, 350ms, 0ms; }
+    .settings-back.settings-navigation dp-icon { transition: transform 160ms ease; }
+    .settings-back.settings-navigation:hover dp-icon { transform: translateX(-3px); }
+  }
   .account-controls { display: grid; gap: 6px; margin-top: auto; margin-bottom: 8px; }
   .account-menu-anchor { position: relative; z-index: 2; background: var(--panel); }
+  .staged-popup { transform-origin: 20px bottom; }
+  .staged-popup[inert] { pointer-events: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .staged-popup {
+      transform: scale(1);
+      transition: transform 190ms cubic-bezier(.22,.7,.2,1);
+    }
+    .staged-popup > .popup-content { transition: opacity 110ms ease-out 190ms; }
+    .staged-popup[inert] {
+      transform: scale(.1);
+      transition: transform 170ms ease-in 90ms;
+    }
+    .staged-popup[inert] > .popup-content { opacity: 0; transition: opacity 90ms ease-in; }
+    @starting-style {
+      .staged-popup { transform: scale(.1); }
+      .staged-popup > .popup-content { opacity: 0; }
+    }
+  }
   .account.account-trigger { padding: 8px 4px 8px 12px; margin-top: 0; }
   .account-trigger { width: 100%; text-align: left; border-radius: 8px; }
   .account-trigger:hover, .account-trigger[aria-expanded="true"] { background: var(--hover); }
+  @media (min-width: 761px) {
+    .app-shell:not(.sidebar-collapsed) .account-trigger {
+      border: 1px solid color-mix(in srgb, var(--border) 75%, var(--muted));
+      padding: 8px 3px 7px 11px;
+    }
+    .app-shell:not(.sidebar-collapsed) .account-trigger:hover {
+      border-color: color-mix(in srgb, var(--border) 45%, var(--muted));
+    }
+    .app-shell:not(.sidebar-collapsed) .account-trigger:is([aria-expanded="true"], :focus-visible) {
+      border-color: color-mix(in srgb, var(--border) 40%, var(--accent));
+    }
+  }
   .account-identity { display: grid; min-width: 0; flex: 1; gap: 4px; }
   .account-identity strong, .account-identity small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .account-identity small { color: var(--dim); font-size: 11px; }
   .account-chevrons { display: grid; gap: 0; margin-left: auto; }
   .account-chevrons dp-icon { width: 14px; height: 12px; }
-  .account-menu { position: absolute; bottom: calc(100% + 8px); left: 0; width: 100%; max-width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow-compact); z-index: 30; }
+  .account-menu {
+    position: absolute; bottom: calc(100% + 8px); left: 0; width: 100%; max-width: 100%;
+    box-sizing: border-box; padding: 7px; border-radius: 12px; background: var(--panel); z-index: 30;
+    --menu-edge: color-mix(in srgb, var(--border) 65%, var(--muted));
+    /* Counteract the panel scale so the single inset edge stays one screen pixel wide. */
+    box-shadow: inset 0 0 0 calc(1px / var(--account-menu-scale, 1)) var(--menu-edge), var(--shadow-compact);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .account-menu.staged-popup, .account-menu.staged-popup[inert] {
+      transition-property: transform, --account-menu-scale;
+    }
+    .account-menu.staged-popup[inert] { --account-menu-scale: .1; }
+    @starting-style {
+      .account-menu.staged-popup { --account-menu-scale: .1; }
+    }
+  }
+  @media (forced-colors: active) {
+    .account-menu { outline: 1px solid CanvasText; }
+  }
   .account-menu button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 12px 10px; border-radius: 7px; font-size: 13px; }
   .account-menu button:hover { background: var(--hover); }
   .account-menu button[aria-disabled="true"] { color: var(--dim); cursor: default; }
@@ -2718,7 +2775,36 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
       font-size: 12px;
     }
   }
+  @media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+    [data-sidebar-motion] {
+      --sidebar-resize: 260ms cubic-bezier(.22,.7,.2,1);
+    }
+    [data-sidebar-motion] > .sidebar {
+      transition: width var(--sidebar-resize), min-width var(--sidebar-resize), padding-inline var(--sidebar-resize);
+    }
+    [data-sidebar-motion] > .workspace {
+      transition: margin-left var(--sidebar-resize), width var(--sidebar-resize);
+    }
+    [data-sidebar-motion].sample-sidebar { transition: width var(--sidebar-resize); }
+    [data-sidebar-motion] > .sidebar .sidebar-normal { transition: none; }
+    [data-sidebar-motion] > .sidebar .sidebar-settings {
+      /* Keep title and navigation wrapping stable while the rail changes width. */
+      width: calc(var(--sidebar-expanded-width) - 37px);
+    }
+    [data-sidebar-motion] > .sidebar :is(.brand-mark, .brand-name, dp-codex-stats, .account-trigger),
+    [data-sidebar-motion] > .sidebar:not(.show-settings) .sidebar-normal,
+    [data-sidebar-motion].sample-sidebar > :is(#showcase-sidebar-content, .sample-sidebar-initials) {
+      animation: sidebar-content-in 150ms ease-out 160ms backwards;
+    }
+    [data-sidebar-motion="out"] > .sidebar:not(.show-settings) :is(.brand-mark, .brand-name, .sidebar-normal, dp-codex-stats, .account-trigger),
+    [data-sidebar-motion="out"].sample-sidebar > :is(#showcase-sidebar-content, .sample-sidebar-initials) {
+      animation: sidebar-content-out 80ms ease-in forwards;
+    }
+    @keyframes sidebar-content-out { to { opacity: 0; } }
+    @keyframes sidebar-content-in { from { opacity: 0; } to { opacity: 1; } }
+  }
   @media (min-width: 761px) {
+    .sidebar > .brand { justify-content: center; }
     .sidebar-collapsed .sidebar {
       width: 72px;
       min-width: 72px;
@@ -2733,10 +2819,8 @@ body:has(dp-item-panel .item-sheet-reference-child) > .card-transition-underlay.
       width: calc(100% - 72px);
     }
     .sidebar-collapsed .sidebar > .brand {
-      justify-content: center;
       padding: 0;
     }
-    .sidebar-collapsed .brand-mark,
     .sidebar-collapsed .brand-name,
     .sidebar-collapsed .workspace-label,
     .sidebar-collapsed .projects-label,

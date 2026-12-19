@@ -96,11 +96,11 @@
         <dt>Side-panel collapse button</dt>
         <dd>Use at the edge of the project sidebar to make room for the board. Expand the sidebar to see project names again.</dd>
         <dd class="sample">
-          <div class="sample-sidebar" [class.is-collapsed]="sampleSidebarCollapsed()">
+          <div class="sample-sidebar" [attr.data-sidebar-motion]="sidebarMotion.phase()" [class.is-collapsed]="sampleSidebarCollapsed()">
             <button dpCollapseToggle class="sidebar-toggle"
               target="sample sidebar" titleTarget="sidebar" controls="showcase-sidebar-content"
               [expanded]="!sampleSidebarCollapsed()"
-              (click)="sampleSidebarCollapsed.set(!sampleSidebarCollapsed())"></button>
+              (click)="sidebarMotion.toggle()"></button>
             <div id="showcase-sidebar-content" [hidden]="sampleSidebarCollapsed()">
               <div class="sample-sidebar-project"><dp-icon name="folder" /> Sample project</div>
             </div>

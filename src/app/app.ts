@@ -1,4 +1,5 @@
 import { RepositoryChoice } from './ui/repository-choice';
+import { stagedPopup } from './ui/staged-popup';
 import { LoadingDots } from './ui/loading-dots';
 import { BrandLoadingStatus, LoadingPhase } from './ui/brand-loading-status';
 import { ConnectionsPanel } from './ui/connections-panel';
@@ -55,7 +56,7 @@ import { CardReferences, CardText, MarkdownLabel } from './ui/card-references';
 import { CardReferencePreview } from './ui/card-reference-preview';
 import { BoardCardContent } from './ui/board-card-content';
 import { ProjectSummary, ReopenLastStoryButton, StorySearch, StoryViewSwitcher, type StoryDisplayMode } from './ui/board-controls';
-import { CollapseToggle } from './ui/collapse-toggle';
+import { CollapseToggle, sidebarMotion } from './ui/collapse-toggle';
 import { StoryCardSkeleton } from './ui/story-card-skeleton';
 import { StoryListEmpty } from './ui/story-list-empty';
 import { StoryPriority, StoryTypeSymbol } from './ui/story-indicators';
@@ -376,6 +377,7 @@ export class App {
   }
   readonly mobileNav = signal(false);
   readonly sidebarCollapsed = signal(false);
+  protected readonly sidebarMotion = sidebarMotion(this.sidebarCollapsed, () => this.canCollapseSidebar());
   protected readonly canCollapseSidebar = computed(() => !this.accountPageOpen());
   protected readonly sidebarIsCollapsed = computed(() => this.canCollapseSidebar() && this.sidebarCollapsed());
   readonly collapsedLanes = signal<Readonly<Record<string, readonly Status[]>>>({});
@@ -384,12 +386,14 @@ export class App {
     this.laneCollapsed(status.id) ? 'var(--collapsed-lane-track)' : 'var(--expanded-lane-track)',
   ).join(' '));
   readonly appVersion = appVersion;
-  readonly accountMenuOpen = signal(false);
+  protected readonly accountPopup = stagedPopup();
+  readonly accountMenuOpen = this.accountPopup.open;
   readonly profileOpen = signal(false);
   readonly settingsOpen = signal(false);
   readonly accountPageOpen = computed(() => this.profileOpen() || this.settingsOpen());
   // Keep the outgoing sidebar content mounted while its shared transition finishes.
   protected readonly sidebarShowsProfile = signal(false);
+  protected readonly settingsBackExit = signal(false);
   readonly settingsSection = signal<SettingsSection>('appearance');
   readonly settingsInitialSection = signal<SettingsSection>('appearance');
   readonly settingsProjectId = signal<string | null>(null);
@@ -408,8 +412,9 @@ export class App {
   private projectScrollElements: { element: HTMLElement; top: number; left: number }[] = [];
   toggleAccountMenu(force?: boolean, last = false): void {
     const open = force ?? !this.accountMenuOpen();
-    this.accountMenuOpen.set(open);
+    this.accountPopup.set(open);
     if (open) afterNextRender(() => {
+      if (!this.accountMenuOpen()) return;
       const items = this.accountMenuItems();
       items[last ? items.length - 1 : 0]?.focus();
     }, { injector: this.injector });
@@ -418,7 +423,7 @@ export class App {
     return Array.from(document.querySelectorAll<HTMLElement>('#account-menu [role="menuitem"]:not(:disabled):not([aria-disabled="true"])'));
   }
   closeAccountMenu(returnFocus = true): void {
-    this.accountMenuOpen.set(false);
+    this.accountPopup.set(false);
     if (returnFocus) document.getElementById('account-trigger')?.focus({ preventScroll: true });
   }
   accountMenuKeydown(event: KeyboardEvent): void {
@@ -453,8 +458,10 @@ export class App {
   }
 
   closeAccountPage(): void {
-    if (this.settingsOpen()) this.closeSettings();
-    else if (this.profileOpen()) {
+    if (this.settingsOpen()) {
+      this.settingsBackExit.set(true);
+      this.closeSettings();
+    } else if (this.profileOpen()) {
       this.profileOpen.set(false);
       this.restoreProjectView(null);
     }
@@ -489,8 +496,10 @@ export class App {
       return;
     }
     if (!this.accountPageOpen()) this.captureProjectScroll();
+    if (this.sidebarIsCollapsed()) this.sidebarMotion.resize();
     this.profileOpen.set(false);
     this.sidebarShowsProfile.set(false);
+    this.settingsBackExit.set(false);
     this.settingsProjectId.set(projectId);
     this.settingsInitialSection.set(section);
     this.settingsSection.set(section);
@@ -536,6 +545,7 @@ export class App {
 
   closeSettings(): void {
     const projectId = this.settingsProjectId();
+    if (this.settingsOpen() && this.wasSidebarCollapsed) this.sidebarMotion.resize();
     this.settingsOpen.set(false);
     this.clearSettingsLink();
     this.restoreProjectView(projectId);
@@ -883,7 +893,7 @@ export class App {
     effect(onCleanup => {
       const id = this.accountId();
       this.panelsReadyFor.set(null);
-      this.accountMenuOpen.set(false);
+      this.accountPopup.set(false, true);
       this.activityOpen.set(false);
       this.historyBranchesOpen.set(false);
       this.shortcutsOpen.set(false);
