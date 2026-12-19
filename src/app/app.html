@@ -120,8 +120,12 @@
     </section>
     <div class="account-controls">
       @if (showCodexStats()) {
-        <dp-codex-stats animate.enter="stats-enter" animate.leave="stats-leave"
-          [collapsed]="sidebarIsCollapsed()" [sample]="previewContext() !== null" [sidebarVisibility]="sidebarStatsVisibility()" />
+        @defer (on immediate) {
+          <dp-codex-stats animate.enter="stats-enter" animate.leave="stats-leave"
+            [collapsed]="sidebarIsCollapsed()" [sample]="previewContext() !== null" [sidebarVisibility]="sidebarStatsVisibility()" />
+        } @error {
+          <span class="muted" role="status">Stats unavailable</span>
+        }
       }
       <div class="account-menu-anchor">
       @if(accountPopup.mounted()) {
